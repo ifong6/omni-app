@@ -1,0 +1,250 @@
+{
+  "description": "HTML sanitization rules for PDF-converted HTML content",
+  "version": "1.0.0",
+  "allowed_tags": [
+    "html",
+    "head",
+    "meta",
+    "title",
+    "style",
+    "body",
+    "div",
+    "span",
+    "p",
+    "br",
+    "h1",
+    "h2",
+    "h3",
+    "h4",
+    "h5",
+    "h6",
+    "table",
+    "thead",
+    "tbody",
+    "tfoot",
+    "tr",
+    "th",
+    "td",
+    "ul",
+    "ol",
+    "li",
+    "strong",
+    "em",
+    "b",
+    "i",
+    "u",
+    "s",
+    "strike",
+    "sub",
+    "sup",
+    "blockquote",
+    "pre",
+    "code",
+    "hr",
+    "section",
+    "article",
+    "header",
+    "footer",
+    "main",
+    "aside",
+    "nav"
+  ],
+  "allowed_attributes": {
+    "global": [
+      "class",
+      "id",
+      "lang",
+      "dir"
+    ],
+    "meta": [
+      "charset",
+      "name",
+      "content",
+      "http-equiv"
+    ],
+    "style": [],
+    "table": [
+      "border",
+      "cellpadding",
+      "cellspacing",
+      "width"
+    ],
+    "th": [
+      "colspan",
+      "rowspan",
+      "scope",
+      "align",
+      "valign"
+    ],
+    "td": [
+      "colspan",
+      "rowspan",
+      "align",
+      "valign"
+    ],
+    "div": [
+      "style"
+    ],
+    "span": [
+      "style"
+    ],
+    "p": [
+      "style"
+    ],
+    "h1": [
+      "style"
+    ],
+    "h2": [
+      "style"
+    ],
+    "h3": [
+      "style"
+    ],
+    "h4": [
+      "style"
+    ],
+    "h5": [
+      "style"
+    ],
+    "h6": [
+      "style"
+    ]
+  },
+  "allowed_styles": [
+    "color",
+    "background-color",
+    "font-family",
+    "font-size",
+    "font-weight",
+    "font-style",
+    "text-align",
+    "text-decoration",
+    "line-height",
+    "margin",
+    "margin-top",
+    "margin-bottom",
+    "margin-left",
+    "margin-right",
+    "padding",
+    "padding-top",
+    "padding-bottom",
+    "padding-left",
+    "padding-right",
+    "border",
+    "border-top",
+    "border-bottom",
+    "border-left",
+    "border-right",
+    "border-width",
+    "border-style",
+    "border-color",
+    "width",
+    "height",
+    "max-width",
+    "max-height",
+    "min-width",
+    "min-height",
+    "display",
+    "flex",
+    "flex-direction",
+    "justify-content",
+    "align-items",
+    "gap",
+    "grid",
+    "grid-template-columns",
+    "grid-template-rows",
+    "grid-gap",
+    "box-shadow",
+    "border-radius",
+    "opacity"
+  ],
+  "forbidden_tags": [
+    "script",
+    "iframe",
+    "object",
+    "embed",
+    "form",
+    "input",
+    "button",
+    "select",
+    "textarea",
+    "link",
+    "base",
+    "frame",
+    "frameset",
+    "applet",
+    "meta[charset]"
+  ],
+  "forbidden_attributes": [
+    "onclick",
+    "onerror",
+    "onload",
+    "onmouseover",
+    "onmouseout",
+    "onfocus",
+    "onblur",
+    "onchange",
+    "onsubmit",
+    "onreset",
+    "onselect",
+    "onkeydown",
+    "onkeyup",
+    "onkeypress",
+    "href",
+    "src",
+    "action",
+    "data-*"
+  ],
+  "forbidden_protocols": [
+    "javascript:",
+    "vbscript:",
+    "data:",
+    "file:"
+  ],
+  "sanitization_rules": {
+    "remove_comments": true,
+    "remove_doctype": false,
+    "strip_whitespace": false,
+    "preserve_entities": true,
+    "max_html_length": 5000000,
+    "remove_empty_tags": false,
+    "normalize_whitespace": true
+  },
+  "css_sanitization": {
+    "allowed_properties": [
+      "color",
+      "background-color",
+      "font-family",
+      "font-size",
+      "font-weight",
+      "font-style",
+      "text-align",
+      "text-decoration",
+      "line-height",
+      "margin",
+      "padding",
+      "border",
+      "width",
+      "height",
+      "display",
+      "flex",
+      "grid",
+      "box-shadow",
+      "border-radius"
+    ],
+    "forbidden_properties": [
+      "expression",
+      "javascript",
+      "behavior",
+      "binding",
+      "-moz-binding"
+    ],
+    "forbidden_values": [
+      "expression(",
+      "javascript:",
+      "vbscript:",
+      "url(javascript:",
+      "url(vbscript:"
+    ]
+  }
+}

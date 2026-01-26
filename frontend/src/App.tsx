@@ -3,6 +3,8 @@ import LeftSideBar from './components/Dashboard/LeftSideBar';
 import { useLayoutStore } from './store/useLayoutStore';
 import { motion } from 'framer-motion';
 import Dashboard from '@/pages/Dashboard';
+import Library from './pages/Library';
+import Uploader from './pages/Uploader';
 
 const App: React.FC = () => {
   const { isSidebarExpanded } = useLayoutStore();
@@ -20,6 +22,8 @@ const App: React.FC = () => {
           <Routes>
             <Route path="/" element={<Navigate to="/dashboard" replace />} />
             <Route path="/dashboard" element={<div className="p-8"><Dashboard /></div>} />
+            <Route path="/library" element={<Library />} />
+            <Route path="/uploader" element={<Uploader />} />
             <Route path="*" element={<Navigate to="/dashboard" replace />} />
           </Routes>
         </motion.main>

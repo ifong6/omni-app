@@ -1,0 +1,108 @@
+{
+  "$schema": "http://json-schema.org/draft-07/schema#",
+  "title": "Quotation Extraction Output Schema",
+  "description": "Schema for the output of PDF quotation extraction, including extracted data and HTML representation",
+  "type": "object",
+  "properties": {
+    "success": {
+      "type": "boolean",
+      "description": "Indicates whether the extraction was successful"
+    },
+    "data": {
+      "type": "object",
+      "description": "Extracted structured quotation data",
+      "properties": {
+        "company_name": {
+          "type": "string",
+          "description": "Issuing company name in English or Chinese (公司名稱)"
+        },
+        "client_name": {
+          "type": "string",
+          "description": "Client name on the quotation in English or Chinese (客戶名稱)"
+        },
+        "quotation_number": {
+          "type": "string",
+          "description": "Quotation number (報價單號碼), may include version suffix like V1"
+        },
+        "quotation_date": {
+          "type": "string",
+          "description": "Quotation date (報價日期) in any format"
+        },
+        "address": {
+          "type": ["string", "null"],
+          "description": "Client address in English or Chinese (地址), if present"
+        },
+        "project_name": {
+          "type": ["string", "null"],
+          "description": "Project name/title in English or Chinese (項目名稱)"
+        },
+        "currency": {
+          "type": "string",
+          "description": "Currency used (貨幣), typically MOP",
+          "default": "MOP"
+        },
+        "line_items": {
+          "type": "array",
+          "description": "List of line items in the quotation (項目清單)",
+          "items": {
+            "type": "object",
+            "properties": {
+              "line_no": {
+                "type": "integer",
+                "description": "Line number of the item (行號)"
+              },
+              "description": {
+                "type": "string",
+                "description": "Item description in English or Chinese (項目描述)"
+              },
+              "quantity": {
+                "type": "number",
+                "description": "Quantity (數量)"
+              },
+              "unit": {
+                "type": "string",
+                "description": "Unit of measure in English or Chinese (單位), e.g., Lot, 項, 套"
+              },
+              "unit_price_mop": {
+                "type": "number",
+                "description": "Unit price in MOP (單價)"
+              },
+              "subtotal_mop": {
+                "type": "number",
+                "description": "Line subtotal in MOP (小計)"
+              }
+            },
+            "required": ["line_no", "description", "quantity", "unit", "unit_price_mop", "subtotal_mop"]
+          }
+        },
+        "subtotal_mop": {
+          "type": "number",
+          "description": "Subtotal amount in MOP before discounts (小計)"
+        },
+        "project_discount_mop": {
+          "type": ["number", "null"],
+          "description": "Project discount amount in MOP (項目折扣), negative number if shown in red or parentheses"
+        },
+        "total_mop": {
+          "type": "number",
+          "description": "Total amount in MOP after discounts (總計)"
+        }
+      },
+      "required": [
+        "company_name",
+        "client_name",
+        "quotation_number",
+        "quotation_date",
+        "currency",
+        "line_items",
+        "subtotal_mop",
+        "total_mop"
+      ]
+    },
+    "html": {
+      "type": ["string", "null"],
+      "description": "HTML representation of the original PDF document, if available"
+    }
+  },
+  "required": ["success", "data"]
+}

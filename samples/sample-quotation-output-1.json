@@ -1,0 +1,42 @@
+{
+  "success": true,
+  "data": {
+    "company_name": "長聯建築工程有限公司",
+    "client_name": "浚珀",
+    "quotation_number": "Q-JCP-25-43-1",
+    "quotation_date": "2025-01-15",
+    "address": "澳門",
+    "project_name": "A3連接橋D匝道箱樑木模板支撐架計算",
+    "currency": "MOP",
+    "line_items": [
+      {
+        "line_no": 1,
+        "description": "木模板支撐架設計與計算",
+        "quantity": 1.0,
+        "unit": "項",
+        "unit_price_mop": 15000.0,
+        "subtotal_mop": 15000.0
+      },
+      {
+        "line_no": 2,
+        "description": "結構安全評估報告",
+        "quantity": 1.0,
+        "unit": "套",
+        "unit_price_mop": 8000.0,
+        "subtotal_mop": 8000.0
+      },
+      {
+        "line_no": 3,
+        "description": "施工圖紙審核",
+        "quantity": 1.0,
+        "unit": "項",
+        "unit_price_mop": 5000.0,
+        "subtotal_mop": 5000.0
+      }
+    ],
+    "subtotal_mop": 28000.0,
+    "project_discount_mop": null,
+    "total_mop": 28000.0
+  },
+  "html": "<!DOCTYPE html>\n<html lang=\"zh-TW\">\n<head>\n    <meta charset=\"UTF-8\">\n    <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n    <title>報價單 - Q-JCP-25-43-1</title>\n    <style>\n        body {\n            font-family: 'Microsoft YaHei', Arial, sans-serif;\n            margin: 20px;\n            line-height: 1.6;\n        }\n        .header {\n            border-bottom: 2px solid #333;\n            padding-bottom: 10px;\n            margin-bottom: 20px;\n        }\n        .company-name {\n            font-size: 24px;\n            font-weight: bold;\n            margin-bottom: 10px;\n        }\n        .quotation-info {\n            display: flex;\n            justify-content: space-between;\n            margin-bottom: 20px;\n        }\n        .info-section {\n            flex: 1;\n        }\n        .info-section h3 {\n            margin-top: 0;\n            color: #333;\n        }\n        table {\n            width: 100%;\n            border-collapse: collapse;\n            margin: 20px 0;\n        }\n        th, td {\n            border: 1px solid #ddd;\n            padding: 12px;\n            text-align: left;\n        }\n        th {\n            background-color: #4CAF50;\n            color: white;\n            font-weight: bold;\n        }\n        tr:nth-child(even) {\n            background-color: #f2f2f2;\n        }\n        .total-section {\n            margin-top: 20px;\n            text-align: right;\n        }\n        .total-row {\n            font-size: 18px;\n            font-weight: bold;\n            padding: 10px;\n        }\n        .amount {\n            color: #d32f2f;\n        }\n    </style>\n</head>\n<body>\n    <div class=\"header\">\n        <div class=\"company-name\">長聯建築工程有限公司</div>\n        <div>報價單</div>\n    </div>\n    \n    <div class=\"quotation-info\">\n        <div class=\"info-section\">\n            <h3>客戶資訊</h3>\n            <p><strong>客戶名稱：</strong>浚珀</p>\n            <p><strong>地址：</strong>澳門</p>\n            <p><strong>項目名稱：</strong>A3連接橋D匝道箱樑木模板支撐架計算</p>\n        </div>\n        <div class=\"info-section\">\n            <h3>報價資訊</h3>\n            <p><strong>報價單號：</strong>Q-JCP-25-43-1</p>\n            <p><strong>報價日期：</strong>2025-01-15</p>\n            <p><strong>貨幣：</strong>MOP</p>\n        </div>\n    </div>\n    \n    <table>\n        <thead>\n            <tr>\n                <th>行號</th>\n                <th>項目描述</th>\n                <th>數量</th>\n                <th>單位</th>\n                <th>單價 (MOP)</th>\n                <th>小計 (MOP)</th>\n            </tr>\n        </thead>\n        <tbody>\n            <tr>\n                <td>1</td>\n                <td>木模板支撐架設計與計算</td>\n                <td>1.0</td>\n                <td>項</td>\n                <td>15,000.00</td>\n                <td>15,000.00</td>\n            </tr>\n            <tr>\n                <td>2</td>\n                <td>結構安全評估報告</td>\n                <td>1.0</td>\n                <td>套</td>\n                <td>8,000.00</td>\n                <td>8,000.00</td>\n            </tr>\n            <tr>\n                <td>3</td>\n                <td>施工圖紙審核</td>\n                <td>1.0</td>\n                <td>項</td>\n                <td>5,000.00</td>\n                <td>5,000.00</td>\n            </tr>\n        </tbody>\n    </table>\n    \n    <div class=\"total-section\">\n        <div class=\"total-row\">\n            <span>小計：</span>\n            <span>MOP 28,000.00</span>\n        </div>\n        <div class=\"total-row amount\">\n            <span>總計：</span>\n            <span>MOP 28,000.00</span>\n        </div>\n    </div>\n</body>\n</html>"
+}
