@@ -210,9 +210,8 @@ export default function Uploader(props: UploaderProps) {
         throw new Error(error.error || 'Template creation failed')
       }
 
-      const result = await response.json()
-      alert(`Template "${result.template.name}" created successfully!`)
-      
+      await response.json()
+
       // Call the callback to refresh the template catalog
       if (props.onTemplateCreated) {
         props.onTemplateCreated()
@@ -698,9 +697,28 @@ export default function Uploader(props: UploaderProps) {
                       <button
                         onClick={() => handleCreateTemplate(uploadedFile.id)}
                         disabled={creatingTemplateFor === uploadedFile.id}
-                        className={`bg-purple-600 hover:bg-purple-700 disabled:bg-purple-400 text-white font-medium rounded-lg transition-colors ${mode === 'create-template' ? 'px-6 py-2.5 text-base whitespace-nowrap' : 'px-4 py-2 text-sm'}`}
+                        className={`relative overflow-hidden bg-purple-600 hover:bg-purple-700 disabled:bg-purple-400 text-white font-medium rounded-lg transition-colors ${mode === 'create-template' ? 'px-6 py-2.5 text-base whitespace-nowrap' : 'px-4 py-2 text-sm'}`}
                       >
-                        {creatingTemplateFor === uploadedFile.id ? 'Creating...' : 'Create Template'}
+                        {creatingTemplateFor === uploadedFile.id ? (
+                          <>
+                            <span className="relative z-10 flex items-center gap-2.5">
+                              <svg className="w-4 h-4 animate-spin" style={{ animationDuration: '1.2s' }} xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                                <circle className="opacity-20" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="3"></circle>
+                                <path className="opacity-60" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                              </svg>
+                              Processing...
+                            </span>
+                            <div 
+                              className="absolute bottom-0 left-0 right-0 h-[2px] bg-gradient-to-r from-transparent via-white/40 to-transparent animate-shimmer"
+                              style={{
+                                backgroundSize: '200% 100%',
+                                animation: 'shimmer 2s ease-in-out infinite'
+                              }}
+                            ></div>
+                          </>
+                        ) : (
+                          <span>Create Template</span>
+                        )}
                       </button>
                     ) : mode === 'use-template' ? (
                       <button
