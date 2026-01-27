@@ -260,7 +260,7 @@ def autofill_template(template: Dict, extracted_data: Dict) -> Dict:
     }
 
 
-def _flatten_dict(data: Dict, parent_key: str = '', sep: '_') -> Dict:
+def _flatten_dict(data: Dict, parent_key: str = '', sep: str = '_') -> Dict:
     """
     Flatten a nested dictionary.
     Example: {'customer': {'name': 'ABC'}} -> {'customer_name': 'ABC'}
