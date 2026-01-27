@@ -5,6 +5,7 @@ import Dashboard from './pages/Dashboard'
 import Chat from './pages/Chat'
 import Library from './pages/Library'
 import Settings from './pages/Settings'
+import Uploader from './pages/Uploader'
 
 function App() {
   return (
@@ -15,6 +16,7 @@ function App() {
         <Route path="/chat" element={<Chat />} />
         <Route path="/library" element={<Library />} />
         <Route path="/settings" element={<Settings />} />
+        <Route path="/uploader" element={<Uploader />} />
       </Route>
     </Routes>
   )
