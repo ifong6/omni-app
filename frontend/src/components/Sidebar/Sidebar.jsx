@@ -14,7 +14,7 @@ const mainMenuItems = [
   { path: '/', label: 'Home', icon: HiHome },
   { path: '/dashboard', label: 'Dashboard', icon: HiViewGrid },
   { path: '/chat', label: 'Chat', icon: HiChat },
-  { path: '/library', label: 'Library', icon: HiBookOpen },
+  { path: '/template', label: 'Template', icon: HiBookOpen },
   { path: '/saved-documents', label: 'Documents', icon: HiFolder },
 ]
 

@@ -3,7 +3,7 @@ import LeftSideBar from './components/Dashboard/LeftSideBar';
 import { useLayoutStore } from './store/useLayoutStore';
 import { motion } from 'framer-motion';
 import Dashboard from '@/pages/Dashboard';
-import Library from '@/pages/Library';
+import Template from '@/pages/Template';
 import Uploader from './components/Uploader/Uploader';
 import SavedDocumentsPage from './pages/SavedDocumentsPage';
 
@@ -23,7 +23,7 @@ const App: React.FC = () => {
           <Routes>
             <Route path="/" element={<Navigate to="/dashboard" replace />} />
             <Route path="/dashboard" element={<div className="p-8"><Dashboard /></div>} />
-            <Route path="/library" element={<Library />} />
+            <Route path="/template" element={<Template />} />
             <Route path="/uploader" element={<Uploader />} />
             <Route path="/saved-documents" element={<SavedDocumentsPage />} />
             <Route path="*" element={<Navigate to="/dashboard" replace />} />

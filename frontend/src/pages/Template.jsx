@@ -41,7 +41,7 @@ const TabButton = ({ tab, isActive, onClick, size = 'md' }) => {
   )
 }
 
-const Library = () => {
+const Template = () => {
   const navigate = useNavigate()
   const [activeTab, setActiveTab] = useState('templates')
   const [activeTemplate, setActiveTemplate] = useState('quotation')
@@ -180,7 +180,7 @@ const Library = () => {
 
   return (
     <div className="min-h-screen p-8 bg-[#F5F5F7]">
-      <h1 className="text-3xl font-bold text-gray-900 mb-4 tracking-tight">Library</h1>
+      <h1 className="text-3xl font-bold text-gray-900 mb-4 tracking-tight">Template</h1>
       <p className="text-gray-500 mb-8">
         Access your saved documents, templates, and resources
       </p>
@@ -754,4 +754,4 @@ const Library = () => {
   )
 }
 
-export default Library
+export default Template
