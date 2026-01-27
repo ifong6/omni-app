@@ -336,14 +336,13 @@ const Library = () => {
                             className="relative h-32 bg-gradient-to-br from-gray-100 to-gray-50 flex items-center justify-center cursor-pointer"
                             onClick={() => handlePreviewClick(template.name, false, template.id, activeTemplate)}
                           >
-                            {template.layout_html ? (
-                              <div
-                                className="w-full h-full rounded-lg overflow-hidden"
-                                dangerouslySetInnerHTML={{ __html: template.layout_html.substring(0, 500) }}
-                              />
-                            ) : (
-                              <HiDocumentText className="text-4xl text-gray-300" />
-                            )}
+                            {/* Always show document icon for thumbnail - full HTML preview is shown in modal */}
+                            <div className="flex flex-col items-center gap-2">
+                              <HiDocumentText className="text-4xl text-purple-400" />
+                              {template.layout_html && (
+                                <span className="text-xs text-purple-500 font-medium">HTML Template</span>
+                              )}
+                            </div>
                             {/* Preview text on hover */}
                             <span className="absolute top-2 right-2 px-2 py-1 text-xs font-medium rounded-md bg-black/70 text-white opacity-0 group-hover:opacity-100 transition-opacity duration-200">
                               Preview
