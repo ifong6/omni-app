@@ -1,6 +1,6 @@
 import { useState, useCallback, useRef, useEffect } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
-import { saveFile, loadAllFiles, deleteFile, clearAllFiles as clearStorage, saveConversionResult, getConversionResult } from '../utils/fileStorage'
+import { saveFile, loadAllFiles, deleteFile, clearAllFiles as clearStorage, saveConversionResult, getConversionResult } from '../../utils/fileStorage'
 
 interface UploadedFile {
   id: string
@@ -10,6 +10,13 @@ interface UploadedFile {
 }
 
 type ConversionType = 'invoice' | 'quotation' | 'receipt' | 'purchase-order' | 'contract'
+
+interface UploaderProps {
+  mode?: 'upload' | 'create-template' | 'use-template'
+  docType?: string
+  templateId?: string
+  onClose?: () => void
+}
 
 const ACCEPTED_TYPES: Record<string, UploadedFile['type']> = {
   'application/pdf': 'pdf',
@@ -56,12 +63,18 @@ interface ConversionResult {
   fileId?: string
 }
 
-export default function Uploader() {
+export default function Uploader(props: UploaderProps) {
   const navigate = useNavigate()
   const location = useLocation()
-  const mode = location.state?.mode || 'upload' // 'upload', 'create-template', 'use-template'
-  const templateId = location.state?.templateId
-  const docType = location.state?.docType || 'quotation'
+  const locationState = location.state as
+    | { mode?: 'upload' | 'create-template' | 'use-template'; templateId?: string; docType?: string }
+    | null
+
+  const mode: 'upload' | 'create-template' | 'use-template' =
+    props.mode ?? locationState?.mode ?? 'upload' // 'upload', 'create-template', 'use-template'
+  const templateId = props.templateId ?? locationState?.templateId
+  const docType = props.docType ?? locationState?.docType ?? 'quotation'
+  const isModal = !!props.onClose
 
   const [files, setFiles] = useState<UploadedFile[]>([])
   const [isDragging, setIsDragging] = useState(false)
@@ -69,7 +82,7 @@ export default function Uploader() {
   const [converting, setConverting] = useState<string | null>(null)
   const [conversionResult, setConversionResult] = useState<ConversionResult | null>(null)
   const [isLoading, setIsLoading] = useState(true)
-  const [creatingTemplate, setCreatingTemplate] = useState(false)
+  const [creatingTemplateFor, setCreatingTemplateFor] = useState<string | null>(null)
   const dragCounter = useRef(0)
   const dropdownRefs = useRef<Map<string, HTMLDivElement>>(new Map())
 
@@ -178,7 +191,7 @@ export default function Uploader() {
     const file = files.find((f) => f.id === fileId)
     if (!file) return
 
-    setCreatingTemplate(true)
+    setCreatingTemplateFor(fileId)
     try {
       const formData = new FormData()
       formData.append('file', file.file)
@@ -198,12 +211,16 @@ export default function Uploader() {
 
       const result = await response.json()
       alert(`Template "${result.template.name}" created successfully!`)
-      navigate('/library')
+      if (props.onClose) {
+        props.onClose()
+      } else {
+        navigate('/library')
+      }
     } catch (error) {
       console.error('Template creation error:', error)
       alert(`Error: ${error instanceof Error ? error.message : 'Template creation failed'}`)
     } finally {
-      setCreatingTemplate(false)
+      setCreatingTemplateFor(null)
     }
   }
 
@@ -423,9 +440,8 @@ export default function Uploader() {
     }
   }, [processFiles])
 
-  const handleBackToLibrary = () => {
-    navigate('/library')
-  }
+
+
 
   const handleBackToUploader = () => {
     setConversionResult(null)
@@ -560,7 +576,11 @@ export default function Uploader() {
 
   if (isLoading) {
     return (
-      <div className="min-h-screen bg-white flex flex-col items-center justify-center p-4 sm:p-8">
+      <div className={
+        isModal
+          ? 'flex flex-col items-center justify-center p-4 sm:p-6'
+          : 'min-h-screen bg-white flex flex-col items-center justify-center p-4 sm:p-8'
+      }>
         <div className="text-center">
           <div className="inline-block animate-spin rounded-full h-8 w-8 border-b-2 border-blue-600 mb-4"></div>
           <p className="text-gray-600">Loading files...</p>
@@ -570,18 +590,15 @@ export default function Uploader() {
   }
 
   return (
-    <div className="min-h-screen bg-white flex flex-col items-center justify-center p-4 sm:p-8">
+    <div
+      className={
+        isModal
+          ? 'flex flex-col items-center justify-center p-4 sm:p-6'
+          : 'min-h-screen bg-white flex flex-col items-center justify-center p-4 sm:p-8'
+      }
+    >
       <header className="text-center mb-6 sm:mb-8 w-full max-w-2xl">
         <div className="flex items-center justify-between mb-4">
-          <button
-            onClick={handleBackToLibrary}
-            className="flex items-center gap-2 px-4 py-2 text-gray-700 hover:text-gray-900 hover:bg-gray-100 rounded-lg transition-colors"
-          >
-            <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-              <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M15 19l-7-7 7-7" />
-            </svg>
-            <span className="font-medium">Back to Library</span>
-          </button>
         </div>
         <h1 className="text-2xl sm:text-3xl md:text-4xl font-bold text-gray-900 mb-2">
           {mode === 'create-template' ? 'Create Template' : mode === 'use-template' ? 'Use Template' : 'Document Uploader'}
@@ -669,10 +686,10 @@ export default function Uploader() {
                     {mode === 'create-template' ? (
                       <button
                         onClick={() => handleCreateTemplate(uploadedFile.id)}
-                        disabled={creatingTemplate}
+                        disabled={creatingTemplateFor === uploadedFile.id}
                         className="px-4 py-2 bg-purple-600 hover:bg-purple-700 disabled:bg-purple-400 text-white text-sm font-medium rounded-lg transition-colors"
                       >
-                        {creatingTemplate ? 'Creating...' : 'Create Template'}
+                        {creatingTemplateFor === uploadedFile.id ? 'Creating...' : 'Create Template'}
                       </button>
                     ) : mode === 'use-template' ? (
                       <button

@@ -8,7 +8,7 @@ import {
   HiReceiptRefund,
   HiX,
 } from 'react-icons/hi'
-
+import Uploader from '../components/Uploader/Uploader'
 const colorStyles = {
   blue: { icon: 'text-[#7B52AE]', underline: 'bg-[#7B52AE]' },
   purple: { icon: 'text-[#143109]', underline: 'bg-[#143109]' },
@@ -48,6 +48,8 @@ const Library = () => {
   const [activeOmniTemplate, setActiveOmniTemplate] = useState('quotation')
   const [removeConfirm, setRemoveConfirm] = useState({ open: false, templateId: null, templateName: '' })
   const [previewModal, setPreviewModal] = useState({ open: false, templateName: '', isOmni: false, isSelected: false, templateId: null, category: '' })
+  const [isUploaderOpen, setIsUploaderOpen] = useState(false)
+
   
   // Track selected template per category (e.g., { quotation: 1, invoice: 2 })
   const [selectedTemplates, setSelectedTemplates] = useState({})
@@ -80,7 +82,7 @@ const Library = () => {
   }
 
   const handleCreateTemplate = () => {
-    navigate('/uploader', { state: { mode: 'create-template', docType: activeTemplate } })
+    setIsUploaderOpen(true)
   }
 
   const handleUseTemplate = (templateId) => {
@@ -580,6 +582,43 @@ const Library = () => {
               >
                 Cancel
               </button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Uploader Modal for creating templates */}
+      {isUploaderOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
+          {/* Backdrop */}
+          <div
+            className="absolute inset-0 bg-black/60 backdrop-blur-sm"
+            onClick={() => setIsUploaderOpen(false)}
+          />
+          {/* Modal container */}
+          <div
+            className="relative max-w-5xl w-full max-h-[90vh] bg-white rounded-3xl shadow-2xl overflow-hidden flex flex-col"
+            onClick={(e) => e.stopPropagation()}
+          >
+            {/* Modal header */}
+            <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100">
+              <h2 className="text-lg font-semibold text-gray-900">Create Template</h2>
+              <button
+                type="button"
+                onClick={() => setIsUploaderOpen(false)}
+                className="text-gray-400 hover:text-gray-600"
+              >
+                <HiX className="text-xl" />
+              </button>
+            </div>
+
+            {/* Modal body with Uploader */}
+            <div className="flex-1 overflow-auto p-4 bg-gray-50 flex items-center justify-center">
+              <Uploader
+                mode="create-template"
+                docType={activeTemplate}
+                onClose={() => setIsUploaderOpen(false)}
+              />
             </div>
           </div>
         </div>

@@ -34,7 +34,19 @@ except ImportError:
 
 # --- API key handling ---
 # Load .env and .env.local if present; require LLAMA_CLOUD_API_KEY to be set.
-base_dir = Path(__file__).parent
+#
+# We support both:
+# - Environment files in the backend folder (next to this file)
+# - Environment files in the project root (the parent of the backend folder)
+# so that you can run the app from either the backend directory or the repo root.
+base_dir = Path(__file__).resolve().parent
+project_root = base_dir.parent
+
+# 1) Load env from project root (preferred location)
+load_dotenv(dotenv_path=project_root / ".env", override=False)
+load_dotenv(dotenv_path=project_root / ".env.local", override=True)
+
+# 2) Then load env from backend folder as a fallback / override
 load_dotenv(dotenv_path=base_dir / ".env", override=False)
 load_dotenv(dotenv_path=base_dir / ".env.local", override=True)
 if "LLAMA_CLOUD_API_KEY" not in os.environ:
