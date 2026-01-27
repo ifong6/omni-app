@@ -88,7 +88,7 @@ const Library = () => {
   }
 
   const handleUseTemplate = (templateId) => {
-    navigate('/uploader', { state: { mode: 'use-template', templateId, docType: activeTemplate } })
+    navigate(`/use-template/${templateId}`, { state: { docType: activeTemplate } })
   }
 
   const handleRemoveTemplate = async (templateId) => {
