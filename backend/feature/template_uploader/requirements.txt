@@ -7,3 +7,4 @@ flask-cors
 werkzeug
 pymupdf
 bleach
+nest-asyncio

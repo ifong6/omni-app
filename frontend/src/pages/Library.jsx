@@ -48,6 +48,8 @@ const Library = () => {
   const [activeOmniTemplate, setActiveOmniTemplate] = useState('quotation')
   const [removeConfirm, setRemoveConfirm] = useState({ open: false, templateId: null, templateName: '' })
   const [previewModal, setPreviewModal] = useState({ open: false, templateName: '', isOmni: false, isSelected: false, templateId: null, category: '' })
+  const [previewTemplateData, setPreviewTemplateData] = useState(null)
+  const [isLoadingPreview, setIsLoadingPreview] = useState(false)
   const [isUploaderOpen, setIsUploaderOpen] = useState(false)
 
   
@@ -86,7 +88,7 @@ const Library = () => {
   }
 
   const handleUseTemplate = (templateId) => {
-    navigate('/uploader', { state: { mode: 'use-template', templateId, docType: activeTemplate } })
+    navigate(`/use-template/${templateId}`, { state: { docType: activeTemplate } })
   }
 
   const handleRemoveTemplate = async (templateId) => {
@@ -116,13 +118,31 @@ const Library = () => {
     return selectedTemplates[category] === templateId
   }
 
-  const handlePreviewClick = (templateName, isOmni = false, templateId, category) => {
+  const handlePreviewClick = async (templateName, isOmni = false, templateId, category) => {
     const isSelected = isTemplateSelected(category, templateId)
     setPreviewModal({ open: true, templateName, isOmni, isSelected, templateId, category })
+    setPreviewTemplateData(null)
+    
+    // Fetch template data if it's not an Omni template
+    if (!isOmni && templateId) {
+      setIsLoadingPreview(true)
+      try {
+        const response = await fetch(`http://localhost:5000/api/templates/${templateId}`)
+        if (response.ok) {
+          const data = await response.json()
+          setPreviewTemplateData(data.template)
+        }
+      } catch (error) {
+        console.error('Failed to load template preview:', error)
+      } finally {
+        setIsLoadingPreview(false)
+      }
+    }
   }
 
   const handlePreviewClose = () => {
     setPreviewModal({ open: false, templateName: '', isOmni: false, isSelected: false, templateId: null, category: '' })
+    setPreviewTemplateData(null)
   }
 
   const handleRemoveClick = (templateId, templateName) => {
@@ -316,14 +336,13 @@ const Library = () => {
                             className="relative h-32 bg-gradient-to-br from-gray-100 to-gray-50 flex items-center justify-center cursor-pointer"
                             onClick={() => handlePreviewClick(template.name, false, template.id, activeTemplate)}
                           >
-                            {template.layout_html ? (
-                              <div
-                                className="w-full h-full rounded-lg overflow-hidden"
-                                dangerouslySetInnerHTML={{ __html: template.layout_html.substring(0, 500) }}
-                              />
-                            ) : (
-                              <HiDocumentText className="text-4xl text-gray-300" />
-                            )}
+                            {/* Always show document icon for thumbnail - full HTML preview is shown in modal */}
+                            <div className="flex flex-col items-center gap-2">
+                              <HiDocumentText className="text-4xl text-purple-400" />
+                              {template.layout_html && (
+                                <span className="text-xs text-purple-500 font-medium">HTML Template</span>
+                              )}
+                            </div>
                             {/* Preview text on hover */}
                             <span className="absolute top-2 right-2 px-2 py-1 text-xs font-medium rounded-md bg-black/70 text-white opacity-0 group-hover:opacity-100 transition-opacity duration-200">
                               Preview
@@ -466,7 +485,7 @@ const Library = () => {
           
           {/* Floating Preview Container */}
           <div 
-            className="relative max-w-3xl w-full animate-in fade-in zoom-in-95 duration-300"
+            className="relative max-w-6xl w-full animate-in fade-in zoom-in-95 duration-300"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Close button */}
@@ -480,28 +499,135 @@ const Library = () => {
             
             {/* Preview Card with floating effect */}
             <div className="bg-white rounded-3xl overflow-hidden shadow-2xl ring-1 ring-white/10">
-              {/* Preview Image Area */}
-              <div className={`h-80 sm:h-96 flex items-center justify-center ${
+              {/* Preview Content Area */}
+              <div className={`${
                 previewModal.isOmni 
                   ? 'bg-gradient-to-br from-purple-100 via-indigo-50 to-purple-50' 
                   : 'bg-gradient-to-br from-gray-100 via-gray-50 to-white'
               }`}>
-                <div className="text-center">
-                  <HiDocumentText className={`text-8xl mx-auto mb-4 ${
-                    previewModal.isOmni ? 'text-purple-300' : 'text-gray-300'
-                  }`} />
-                  <p className="text-sm text-gray-400">Template Preview</p>
-                </div>
+                {isLoadingPreview ? (
+                  <div className="h-80 sm:h-96 flex items-center justify-center">
+                    <div className="text-center">
+                      <div className="inline-block animate-spin rounded-full h-12 w-12 border-b-2 border-purple-600 mb-4"></div>
+                      <p className="text-sm text-gray-500">Loading preview...</p>
+                    </div>
+                  </div>
+                ) : previewTemplateData?.layout_html ? (
+                  <div className="h-[600px] sm:h-[700px] overflow-auto bg-white">
+                    <div className="p-6 sm:p-8">
+                      <div className="bg-white shadow-xl rounded-lg border-2 border-gray-200 overflow-hidden max-w-4xl mx-auto">
+                        <div className="p-6 sm:p-8 md:p-12 bg-white">
+                          <iframe
+                            srcDoc={previewTemplateData.layout_html}
+                            className="w-full border-0"
+                            style={{ minHeight: '800px', height: 'auto', display: 'block' }}
+                            title="Template Preview"
+                            sandbox="allow-same-origin"
+                          />
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                ) : previewTemplateData?.fields && previewTemplateData.fields.length > 0 ? (
+                  <div className="h-[600px] sm:h-[700px] overflow-auto bg-white p-6 sm:p-8">
+                    <div className="max-w-4xl mx-auto">
+                      <div className="bg-white shadow-xl rounded-lg border-2 border-gray-200 overflow-hidden">
+                        <div className="bg-gradient-to-r from-blue-600 to-blue-700 px-6 py-4 border-b border-blue-800">
+                          <h2 className="text-xl font-bold text-white">Template Structure</h2>
+                          <p className="text-sm text-blue-100 mt-1">Fields and sections in this template</p>
+                        </div>
+                        <div className="p-6 sm:p-8">
+                          {(() => {
+                            const sections = {}
+                            previewTemplateData.fields.forEach(field => {
+                              const section = field.section || 'Other'
+                              if (!sections[section]) {
+                                sections[section] = []
+                              }
+                              sections[section].push(field)
+                            })
+                            
+                            return (
+                              <div className="space-y-6">
+                                {Object.entries(sections).map(([sectionName, fields]) => (
+                                  <div key={sectionName} className="border border-gray-200 rounded-lg overflow-hidden">
+                                    <div className="bg-gray-50 px-4 py-3 border-b border-gray-200">
+                                      <h3 className="font-semibold text-gray-900">{sectionName}</h3>
+                                    </div>
+                                    <div className="divide-y divide-gray-100">
+                                      {fields.map((field, idx) => (
+                                        <div key={field.id || idx} className="px-4 py-3 hover:bg-gray-50 transition-colors">
+                                          <div className="flex items-start justify-between">
+                                            <div className="flex-1">
+                                              <div className="flex items-center gap-2">
+                                                <span className="font-medium text-gray-900">{field.label}</span>
+                                                {field.required && (
+                                                  <span className="px-2 py-0.5 text-xs font-medium bg-red-100 text-red-700 rounded">Required</span>
+                                                )}
+                                              </div>
+                                              {field.source_header && (
+                                                <p className="text-sm text-gray-500 mt-1">Source: {field.source_header}</p>
+                                              )}
+                                            </div>
+                                            <span className="px-2 py-1 text-xs font-medium bg-blue-100 text-blue-700 rounded capitalize">
+                                              {field.field_type || 'text'}
+                                            </span>
+                                          </div>
+                                        </div>
+                                      ))}
+                                    </div>
+                                  </div>
+                                ))}
+                              </div>
+                            )
+                          })()}
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                ) : (
+                  <div className="h-80 sm:h-96 flex items-center justify-center">
+                    <div className="text-center">
+                      <HiDocumentText className={`text-8xl mx-auto mb-4 ${
+                        previewModal.isOmni ? 'text-purple-300' : 'text-gray-300'
+                      }`} />
+                      <p className="text-sm text-gray-400 mb-2">Template Preview</p>
+                      {previewTemplateData && !previewTemplateData.layout_html && (
+                        <p className="text-xs text-gray-400 mt-2">
+                          No preview available for this template
+                        </p>
+                      )}
+                    </div>
+                  </div>
+                )}
               </div>
               
               {/* Footer Info */}
               <div className="px-6 py-5 bg-white border-t border-gray-100">
                 <div className="flex items-center justify-between">
-                  <div>
+                  <div className="flex-1">
                     <h3 className="text-lg font-semibold text-gray-900">{previewModal.templateName}</h3>
-                    <p className="text-sm text-gray-500 mt-0.5">
-                      {previewModal.isOmni ? 'Official Omnigence AI Template' : 'Your custom template'}
-                    </p>
+                    <div className="flex items-center gap-4 mt-1">
+                      <p className="text-sm text-gray-500">
+                        {previewModal.isOmni ? 'Official Omnigence AI Template' : 'Your custom template'}
+                      </p>
+                      {previewTemplateData?.fields && (
+                        <>
+                          <span className="text-gray-300">•</span>
+                          <p className="text-sm text-gray-500">
+                            {previewTemplateData.fields.length} {previewTemplateData.fields.length === 1 ? 'field' : 'fields'}
+                          </p>
+                        </>
+                      )}
+                      {previewTemplateData?.doc_type && (
+                        <>
+                          <span className="text-gray-300">•</span>
+                          <p className="text-sm text-gray-500 capitalize">
+                            {previewTemplateData.doc_type}
+                          </p>
+                        </>
+                      )}
+                    </div>
                   </div>
                   <div className="flex items-center gap-3">
                     {(() => {
@@ -597,27 +723,28 @@ const Library = () => {
           />
           {/* Modal container */}
           <div
-            className="relative max-w-5xl w-full max-h-[90vh] bg-white rounded-3xl shadow-2xl overflow-hidden flex flex-col"
+            className="relative max-w-6xl w-full max-h-[90vh] bg-white rounded-3xl shadow-2xl overflow-hidden flex flex-col"
             onClick={(e) => e.stopPropagation()}
           >
             {/* Modal header */}
-            <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100">
-              <h2 className="text-lg font-semibold text-gray-900">Create Template</h2>
+            <div className="flex items-center justify-between px-6 md:px-8 py-4 md:py-5 border-b border-gray-100">
+              <h2 className="text-xl md:text-2xl font-semibold text-gray-900">Create Template</h2>
               <button
                 type="button"
                 onClick={() => setIsUploaderOpen(false)}
-                className="text-gray-400 hover:text-gray-600"
+                className="text-gray-400 hover:text-gray-600 p-1"
               >
-                <HiX className="text-xl" />
+                <HiX className="text-2xl" />
               </button>
             </div>
 
             {/* Modal body with Uploader */}
-            <div className="flex-1 overflow-auto p-4 bg-gray-50 flex items-center justify-center">
+            <div className="flex-1 overflow-auto p-6 md:p-8 bg-gray-50 flex items-center justify-center">
               <Uploader
                 mode="create-template"
                 docType={activeTemplate}
                 onClose={() => setIsUploaderOpen(false)}
+                onTemplateCreated={loadTemplates}
               />
             </div>
           </div>
