@@ -6,7 +6,8 @@ import {
   HiBookOpen,
   HiChevronLeft,
   HiChevronRight,
-  HiOutlineChatAlt2
+  HiOutlineChatAlt2,
+  HiFolder
 } from 'react-icons/hi'
 
 const mainMenuItems = [
@@ -14,6 +15,7 @@ const mainMenuItems = [
   { path: '/dashboard', label: 'Dashboard', icon: HiViewGrid },
   { path: '/chat', label: 'Chat', icon: HiChat },
   { path: '/library', label: 'Library', icon: HiBookOpen },
+  { path: '/saved-documents', label: 'Documents', icon: HiFolder },
 ]
 
 const Sidebar = ({ isExpanded, setIsExpanded }) => {
