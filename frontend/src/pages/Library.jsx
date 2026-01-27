@@ -745,6 +745,7 @@ const Library = () => {
                 mode="create-template"
                 docType={activeTemplate}
                 onClose={() => setIsUploaderOpen(false)}
+                onTemplateCreated={loadTemplates}
               />
             </div>
           </div>

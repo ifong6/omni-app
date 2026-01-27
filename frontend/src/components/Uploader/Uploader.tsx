@@ -16,6 +16,7 @@ interface UploaderProps {
   docType?: string
   templateId?: string
   onClose?: () => void
+  onTemplateCreated?: () => void
 }
 
 const ACCEPTED_TYPES: Record<string, UploadedFile['type']> = {
@@ -211,6 +212,12 @@ export default function Uploader(props: UploaderProps) {
 
       const result = await response.json()
       alert(`Template "${result.template.name}" created successfully!`)
+      
+      // Call the callback to refresh the template catalog
+      if (props.onTemplateCreated) {
+        props.onTemplateCreated()
+      }
+      
       if (props.onClose) {
         props.onClose()
       } else {
