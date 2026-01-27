@@ -1,6 +1,6 @@
 import { useState, useCallback, useRef, useEffect } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
-import { saveFile, loadAllFiles, deleteFile, clearAllFiles as clearStorage, saveConversionResult, getConversionResult } from '../utils/fileStorage'
+import { saveFile, loadAllFiles, deleteFile, clearAllFiles as clearStorage, saveConversionResult, getConversionResult } from '../../utils/fileStorage'
 
 interface UploadedFile {
   id: string
@@ -82,7 +82,7 @@ export default function Uploader(props: UploaderProps) {
   const [converting, setConverting] = useState<string | null>(null)
   const [conversionResult, setConversionResult] = useState<ConversionResult | null>(null)
   const [isLoading, setIsLoading] = useState(true)
-  const [creatingTemplate, setCreatingTemplate] = useState(false)
+  const [creatingTemplateFor, setCreatingTemplateFor] = useState<string | null>(null)
   const dragCounter = useRef(0)
   const dropdownRefs = useRef<Map<string, HTMLDivElement>>(new Map())
 
@@ -191,7 +191,7 @@ export default function Uploader(props: UploaderProps) {
     const file = files.find((f) => f.id === fileId)
     if (!file) return
 
-    setCreatingTemplate(true)
+    setCreatingTemplateFor(fileId)
     try {
       const formData = new FormData()
       formData.append('file', file.file)
@@ -220,7 +220,7 @@ export default function Uploader(props: UploaderProps) {
       console.error('Template creation error:', error)
       alert(`Error: ${error instanceof Error ? error.message : 'Template creation failed'}`)
     } finally {
-      setCreatingTemplate(false)
+      setCreatingTemplateFor(null)
     }
   }
 
@@ -686,10 +686,10 @@ export default function Uploader(props: UploaderProps) {
                     {mode === 'create-template' ? (
                       <button
                         onClick={() => handleCreateTemplate(uploadedFile.id)}
-                        disabled={creatingTemplate}
+                        disabled={creatingTemplateFor === uploadedFile.id}
                         className="px-4 py-2 bg-purple-600 hover:bg-purple-700 disabled:bg-purple-400 text-white text-sm font-medium rounded-lg transition-colors"
                       >
-                        {creatingTemplate ? 'Creating...' : 'Create Template'}
+                        {creatingTemplateFor === uploadedFile.id ? 'Creating...' : 'Create Template'}
                       </button>
                     ) : mode === 'use-template' ? (
                       <button

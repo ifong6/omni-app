@@ -4,7 +4,7 @@ import { useLayoutStore } from './store/useLayoutStore';
 import { motion } from 'framer-motion';
 import Dashboard from '@/pages/Dashboard';
 import Library from './pages/Library';
-import Uploader from './pages/Uploader';
+import Uploader from './components/Uploader/Uploader';
 
 const App: React.FC = () => {
   const { isSidebarExpanded } = useLayoutStore();

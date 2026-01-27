@@ -8,7 +8,7 @@ import {
   HiReceiptRefund,
   HiX,
 } from 'react-icons/hi'
-import Uploader from './Uploader'
+import Uploader from '../components/Uploader/Uploader'
 const colorStyles = {
   blue: { icon: 'text-[#7B52AE]', underline: 'bg-[#7B52AE]' },
   purple: { icon: 'text-[#143109]', underline: 'bg-[#143109]' },
