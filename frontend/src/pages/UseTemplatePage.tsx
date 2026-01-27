@@ -1,6 +1,7 @@
 import { useState, useCallback, useRef, useEffect, useMemo } from 'react'
 import { useParams, useNavigate, useLocation } from 'react-router-dom'
-import { HiArrowLeft, HiDocumentText, HiDownload, HiRefresh, HiPencil, HiEye } from 'react-icons/hi'
+import { HiArrowLeft, HiDocumentText, HiDownload, HiRefresh, HiPencil, HiEye, HiSave, HiCheck } from 'react-icons/hi'
+import { saveDocument } from '../utils/documentStorage'
 
 interface TemplateField {
   id: string
@@ -59,6 +60,8 @@ export default function UseTemplatePage() {
   const [processingStatus, setProcessingStatus] = useState('')
   const [editedValues, setEditedValues] = useState<Record<string, any>>({})
   const [lineItems, setLineItems] = useState<LineItem[]>([])
+  const [isSaving, setIsSaving] = useState(false)
+  const [isSaved, setIsSaved] = useState(false)
 
   const dragCounter = useRef(0)
   const fileInputRef = useRef<HTMLInputElement>(null)
@@ -202,15 +205,39 @@ export default function UseTemplatePage() {
       setFilledTemplate(result.template)
       setFilledHtml(result.html || null)
       
-      // Initialize edited values from the field_values
-      if (result.template.field_values) {
-        setEditedValues(result.template.field_values)
-        // Extract line items if present
-        if (result.template.field_values.line_items) {
-          setLineItems(result.template.field_values.line_items)
+      // Initialize edited values from multiple sources
+      const values: Record<string, any> = {}
+      
+      // 1. First, extract values from the template fields array
+      // Each field has a 'value' property containing the extracted data
+      if (result.template?.fields) {
+        result.template.fields.forEach((field: any) => {
+          if (field.value !== null && field.value !== undefined) {
+            values[field.key] = field.value
+          }
+        })
+      }
+      
+      // 2. Merge in raw extracted_data (may have additional fields not in template)
+      if (result.extracted_data) {
+        // Add any flat values from extracted_data
+        Object.keys(result.extracted_data).forEach(key => {
+          const value = result.extracted_data[key]
+          // Skip arrays (like line_items) and objects
+          if (value !== null && value !== undefined && !Array.isArray(value) && typeof value !== 'object') {
+            if (!(key in values)) {
+              values[key] = value
+            }
+          }
+        })
+        
+        // Handle line items if present
+        if (result.extracted_data.line_items && Array.isArray(result.extracted_data.line_items)) {
+          setLineItems(result.extracted_data.line_items)
         }
       }
-
+      
+      setEditedValues(values)
       setViewState('result')
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Autofill failed')
@@ -247,12 +274,38 @@ export default function UseTemplatePage() {
     URL.revokeObjectURL(url)
   }
 
+  const handleSaveDocument = async () => {
+    if (!template || !uploadedFile) return
+
+    setIsSaving(true)
+    try {
+      await saveDocument({
+        templateId: template.id,
+        templateName: template.name,
+        docType: template.doc_type,
+        fileName: uploadedFile.name,
+        fieldValues: editedValues,
+        lineItems: lineItems,
+        html: filledHtml,
+      })
+      setIsSaved(true)
+      // Reset saved status after 3 seconds
+      setTimeout(() => setIsSaved(false), 3000)
+    } catch (error) {
+      console.error('Failed to save document:', error)
+      alert('Failed to save document')
+    } finally {
+      setIsSaving(false)
+    }
+  }
+
   const handleReset = () => {
     setUploadedFile(null)
     setFilledTemplate(null)
     setFilledHtml(null)
     setEditedValues({})
     setLineItems([])
+    setIsSaved(false)
     setViewState('upload')
     setError(null)
   }
@@ -344,9 +397,35 @@ export default function UseTemplatePage() {
                 <span className="font-medium">Upload Another</span>
               </button>
               <button
+                onClick={handleSaveDocument}
+                disabled={isSaving || isSaved}
+                className={`flex items-center gap-2 px-4 py-2 font-medium rounded-lg transition-colors ${
+                  isSaved
+                    ? 'bg-green-500 text-white'
+                    : 'bg-[#8B5CF6] text-white hover:bg-[#7C3AED]'
+                } disabled:opacity-70`}
+              >
+                {isSaving ? (
+                  <>
+                    <div className="w-4 h-4 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                    <span>Saving...</span>
+                  </>
+                ) : isSaved ? (
+                  <>
+                    <HiCheck className="text-lg" />
+                    <span>Saved!</span>
+                  </>
+                ) : (
+                  <>
+                    <HiSave className="text-lg" />
+                    <span>Save Document</span>
+                  </>
+                )}
+              </button>
+              <button
                 onClick={handleDownloadHtml}
                 disabled={!filledHtml}
-                className="flex items-center gap-2 px-4 py-2 bg-[#8B5CF6] text-white font-medium rounded-lg hover:bg-[#7C3AED] transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                className="flex items-center gap-2 px-4 py-2 bg-gray-600 text-white font-medium rounded-lg hover:bg-gray-700 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
               >
                 <HiDownload className="text-lg" />
                 <span>Download HTML</span>

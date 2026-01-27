@@ -210,7 +210,8 @@ def autofill():
         return jsonify({
             'success': True,
             'template': filled_template,
-            'html': filled_template.get('layout_html')  # Return the filled HTML skeleton
+            'html': filled_template.get('layout_html'),  # Return the filled HTML skeleton
+            'extracted_data': extracted_data  # Return raw extracted data for editing (includes line_items)
         }), 200
         
     except Exception as e:
