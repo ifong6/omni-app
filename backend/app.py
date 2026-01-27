@@ -201,13 +201,16 @@ def autofill():
             template = matched_template
         
         # Auto-fill template with extracted data
+        # This fills both the fields and the HTML skeleton with values
         filled_template = autofill_template(template, extracted_data)
         filled_template['filled_at'] = datetime.utcnow().isoformat() + 'Z'
         
+        # Return the filled HTML skeleton (not the raw PDF HTML)
+        # The filled_template['layout_html'] now contains the skeleton with values filled in
         return jsonify({
             'success': True,
             'template': filled_template,
-            'html': extraction_result.get('html')
+            'html': filled_template.get('layout_html')  # Return the filled HTML skeleton
         }), 200
         
     except Exception as e:
