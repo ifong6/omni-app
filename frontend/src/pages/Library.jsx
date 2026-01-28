@@ -9,6 +9,7 @@ import {
   HiX,
 } from 'react-icons/hi'
 import Uploader from '../components/Uploader/Uploader'
+import { useAuth } from '../auth/AuthContext'
 const colorStyles = {
   blue: { icon: 'text-[#7B52AE]', underline: 'bg-[#7B52AE]' },
   purple: { icon: 'text-[#143109]', underline: 'bg-[#143109]' },
@@ -43,6 +44,7 @@ const TabButton = ({ tab, isActive, onClick, size = 'md' }) => {
 
 const Library = () => {
   const navigate = useNavigate()
+  const { user } = useAuth()
   const [activeTab, setActiveTab] = useState('templates')
   const [activeTemplate, setActiveTemplate] = useState('quotation')
   const [activeOmniTemplate, setActiveOmniTemplate] = useState('quotation')
@@ -64,13 +66,19 @@ const Library = () => {
     if (activeTab === 'templates') {
       loadTemplates()
     }
-  }, [activeTab, activeTemplate])
+  }, [activeTab, activeTemplate, user?.id])
 
   const loadTemplates = async () => {
     try {
       setIsLoading(true)
+      if (!user?.id) {
+        setTemplates([])
+        return
+      }
       const response = await fetch(
-        `http://localhost:5000/api/templates?company_id=default&doc_type=${activeTemplate}`
+        `http://localhost:5000/api/templates?user_id=${encodeURIComponent(
+          user.id
+        )}&doc_type=${encodeURIComponent(activeTemplate)}`
       )
       if (response.ok) {
         const data = await response.json()

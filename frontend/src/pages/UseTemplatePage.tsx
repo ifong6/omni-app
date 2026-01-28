@@ -2,6 +2,7 @@ import { useState, useCallback, useRef, useEffect, useMemo } from 'react'
 import { useParams, useNavigate, useLocation } from 'react-router-dom'
 import { HiArrowLeft, HiDocumentText, HiDownload, HiRefresh, HiPencil, HiEye, HiSave, HiCheck } from 'react-icons/hi'
 import { saveDocument } from '../utils/documentStorage'
+import { useAuth } from '../auth/AuthContext'
 
 interface TemplateField {
   id: string
@@ -18,6 +19,7 @@ interface Template {
   id: string
   name: string
   company_id: string
+  service_line?: string
   doc_type: string
   layout_html: string | null
   fields: TemplateField[]
@@ -47,6 +49,7 @@ export default function UseTemplatePage() {
   const navigate = useNavigate()
   const location = useLocation()
   const locationState = location.state as { docType?: string } | null
+  const { user } = useAuth()
 
   const [viewState, setViewState] = useState<ViewState>('upload')
   const [resultTab, setResultTab] = useState<ResultTab>('preview')
@@ -183,7 +186,10 @@ export default function UseTemplatePage() {
       const formData = new FormData()
       formData.append('file', uploadedFile)
       formData.append('template_id', templateId)
-      formData.append('company_id', 'default')
+      if (user?.id) formData.append('user_id', user.id)
+      if (template?.service_line) {
+        formData.append('service_line', template.service_line)
+      }
       formData.append('doc_type', locationState?.docType || 'quotation')
 
       setProcessingStatus('Extracting data from PDF...')

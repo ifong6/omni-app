@@ -9,6 +9,7 @@ Supports the taxonomy-based template routing system:
 
 All endpoints require user_id for multi-tenant scoping.
 """
+import os
 from flask import Blueprint, request, jsonify
 
 from services.template_service import (
@@ -22,6 +23,14 @@ from api.utils import allowed_file, save_upload_to_temp, cleanup_file
 
 
 template_bp = Blueprint("template", __name__, url_prefix="/api")
+
+def _get_user_id_from_request(*, source: str) -> str | None:
+    """Get user_id from request (frontend should pass Supabase session user.id)."""
+    if source == "form":
+        return request.form.get("user_id")
+    if source == "args":
+        return request.args.get("user_id")
+    return None
 
 
 @template_bp.route("/extract/template", methods=["POST"])
@@ -52,7 +61,7 @@ def extract_template():
         return jsonify({"error": "Only PDF files are allowed"}), 400
 
     # Get required parameters
-    user_id = request.form.get("user_id")
+    user_id = _get_user_id_from_request(source="form")
     if not user_id:
         return jsonify({"error": "user_id is required"}), 400
     
@@ -95,7 +104,7 @@ def get_templates():
     Returns:
         JSON with list of templates
     """
-    user_id = request.args.get("user_id")
+    user_id = _get_user_id_from_request(source="args")
     if not user_id:
         return jsonify({"error": "user_id is required"}), 400
     
@@ -172,7 +181,7 @@ def autofill_template():
         return jsonify({"error": "Only PDF files are allowed"}), 400
 
     # Get required parameters
-    user_id = request.form.get("user_id")
+    user_id = _get_user_id_from_request(source="form")
     if not user_id:
         return jsonify({"error": "user_id is required"}), 400
     

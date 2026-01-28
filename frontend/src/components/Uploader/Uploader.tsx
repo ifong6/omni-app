@@ -1,6 +1,7 @@
 import { useState, useCallback, useRef, useEffect } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { saveFile, loadAllFiles, deleteFile, clearAllFiles as clearStorage, saveConversionResult, getConversionResult } from '../../utils/fileStorage'
+import { useAuth } from '../../auth/AuthContext'
 
 interface UploadedFile {
   id: string
@@ -67,6 +68,7 @@ interface ConversionResult {
 export default function Uploader(props: UploaderProps) {
   const navigate = useNavigate()
   const location = useLocation()
+  const { user } = useAuth()
   const locationState = location.state as
     | { mode?: 'upload' | 'create-template' | 'use-template'; templateId?: string; docType?: string }
     | null
@@ -84,6 +86,7 @@ export default function Uploader(props: UploaderProps) {
   const [conversionResult, setConversionResult] = useState<ConversionResult | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   const [creatingTemplateFor, setCreatingTemplateFor] = useState<string | null>(null)
+  const [serviceLine, setServiceLine] = useState<'design' | 'inspection'>('design')
   const dragCounter = useRef(0)
   const dropdownRefs = useRef<Map<string, HTMLDivElement>>(new Map())
 
@@ -197,7 +200,8 @@ export default function Uploader(props: UploaderProps) {
       const formData = new FormData()
       formData.append('file', file.file)
       formData.append('doc_type', docType)
-      formData.append('company_id', 'default')
+      if (user?.id) formData.append('user_id', user.id)
+      formData.append('service_line', serviceLine)
       formData.append('template_name', `${docType} Template - ${file.file.name}`)
 
       const response = await fetch('http://localhost:5000/api/extract/template', {
@@ -239,7 +243,8 @@ export default function Uploader(props: UploaderProps) {
       const formData = new FormData()
       formData.append('file', file.file)
       formData.append('doc_type', docType)
-      formData.append('company_id', 'default')
+      if (user?.id) formData.append('user_id', user.id)
+      formData.append('service_line', serviceLine)
       if (templateId) {
         formData.append('template_id', templateId)
       }
@@ -616,6 +621,20 @@ export default function Uploader(props: UploaderProps) {
             ? 'Upload a PDF to auto-fill the selected template'
             : 'Upload your documents securely'}
         </p>
+
+        {(mode === 'create-template' || mode === 'use-template') && (
+          <div className="mt-5 flex items-center justify-center gap-3">
+            <label className="text-sm font-medium text-gray-700">Service line</label>
+            <select
+              value={serviceLine}
+              onChange={(e) => setServiceLine(e.target.value as 'design' | 'inspection')}
+              className="px-3 py-2 rounded-xl border border-gray-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-purple-500/30 focus:border-purple-400"
+            >
+              <option value="design">Design</option>
+              <option value="inspection">Inspection</option>
+            </select>
+          </div>
+        )}
       </header>
 
       <main className={`w-full ${mode === 'create-template' ? 'max-w-4xl' : 'max-w-2xl'}`}>

@@ -1,4 +1,5 @@
 import { NavLink, useNavigate } from 'react-router-dom'
+import { useAuth } from '../../auth/AuthContext'
 import {
   HiHome,
   HiViewGrid,
@@ -20,6 +21,7 @@ const mainMenuItems = [
 
 const Sidebar = ({ isExpanded, setIsExpanded }) => {
   const navigate = useNavigate()
+  const { user } = useAuth()
 
   const handleNewChat = () => {
     navigate('/chat')
@@ -132,16 +134,19 @@ const Sidebar = ({ isExpanded, setIsExpanded }) => {
 
       {/* User Profile Section */}
       <div className="p-3 border-t border-gray-200/60">
-        <div className="flex items-center gap-3 p-2 rounded-xl hover:bg-gray-100 transition-all duration-300 ease-apple cursor-pointer">
+        <div
+          onClick={() => navigate('/profile')}
+          className="flex items-center gap-3 p-2 rounded-xl hover:bg-gray-100 transition-all duration-300 ease-apple cursor-pointer"
+        >
           <div className="relative">
             <div className="w-10 h-10 rounded-full bg-gradient-to-br from-purple-500 to-indigo-500 flex items-center justify-center text-white text-sm font-medium">
-              U
+              {(user?.email?.[0] ?? 'U').toUpperCase()}
             </div>
             <span className="absolute bottom-0 right-0 w-3 h-3 bg-green-500 rounded-full border-2 border-white"></span>
           </div>
           <div className="flex-1 min-w-0">
-            <p className="text-sm font-medium text-gray-900 truncate">User</p>
-            <p className="text-xs text-gray-500 truncate">user@omnigence.ai</p>
+            <p className="text-sm font-medium text-gray-900 truncate">{user ? 'Signed in' : 'Guest'}</p>
+            <p className="text-xs text-gray-500 truncate">{user?.email ?? 'Click to sign in'}</p>
           </div>
           <span className="text-xs text-green-600 bg-green-50 px-2 py-0.5 rounded-full border border-green-200">Pro</span>
         </div>

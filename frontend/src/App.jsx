@@ -7,6 +7,10 @@ import Chat from './pages/Chat'
 import Library from './pages/Library'
 import Settings from './pages/Settings'
 import UseTemplatePage from './pages/UseTemplatePage'
+import Login from './pages/Login'
+import Signup from './pages/Signup'
+import Profile from './pages/Profile'
+import RequireAuth from './auth/RequireAuth'
 
 // Lazy load SavedDocumentsPage to prevent import errors from crashing the app
 const SavedDocumentsPage = lazy(() => import('./pages/SavedDocumentsPage'))
@@ -14,11 +18,25 @@ const SavedDocumentsPage = lazy(() => import('./pages/SavedDocumentsPage'))
 function App() {
   return (
     <Routes>
-      {/* Standalone pages (no sidebar/layout) */}
-      <Route path="/use-template/:templateId" element={<UseTemplatePage />} />
+      <Route path="/login" element={<Login />} />
+      <Route path="/signup" element={<Signup />} />
+      <Route
+        path="/use-template/:templateId"
+        element={
+          <RequireAuth>
+            <UseTemplatePage />
+          </RequireAuth>
+        }
+      />
       
       {/* Pages with main layout */}
-      <Route element={<MainLayout />}>
+      <Route
+        element={
+          <RequireAuth>
+            <MainLayout />
+          </RequireAuth>
+        }
+      >
         <Route path="/" element={<Home />} />
         <Route path="/dashboard" element={<Dashboard />} />
         <Route path="/chat" element={<Chat />} />
@@ -32,6 +50,7 @@ function App() {
           } 
         />
         <Route path="/settings" element={<Settings />} />
+        <Route path="/profile" element={<Profile />} />
       </Route>
     </Routes>
   )
