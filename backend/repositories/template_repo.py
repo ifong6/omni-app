@@ -9,6 +9,7 @@ Database Schema:
 - template_fields: id, template_id, key, label, field_type, order_index, section, metadata, created_at, updated_at
 """
 from datetime import datetime
+import os
 from typing import List, Dict, Optional
 
 from config.supabase_client import get_supabase_client
@@ -28,6 +29,22 @@ class TemplateRepositoryError(Exception):
 class ValidationError(TemplateRepositoryError):
     """Exception for validation errors."""
     pass
+
+
+def _schema_table(client, table_name: str):
+    """
+    Return a schema-qualified Supabase table query builder.
+
+    Supabase defaults to the `public` schema. If you moved your tables to a custom
+    schema (e.g. `user_template_quotation`), set:
+
+      TEMPLATE_DB_SCHEMA=user_template_quotation
+
+    in your backend environment.
+    """
+    schema = os.getenv("TEMPLATE_DB_SCHEMA", "public").strip() or "public"
+    # supabase-py supports schema selection via `client.schema("...").table("...")`
+    return client.schema(schema).table(table_name)
 
 
 def _validate_domain(domain: str) -> str:
@@ -109,7 +126,7 @@ def create_template(
     }
     
     try:
-        response = client.table("templates").insert(template_data).execute()
+        response = _schema_table(client, "templates").insert(template_data).execute()
         
         if response.data and len(response.data) > 0:
             return response.data[0]
@@ -182,7 +199,7 @@ def add_template_fields(template_id: str, fields: List[Dict]) -> List[Dict]:
         field_records.append(field_record)
     
     try:
-        response = client.table("template_fields").insert(field_records).execute()
+        response = _schema_table(client, "template_fields").insert(field_records).execute()
         
         if response.data:
             return response.data
@@ -209,7 +226,7 @@ def get_template(template_id: str) -> Optional[Dict]:
     
     try:
         response = (
-            client.table("templates")
+            _schema_table(client, "templates")
             .select("*")
             .eq("id", template_id)
             .execute()
@@ -238,7 +255,7 @@ def get_template_with_fields(template_id: str) -> Optional[Dict]:
     try:
         # Get template
         template_response = (
-            client.table("templates")
+            _schema_table(client, "templates")
             .select("*")
             .eq("id", template_id)
             .execute()
@@ -251,7 +268,7 @@ def get_template_with_fields(template_id: str) -> Optional[Dict]:
         
         # Get fields
         fields_response = (
-            client.table("template_fields")
+            _schema_table(client, "template_fields")
             .select("*")
             .eq("template_id", template_id)
             .order("order_index")
@@ -313,7 +330,7 @@ def get_templates_by_user(
     try:
         # Build query
         query = (
-            client.table("templates")
+            _schema_table(client, "templates")
             .select("*")
             .eq("user_id", user_id)
             .eq("domain", domain)
@@ -333,7 +350,7 @@ def get_templates_by_user(
         # Get fields for each template
         for template in templates:
             fields_response = (
-                client.table("template_fields")
+                _schema_table(client, "template_fields")
                 .select("*")
                 .eq("template_id", template["id"])
                 .order("order_index")
@@ -411,7 +428,7 @@ def delete_template(template_id: str) -> bool:
     
     try:
         response = (
-            client.table("templates")
+            _schema_table(client, "templates")
             .delete()
             .eq("id", template_id)
             .execute()
@@ -460,7 +477,7 @@ def update_template(
     
     try:
         response = (
-            client.table("templates")
+            _schema_table(client, "templates")
             .update(update_data)
             .eq("id", template_id)
             .execute()
