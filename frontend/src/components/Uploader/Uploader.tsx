@@ -628,7 +628,7 @@ export default function Uploader(props: UploaderProps) {
             <select
               value={serviceLine}
               onChange={(e) => setServiceLine(e.target.value as 'design' | 'inspection')}
-              className="px-3 py-2 rounded-xl border border-gray-200 bg-white text-sm focus:outline-none focus:ring-2 focus:ring-purple-500/30 focus:border-purple-400"
+              className="px-3 py-2 rounded-xl border border-gray-200 bg-white text-sm text-gray-900 placeholder:text-gray-400 selection:bg-purple-200 selection:text-gray-900 focus:outline-none focus:ring-2 focus:ring-purple-500/30 focus:border-purple-400"
             >
               <option value="design">Design</option>
               <option value="inspection">Inspection</option>
