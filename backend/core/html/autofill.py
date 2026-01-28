@@ -2,11 +2,11 @@
 HTML Autofill
 
 Fills HTML skeletons with extracted data values.
-Uses data attributes in the HTML to map values to fields.
+Works with the quotation template structure using data-field-key attributes.
 """
 import re
 import html as html_module
-from typing import Dict, List, Optional
+from typing import Dict, List, Optional, Any
 
 
 def autofill_html(template: Dict, extracted_data: Dict) -> Dict:
@@ -21,13 +21,7 @@ def autofill_html(template: Dict, extracted_data: Dict) -> Dict:
         extracted_data: Extracted data from PDF
     
     Returns:
-        Filled template dict with:
-        - template_id: Original template ID
-        - template_name: Original template name
-        - doc_type: Document type
-        - fields: List of fields with 'value' added
-        - layout_html: HTML with values filled in
-        - filled_at: Will be set by caller
+        Filled template dict with values
     """
     filled_fields = []
     template_fields = template.get("fields", [])
@@ -74,6 +68,8 @@ def fill_html_skeleton(
     """
     Fill an HTML skeleton with extracted values.
     
+    Uses data-field-key attributes to map values to elements.
+    
     Args:
         html: HTML skeleton with data-field-key attributes
         field_values: Dictionary of field_key -> value
@@ -85,58 +81,89 @@ def fill_html_skeleton(
     if not html:
         return html
     
-    # Fill regular input fields
-    html = _fill_input_fields(html, field_values)
+    # Fill contenteditable elements with data-field-key
+    html = _fill_contenteditable_fields(html, field_values)
     
-    # Fill inputs inside divs with data-field-key
-    html = _fill_div_inputs(html, field_values)
+    # Fill span.value elements (for totals)
+    html = _fill_value_spans(html, field_values)
     
-    # Fill textarea elements
-    html = _fill_textareas(html, field_values)
-    
-    # Fill totals section
-    html = _fill_totals(html, field_values)
+    # Fill signature fields
+    html = _fill_signature_fields(html, field_values)
     
     # Fill line items table
-    html = _fill_line_items(html, raw_data)
+    html = _fill_line_items_table(html, raw_data)
+    
+    # Update total display
+    html = _update_total_display(html, raw_data)
     
     return html
 
 
-def _find_value(field_key: str, data_map: Dict) -> Optional[str]:
+def _find_value(field_key: str, data_map: Dict) -> Optional[Any]:
     """Find a value in the data map, trying exact and case-insensitive matches."""
     if field_key in data_map:
         return data_map[field_key]
     
     # Try case-insensitive match
+    field_key_lower = field_key.lower()
     for data_key, data_value in data_map.items():
-        if data_key.lower() == field_key.lower():
+        if data_key.lower() == field_key_lower:
             return data_value
+    
+    # Try common key variations
+    key_variations = [
+        field_key.replace("_", ""),
+        field_key.replace("_", "-"),
+        field_key.replace("-", "_"),
+    ]
+    for variation in key_variations:
+        if variation in data_map:
+            return data_map[variation]
+        for data_key, data_value in data_map.items():
+            if data_key.lower() == variation.lower():
+                return data_value
     
     return None
 
 
-def _format_value(value, field_type: str = "text") -> str:
+def _format_value(value: Any, field_type: str = "text") -> str:
     """Format a value for display based on field type."""
     if value is None:
         return ""
     
+    if isinstance(value, bool):
+        return "Yes" if value else "No"
+    
     if isinstance(value, (int, float)):
         if field_type == "currency":
-            return f"{value:,.2f}"
+            return f"MOP ${value:,.2f}"
         elif field_type == "number":
             if isinstance(value, float) and value == int(value):
                 return str(int(value))
-            return str(value)
+            return f"{value:,.2f}" if isinstance(value, float) else str(value)
     
     return html_module.escape(str(value))
 
 
-def _fill_input_fields(html: str, field_values: Dict) -> str:
-    """Fill input elements with data-field-key attributes."""
+def _format_currency(value: Any) -> str:
+    """Format a value as MOP currency."""
+    if value is None:
+        return "MOP $0.00"
     
-    def replace_input(match):
+    try:
+        num_value = float(value)
+        return f"MOP ${num_value:,.2f}"
+    except (ValueError, TypeError):
+        return f"MOP ${value}"
+
+
+def _fill_contenteditable_fields(html: str, field_values: Dict) -> str:
+    """Fill contenteditable elements with data-field-key attributes."""
+    
+    def replace_content(match):
         full_match = match.group(0)
+        
+        # Extract field key
         field_key_match = re.search(r'data-field-key="([^"]+)"', full_match)
         if not field_key_match:
             return full_match
@@ -144,139 +171,201 @@ def _fill_input_fields(html: str, field_values: Dict) -> str:
         field_key = field_key_match.group(1)
         value = field_values.get(field_key)
         
-        field_type_match = re.search(r'data-field-type="([^"]+)"', full_match)
-        field_type = field_type_match.group(1) if field_type_match else "text"
-        
-        formatted_value = _format_value(value, field_type)
-        return re.sub(r'value="[^"]*"', f'value="{formatted_value}"', full_match)
-    
-    return re.sub(
-        r'<input[^>]+data-field-key="[^"]+"[^>]*>',
-        replace_input,
-        html
-    )
-
-
-def _fill_div_inputs(html: str, field_values: Dict) -> str:
-    """Fill inputs inside divs that have data-field-key attributes."""
-    
-    def replace_div_input(match):
-        full_match = match.group(0)
-        div_key_match = re.search(r'data-field-key="([^"]+)"', full_match)
-        if not div_key_match:
+        if value is None:
             return full_match
         
-        field_key = div_key_match.group(1)
-        value = field_values.get(field_key)
-        
-        def update_input(input_match):
-            input_tag = input_match.group(0)
-            field_type_match = re.search(r'data-field-type="([^"]+)"', input_tag)
-            field_type = field_type_match.group(1) if field_type_match else "text"
-            formatted_value = _format_value(value, field_type)
-            return re.sub(r'value="[^"]*"', f'value="{formatted_value}"', input_tag)
-        
-        return re.sub(r'<input[^>]*>', update_input, full_match)
-    
-    return re.sub(
-        r'<div[^>]+data-field-key="[^"]+"[^>]*>.*?</div>',
-        replace_div_input,
-        html,
-        flags=re.DOTALL
-    )
-
-
-def _fill_textareas(html: str, field_values: Dict) -> str:
-    """Fill textarea elements with values."""
-    
-    def replace_textarea(match):
-        full_match = match.group(0)
-        field_key_match = re.search(r'data-field-key="([^"]+)"', full_match)
-        if not field_key_match:
-            return full_match
-        
-        field_key = field_key_match.group(1)
-        value = field_values.get(field_key)
         formatted_value = _format_value(value)
         
-        return re.sub(
-            r'(<textarea[^>]*>)(</textarea>)',
-            rf'\1{formatted_value}\2',
-            full_match
-        )
+        # Find the tag type and replace content
+        # Match opening tag, capture everything up to closing tag
+        tag_match = re.match(r'(<(\w+)[^>]*>)(.*?)(</\2>)', full_match, re.DOTALL)
+        if tag_match:
+            opening_tag = tag_match.group(1)
+            closing_tag = tag_match.group(4)
+            return f"{opening_tag}{formatted_value}{closing_tag}"
+        
+        return full_match
     
-    return re.sub(
-        r'<div[^>]+data-field-key="[^"]+"[^>]*>.*?<textarea[^>]*></textarea>.*?</div>',
-        replace_textarea,
-        html,
-        flags=re.DOTALL
-    )
+    # Match elements with contenteditable="true" and data-field-key
+    patterns = [
+        r'<(h1|div|span|strong|p)[^>]*data-field-key="[^"]+"[^>]*contenteditable="true"[^>]*>.*?</\1>',
+        r'<(h1|div|span|strong|p)[^>]*contenteditable="true"[^>]*data-field-key="[^"]+"[^>]*>.*?</\1>',
+    ]
+    
+    for pattern in patterns:
+        html = re.sub(pattern, replace_content, html, flags=re.DOTALL)
+    
+    return html
 
 
-def _fill_totals(html: str, field_values: Dict) -> str:
-    """Fill totals section span values."""
+def _fill_value_spans(html: str, field_values: Dict) -> str:
+    """Fill span.value elements inside rows with data-field-key."""
     
-    def replace_totals_value(match):
+    def replace_total_row(match):
         full_match = match.group(0)
+        
         field_key_match = re.search(r'data-field-key="([^"]+)"', full_match)
         if not field_key_match:
             return full_match
         
         field_key = field_key_match.group(1)
         value = field_values.get(field_key)
-        formatted_value = _format_value(value, "currency")
         
+        if value is None:
+            return full_match
+        
+        formatted_value = _format_currency(value)
+        
+        # Replace the span.value content
         return re.sub(
-            r'(<span class="value">)[^<]*(</span>)',
+            r'(<span class="value">).*?(</span>)',
+            rf'\1<strong>{formatted_value}</strong>\2',
+            full_match,
+            flags=re.DOTALL
+        )
+    
+    # Match total-row divs with data-field-key
+    html = re.sub(
+        r'<div[^>]+class="total-row"[^>]*data-field-key="[^"]+"[^>]*>.*?</div>',
+        replace_total_row,
+        html,
+        flags=re.DOTALL
+    )
+    
+    return html
+
+
+def _fill_signature_fields(html: str, field_values: Dict) -> str:
+    """Fill signature field values."""
+    
+    def replace_signature(match):
+        full_match = match.group(0)
+        
+        field_key_match = re.search(r'data-field-key="([^"]+)"', full_match)
+        if not field_key_match:
+            return full_match
+        
+        field_key = field_key_match.group(1)
+        value = field_values.get(field_key)
+        
+        if value is None:
+            return full_match
+        
+        formatted_value = _format_value(value)
+        
+        # Replace the div.value content
+        return re.sub(
+            r'(<div class="value"[^>]*>)(</div>)',
             rf'\1{formatted_value}\2',
             full_match
         )
     
-    return re.sub(
-        r'<div[^>]+class="totals-row[^"]*"[^>]+data-field-key="[^"]+"[^>]*>.*?</div>',
-        replace_totals_value,
+    # Match signature-field divs with data-field-key
+    html = re.sub(
+        r'<div class="signature-field">.*?<div class="value"[^>]*data-field-key="[^"]+"[^>]*>.*?</div>.*?</div>',
+        replace_signature,
         html,
         flags=re.DOTALL
     )
+    
+    # Also try alternate order
+    html = re.sub(
+        r'<div class="value"[^>]*data-field-key="[^"]+"[^>]*></div>',
+        replace_signature,
+        html,
+        flags=re.DOTALL
+    )
+    
+    return html
 
 
-def _fill_line_items(html: str, raw_data: Dict) -> str:
+def _fill_line_items_table(html: str, raw_data: Dict) -> str:
     """Fill line items table with data."""
     line_items = raw_data.get("line_items", [])
     
     if not line_items:
         return html
     
-    # Build table rows HTML
+    # Build table rows
     rows_html = ""
-    for item in line_items:
-        rows_html += "\n                    <tr>"
+    for idx, item in enumerate(line_items, 1):
+        line_no = item.get("line_no", item.get("item_no", idx))
+        description = item.get("description", item.get("item_description", ""))
+        quantity = item.get("quantity", item.get("item_quantity", ""))
+        unit = item.get("unit", item.get("item_unit", ""))
+        unit_price = item.get("unit_price", item.get("unit_price_mop", item.get("item_unit_price", "")))
+        subtotal = item.get("subtotal", item.get("subtotal_mop", item.get("item_subtotal", "")))
         
-        # Standard columns
-        columns = [
-            ("line_no", "number"),
-            ("description", "text"),
-            ("quantity", "number"),
-            ("unit", "text"),
-            ("unit_price_mop", "currency"),
-            ("subtotal_mop", "currency"),
-        ]
+        # Format values
+        desc_formatted = html_module.escape(str(description)) if description else ""
+        qty_formatted = str(quantity) if quantity else ""
+        unit_formatted = html_module.escape(str(unit)) if unit else ""
         
-        for col_key, col_type in columns:
-            value = item.get(col_key, "")
-            formatted = _format_value(value, col_type)
-            align_class = "number" if col_type == "number" else ("currency" if col_type == "currency" else "")
-            rows_html += f'\n                        <td class="{align_class}">{formatted}</td>'
+        # Format currency values
+        price_formatted = ""
+        if unit_price:
+            try:
+                price_formatted = f"${float(unit_price):,.2f}"
+            except (ValueError, TypeError):
+                price_formatted = str(unit_price)
         
-        rows_html += "\n                    </tr>"
+        subtotal_formatted = ""
+        if subtotal:
+            try:
+                subtotal_formatted = f"${float(subtotal):,.2f}"
+            except (ValueError, TypeError):
+                subtotal_formatted = str(subtotal)
+        
+        rows_html += f'''
+                        <tr>
+                            <td class="num">{line_no}</td>
+                            <td class="cell-desc">{desc_formatted}</td>
+                            <td class="num">{qty_formatted}</td>
+                            <td class="num">{unit_formatted}</td>
+                            <td class="right">{price_formatted}</td>
+                            <td class="right">{subtotal_formatted}</td>
+                        </tr>'''
     
-    # Replace empty-row placeholder with actual rows
-    return re.sub(
-        r'<tbody>\s*<tr class="empty-row">.*?</tr>\s*</tbody>',
-        f"<tbody>{rows_html}\n                </tbody>",
+    # Replace the empty-row with actual rows
+    html = re.sub(
+        r'<tbody[^>]*data-line-items[^>]*>.*?</tbody>',
+        f'<tbody data-line-items>{rows_html}\n                    </tbody>',
         html,
         flags=re.DOTALL
     )
+    
+    return html
+
+
+def _update_total_display(html: str, raw_data: Dict) -> str:
+    """Update the total amount display."""
+    # Try to find total from various keys
+    total = raw_data.get("total_amount") or raw_data.get("total") or raw_data.get("grand_total")
+    
+    if total is None:
+        # Calculate from line items if not provided
+        line_items = raw_data.get("line_items", [])
+        if line_items:
+            try:
+                total = sum(
+                    float(item.get("subtotal", item.get("subtotal_mop", item.get("item_subtotal", 0))) or 0)
+                    for item in line_items
+                )
+            except (ValueError, TypeError):
+                total = 0
+    
+    if total is not None:
+        formatted_total = _format_currency(total)
+        
+        # Update the total row
+        html = re.sub(
+            r'(<div[^>]+data-field-key="total_amount"[^>]*>.*?<span class="value">).*?(</span>.*?</div>)',
+            rf'\1<strong>{formatted_total}</strong>\2',
+            html,
+            flags=re.DOTALL
+        )
+    
+    return html
 
 
 def _flatten_dict(data: Dict, parent_key: str = "", sep: str = "_") -> Dict:
@@ -293,11 +382,15 @@ def _flatten_dict(data: Dict, parent_key: str = "", sep: str = "_") -> Dict:
         if isinstance(v, dict):
             items.extend(_flatten_dict(v, new_key, sep=sep).items())
         elif isinstance(v, list):
-            for i, item in enumerate(v):
-                if isinstance(item, dict):
-                    items.extend(_flatten_dict(item, f"{new_key}_{i}", sep=sep).items())
-                else:
-                    items.append((f"{new_key}_{i}", item))
+            # Don't flatten lists like line_items - keep them as is
+            if k in ("line_items", "items"):
+                items.append((k, v))
+            else:
+                for i, item in enumerate(v):
+                    if isinstance(item, dict):
+                        items.extend(_flatten_dict(item, f"{new_key}_{i}", sep=sep).items())
+                    else:
+                        items.append((f"{new_key}_{i}", item))
         else:
             items.append((new_key, v))
     
