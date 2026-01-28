@@ -16,6 +16,7 @@ interface UploaderProps {
   docType?: string
   templateId?: string
   onClose?: () => void
+  onTemplateCreated?: () => void
 }
 
 const ACCEPTED_TYPES: Record<string, UploadedFile['type']> = {
@@ -209,8 +210,13 @@ export default function Uploader(props: UploaderProps) {
         throw new Error(error.error || 'Template creation failed')
       }
 
-      const result = await response.json()
-      alert(`Template "${result.template.name}" created successfully!`)
+      await response.json()
+
+      // Call the callback to refresh the template catalog
+      if (props.onTemplateCreated) {
+        props.onTemplateCreated()
+      }
+      
       if (props.onClose) {
         props.onClose()
       } else {
@@ -593,17 +599,17 @@ export default function Uploader(props: UploaderProps) {
     <div
       className={
         isModal
-          ? 'flex flex-col items-center justify-center p-4 sm:p-6'
+          ? `flex flex-col items-center justify-center w-full ${mode === 'create-template' ? 'p-0' : 'p-4 sm:p-6'}`
           : 'min-h-screen bg-white flex flex-col items-center justify-center p-4 sm:p-8'
       }
     >
-      <header className="text-center mb-6 sm:mb-8 w-full max-w-2xl">
+      <header className={`text-center w-full ${mode === 'create-template' ? 'mb-8 md:mb-10' : 'mb-6 sm:mb-8 max-w-2xl'}`}>
         <div className="flex items-center justify-between mb-4">
         </div>
-        <h1 className="text-2xl sm:text-3xl md:text-4xl font-bold text-gray-900 mb-2">
+        <h1 className={`font-bold text-gray-900 ${mode === 'create-template' ? 'text-3xl md:text-4xl mb-3 md:mb-4' : 'text-2xl sm:text-3xl md:text-4xl mb-2'}`}>
           {mode === 'create-template' ? 'Create Template' : mode === 'use-template' ? 'Use Template' : 'Document Uploader'}
         </h1>
-        <p className="text-sm sm:text-base text-gray-600">
+        <p className={`text-gray-600 ${mode === 'create-template' ? 'text-base md:text-lg' : 'text-sm sm:text-base'}`}>
           {mode === 'create-template' 
             ? 'Upload a PDF to extract its structure and create a reusable template'
             : mode === 'use-template'
@@ -612,19 +618,23 @@ export default function Uploader(props: UploaderProps) {
         </p>
       </header>
 
-      <main className="w-full max-w-2xl">
+      <main className={`w-full ${mode === 'create-template' ? 'max-w-4xl' : 'max-w-2xl'}`}>
         <div
           onDragEnter={handleDragEnter}
           onDragLeave={handleDragLeave}
           onDragOver={handleDragOver}
           onDrop={handleDrop}
-          className={`border-2 border-dashed rounded-2xl p-6 sm:p-8 md:p-12 text-center transition-all duration-200 ${
+          className={`border-2 border-dashed rounded-2xl text-center transition-all duration-200 ${
+            mode === 'create-template' 
+              ? 'p-8 md:p-12 lg:p-16'
+              : 'p-6 sm:p-8 md:p-12'
+          } ${
             isDragging
               ? 'border-blue-500 bg-blue-50 scale-[1.02]'
               : 'border-gray-300 bg-white'
           }`}
         >
-          <div className={`text-4xl sm:text-5xl md:text-6xl mb-4 transition-transform duration-200 ${isDragging ? 'scale-110' : ''}`}>
+          <div className={`${mode === 'create-template' ? 'text-5xl md:text-6xl lg:text-7xl mb-6' : 'text-4xl sm:text-5xl md:text-6xl mb-4'} transition-transform duration-200 ${isDragging ? 'scale-110' : ''}`}>
             {isDragging ? '📥' : '📁'}
           </div>
           <input
@@ -635,19 +645,19 @@ export default function Uploader(props: UploaderProps) {
             onChange={handleFileInput}
             className="hidden"
           />
-          <h2 className="text-lg sm:text-xl font-semibold text-gray-700 mb-2">
+          <h2 className={`font-semibold text-gray-700 ${mode === 'create-template' ? 'text-xl md:text-2xl mb-3' : 'text-lg sm:text-xl mb-2'}`}>
             {isDragging ? 'Release to upload' : 'Drag & drop files here'}
           </h2>
-          <p className="text-gray-500 mb-4">or</p>
+          <p className={`text-gray-500 ${mode === 'create-template' ? 'mb-6' : 'mb-4'}`}>or</p>
           <div className="flex flex-col sm:flex-row gap-3 sm:gap-2 justify-center items-stretch sm:items-center">
             <button
               onClick={handleBrowseClick}
-              className="px-6 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-lg transition-colors w-full sm:w-auto"
+              className={`px-6 py-2.5 bg-blue-600 hover:bg-blue-700 text-white font-medium rounded-lg transition-colors w-full sm:w-auto ${mode === 'create-template' ? 'px-8 py-3 text-base' : ''}`}
             >
               Browse Files
             </button>
           </div>
-          <div className="flex flex-wrap justify-center gap-2 mt-6">
+          <div className={`flex flex-wrap justify-center gap-2 ${mode === 'create-template' ? 'mt-8' : 'mt-6'}`}>
             <span className="px-3 py-1 text-xs font-medium bg-red-100 text-red-700 rounded-full">PDF</span>
             <span className="px-3 py-1 text-xs font-medium bg-blue-100 text-blue-700 rounded-full">Word</span>
             <span className="px-3 py-1 text-xs font-medium bg-orange-100 text-orange-700 rounded-full">PowerPoint</span>
@@ -655,9 +665,9 @@ export default function Uploader(props: UploaderProps) {
         </div>
 
         {files.length > 0 && (
-          <section className="mt-6 sm:mt-8 bg-white rounded-2xl p-4 sm:p-6 shadow-sm border border-gray-200">
-            <div className="flex flex-col sm:flex-row sm:justify-between sm:items-center gap-2 sm:gap-0 mb-4">
-              <h3 className="text-base sm:text-lg font-semibold text-gray-900">
+          <section className={`bg-white rounded-2xl shadow-sm border border-gray-200 ${mode === 'create-template' ? 'mt-10 md:mt-12 p-6 md:p-8' : 'mt-6 sm:mt-8 p-4 sm:p-6'}`}>
+            <div className={`flex flex-col sm:flex-row sm:justify-between sm:items-center gap-2 sm:gap-0 ${mode === 'create-template' ? 'mb-6' : 'mb-4'}`}>
+              <h3 className={`font-semibold text-gray-900 ${mode === 'create-template' ? 'text-lg md:text-xl' : 'text-base sm:text-lg'}`}>
                 Uploaded Files ({files.length})
               </h3>
               <button
@@ -667,29 +677,48 @@ export default function Uploader(props: UploaderProps) {
                 Clear All
               </button>
             </div>
-            <ul className="space-y-3">
+            <ul className={`${mode === 'create-template' ? 'space-y-4' : 'space-y-3'}`}>
               {files.map((uploadedFile) => (
                 <li
                   key={uploadedFile.id}
-                  className="flex items-center gap-3 sm:gap-4 p-3 bg-gray-50 rounded-xl"
+                  className={`flex items-center bg-gray-50 rounded-xl ${mode === 'create-template' ? 'gap-4 md:gap-6 p-4 md:p-5' : 'gap-3 sm:gap-4 p-3'}`}
                 >
-                  <div className="text-2xl sm:text-3xl">{FILE_ICONS[uploadedFile.type]}</div>
+                  <div className={`${mode === 'create-template' ? 'text-3xl md:text-4xl' : 'text-2xl sm:text-3xl'}`}>{FILE_ICONS[uploadedFile.type]}</div>
                   <div className="flex-1 min-w-0">
-                    <p className="font-medium text-sm sm:text-base text-gray-900 truncate">
+                    <p className={`font-medium text-gray-900 truncate ${mode === 'create-template' ? 'text-base md:text-lg mb-1' : 'text-sm sm:text-base'}`}>
                       {uploadedFile.file.name}
                     </p>
-                    <p className="text-sm text-gray-500">
+                    <p className={`text-gray-500 ${mode === 'create-template' ? 'text-sm md:text-base' : 'text-sm'}`}>
                       {FILE_LABELS[uploadedFile.type]} • {formatFileSize(uploadedFile.file.size)}
                     </p>
                   </div>
-                  <div className="flex items-center gap-2">
+                  <div className={`flex items-center ${mode === 'create-template' ? 'gap-3' : 'gap-2'}`}>
                     {mode === 'create-template' ? (
                       <button
                         onClick={() => handleCreateTemplate(uploadedFile.id)}
                         disabled={creatingTemplateFor === uploadedFile.id}
-                        className="px-4 py-2 bg-purple-600 hover:bg-purple-700 disabled:bg-purple-400 text-white text-sm font-medium rounded-lg transition-colors"
+                        className={`relative overflow-hidden bg-purple-600 hover:bg-purple-700 disabled:bg-purple-400 text-white font-medium rounded-lg transition-colors ${mode === 'create-template' ? 'px-6 py-2.5 text-base whitespace-nowrap' : 'px-4 py-2 text-sm'}`}
                       >
-                        {creatingTemplateFor === uploadedFile.id ? 'Creating...' : 'Create Template'}
+                        {creatingTemplateFor === uploadedFile.id ? (
+                          <>
+                            <span className="relative z-10 flex items-center gap-2.5">
+                              <svg className="w-4 h-4 animate-spin" style={{ animationDuration: '1.2s' }} xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
+                                <circle className="opacity-20" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="3"></circle>
+                                <path className="opacity-60" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
+                              </svg>
+                              Processing...
+                            </span>
+                            <div 
+                              className="absolute bottom-0 left-0 right-0 h-[2px] bg-gradient-to-r from-transparent via-white/40 to-transparent animate-shimmer"
+                              style={{
+                                backgroundSize: '200% 100%',
+                                animation: 'shimmer 2s ease-in-out infinite'
+                              }}
+                            ></div>
+                          </>
+                        ) : (
+                          <span>Create Template</span>
+                        )}
                       </button>
                     ) : mode === 'use-template' ? (
                       <button
@@ -777,9 +806,9 @@ export default function Uploader(props: UploaderProps) {
                     )}
                     <button
                       onClick={() => removeFile(uploadedFile.id)}
-                      className="p-2 text-gray-400 hover:text-red-500 transition-colors"
+                      className={`text-gray-400 hover:text-red-500 transition-colors ${mode === 'create-template' ? 'p-2.5' : 'p-2'}`}
                     >
-                      <svg className="w-5 h-5" viewBox="0 0 24 24" fill="none">
+                      <svg className={`${mode === 'create-template' ? 'w-6 h-6' : 'w-5 h-5'}`} viewBox="0 0 24 24" fill="none">
                         <path d="M18 6L6 18M6 6L18 18" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round"/>
                       </svg>
                     </button>

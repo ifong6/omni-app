@@ -1,9 +1,0 @@
-python-dotenv
-llama-cloud-services
-llama-cloud
-pydantic
-flask
-flask-cors
-werkzeug
-pymupdf
-bleach
