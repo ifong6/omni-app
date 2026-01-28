@@ -35,19 +35,25 @@ try:
 except ImportError:
     _NEST_ASYNCIO_AVAILABLE = False
 
-# Load environment variables
-_base_dir = Path(__file__).parent.parent.parent
-load_dotenv(dotenv_path=_base_dir / ".env", override=False)
-load_dotenv(dotenv_path=_base_dir / ".env.local", override=True)
+# Load environment variables (do not hard-fail at import time)
+# This allows the server to boot even if extraction features are not used.
+#
+# We support both locations:
+# - backend/.env(.local)  (preferred for backend-only settings)
+# - repo_root/.env(.local) (common in monorepos)
+_backend_dir = Path(__file__).parent.parent.parent
+_repo_root = _backend_dir.parent
 
-# Validate API key
-if "LLAMA_CLOUD_API_KEY" not in os.environ:
-    raise RuntimeError(
-        "LLAMA_CLOUD_API_KEY is not set. Add it to .env or .env.local"
-    )
+# Load from repo root first (lowest precedence)
+load_dotenv(dotenv_path=_repo_root / ".env", override=False)
+load_dotenv(dotenv_path=_repo_root / ".env.local", override=False)
 
-# Initialize LlamaExtract client
-_llama_extract = LlamaExtract()
+# Load from backend folder second (higher precedence)
+load_dotenv(dotenv_path=_backend_dir / ".env", override=False)
+load_dotenv(dotenv_path=_backend_dir / ".env.local", override=True)
+
+# Initialize LlamaExtract client lazily (only when extraction is called)
+_llama_extract = None
 
 # Extraction configuration
 _EXTRACTION_PROMPT = """Extract ONLY the structure and headers from this document. 
@@ -197,6 +203,17 @@ def autofill_template(template: Dict, extracted_data: Dict) -> Dict:
 
 def _extract_with_llama(pdf_path: Path) -> Dict:
     """Extract template data using LlamaCloud."""
+    # Validate API key at call time (not import time)
+    if "LLAMA_CLOUD_API_KEY" not in os.environ:
+        raise RuntimeError(
+            "LLAMA_CLOUD_API_KEY is not set. Add it to backend/.env or backend/.env.local "
+            "or set it in your environment before calling template extraction."
+        )
+
+    global _llama_extract
+    if _llama_extract is None:
+        _llama_extract = LlamaExtract()
+
     try:
         result = _llama_extract.extract(
             files=[str(pdf_path)],
