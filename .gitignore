@@ -36,3 +36,6 @@ __pycache__/
 .Python
 
 backend/.venv/
+# Python venv
+.venv/
+backend/.venv/
