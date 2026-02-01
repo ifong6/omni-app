@@ -27,6 +27,8 @@ dist-ssr
 .env
 .env.local
 .env.production
+.kiro
+.claude
 
 # Python
 __pycache__/
@@ -39,3 +41,5 @@ backend/.venv/
 # Python venv
 .venv/
 backend/.venv/
+
+
