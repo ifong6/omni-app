@@ -30,7 +30,15 @@ def create_app() -> Flask:
     load_dotenv(dotenv_path=backend_dir / ".env.local", override=True)
 
     app = Flask(__name__)
-    CORS(app)
+    
+    # Enable CORS for all routes with explicit configuration
+    CORS(app, resources={
+        r"/api/*": {
+            "origins": ["http://localhost:5173", "http://127.0.0.1:5173"],
+            "methods": ["GET", "POST", "PUT", "DELETE", "OPTIONS"],
+            "allow_headers": ["Content-Type", "Authorization"],
+        }
+    })
 
     # Register API blueprints
     app.register_blueprint(quotation_bp)
@@ -42,4 +50,5 @@ def create_app() -> Flask:
 
 if __name__ == "__main__":
     app = create_app()
-    app.run(debug=True, port=5000)
+    # Bind to 127.0.0.1 explicitly to avoid AirPlay conflict on port 5000
+    app.run(debug=True, host="127.0.0.1", port=5000)

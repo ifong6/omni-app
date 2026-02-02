@@ -1,10 +1,5 @@
 """
-Core module - shared utilities, models, and business logic.
-
-This module contains:
-- constants: Shared enums and configuration values
-- extraction: PDF data and template extraction
-- html: HTML generation and manipulation
+Core module - shared constants and configuration values.
 """
 from .constants import (
     VALID_DOMAINS,

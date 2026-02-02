@@ -1,6 +1,6 @@
 from flask import Blueprint, request, jsonify
 
-from services.quotation_service import convert_quotation_usecase
+from feature.quotation_service import convert_quotation_usecase
 # NOTE: template autofill lives in template_routes.py at POST /api/autofill
 
 from api.utils import allowed_file, save_upload_to_temp, cleanup_file

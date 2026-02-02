@@ -17,7 +17,7 @@ warnings.warn(
 )
 
 # Re-export from new locations
-from repositories.template_repo import (
+from feature.template_uploader.repositories.template_repo import (
     create_template,
     add_template_fields,
     get_template,

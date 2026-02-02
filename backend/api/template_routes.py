@@ -12,7 +12,7 @@ All endpoints require user_id for multi-tenant scoping.
 import os
 from flask import Blueprint, request, jsonify
 
-from services.template_service import (
+from feature.template_uploader.services.template_service import (
     extract_template_usecase,
     list_templates_usecase,
     get_template_usecase,
@@ -87,6 +87,8 @@ def extract_template():
             template_name=template_name,
         )
         return jsonify(payload), status
+    except Exception as e:
+        return jsonify({"error": f"Template extraction failed: {str(e)}"}), 500
     finally:
         cleanup_file(temp_path)
 

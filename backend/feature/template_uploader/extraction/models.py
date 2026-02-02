@@ -8,31 +8,34 @@ from typing import Dict, List, Optional
 from pydantic import BaseModel, Field
 
 
+class TableColumn(BaseModel):
+    """A single column in a table field, extracted from the document's table headers."""
+    header_text: str = Field(description="The exact text of the column header")
+    semantic_key: str = Field(description="Snake_case english key")
+
+
+class FormField(BaseModel):
+    """A single field extracted from the document with its value."""
+    label: str = Field(description="The label on the document")
+    value: str = Field(description="The value text extracted")
+    key: str = Field(description="English snake_case key")
+
+
 class TemplateField(BaseModel):
     """
     A single field in a template - structure only, no values.
-    
+
     This model is used both for extraction (via LlamaExtract) and for
     representing fields in the application.
-    
-    Attributes:
-        key: Canonical internal key (e.g., 'customer_name', 'total_amount')
-        label: UI-facing label (e.g., 'Customer Name', 'Total Amount')
-        field_type: One of: text, number, date, currency, table
-        order_index: Display order (lower numbers first)
-        section: Section/group name (e.g., 'Header', 'Customer', 'Totals')
-        metadata: Additional config (source_header, required, columns for tables)
-        source_header: Original PDF header text (legacy, moved to metadata)
-        required: Whether this field is required (legacy, moved to metadata)
     """
     key: str = Field(
-        description="Canonical internal key (e.g., 'customer_name', 'total_amount')"
+        description="Semantic English snake_case variable name (e.g., 'order_number', 'customer_name', 'total_amount'). Must be unique. NEVER use non-ASCII characters or spaces."
     )
     label: str = Field(
-        description="UI-facing label (e.g., 'Customer Name', 'Total Amount')"
+        description="Exact field header/label text from the document in original language (e.g., '訂單編號', 'Customer Name', '合計', 'Total'). This is what the user sees."
     )
     field_type: str = Field(
-        description="Field type: text, number, date, currency, table"
+        description="Field data type. Must be exactly one of: text, number, date, currency, table"
     )
     order_index: int = Field(
         default=0,
@@ -42,11 +45,15 @@ class TemplateField(BaseModel):
         default=None,
         description="Section/group name (e.g., 'Header', 'Customer', 'Totals')"
     )
+    columns: Optional[List[TableColumn]] = Field(
+        default=None,
+        description="For table fields only: list of column definitions extracted from the table headers in the document"
+    )
     metadata: Dict = Field(
         default_factory=dict,
-        description="Additional field config (source_header, required, columns for tables)"
+        description="Additional field config (source_header, required)"
     )
-    
+
     # Legacy fields for backward compatibility (moved to metadata in DB)
     source_header: Optional[str] = Field(
         default=None,
@@ -81,21 +88,19 @@ class TemplateField(BaseModel):
 
 class TemplateStructure(BaseModel):
     """
-    Template structure extracted from PDF - headers/fields only, no values.
-    
+    Template structure extracted from PDF with actual data values.
+
     This is the main extraction result from LlamaExtract.
-    
-    Attributes:
-        doc_type: Document type (quotation, invoice, receipt, etc.)
-        fields: List of fields/headers found in the document
-        layout_html: HTML layout/structure of the document
-        metadata: Additional metadata (page count, dimensions, etc.)
     """
     doc_type: str = Field(
-        description="Document type: quotation, invoice, receipt, contract, purchase-order"
+        description="Document type based on title and content. Must be exactly one of: quotation, purchase-order, invoice, receipt, delivery-order"
     )
-    fields: List[TemplateField] = Field(
-        description="List of fields/headers found in the document"
+    fields: List[FormField] = Field(
+        description="List of extracted fields with actual values from the document."
+    )
+    table_headers: List[TableColumn] = Field(
+        default_factory=list,
+        description="Definition of table columns"
     )
     layout_html: Optional[str] = Field(
         default=None,

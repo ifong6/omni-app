@@ -1,0 +1,547 @@
+<div class="fixed inset-0 z-50 flex items-center justify-center p-4"><div class="absolute inset-0 bg-black/60 backdrop-blur-sm"></div><div class="relative max-w-6xl w-full animate-in fade-in zoom-in-95 duration-300"><button type="button" class="absolute -top-12 right-0 p-2 rounded-full bg-white/10 hover:bg-white/20 text-white transition-colors duration-200"><svg stroke="currentColor" fill="currentColor" stroke-width="0" viewBox="0 0 20 20" aria-hidden="true" class="text-xl" height="1em" width="1em" xmlns="http://www.w3.org/2000/svg"><path fill-rule="evenodd" d="M4.293 4.293a1 1 0 011.414 0L10 8.586l4.293-4.293a1 1 0 111.414 1.414L11.414 10l4.293 4.293a1 1 0 01-1.414 1.414L10 11.414l-4.293 4.293a1 1 0 01-1.414-1.414L8.586 10 4.293 5.707a1 1 0 010-1.414z" clip-rule="evenodd"></path></svg></button><div class="bg-white rounded-3xl overflow-hidden shadow-2xl ring-1 ring-white/10"><div class="bg-gradient-to-br from-gray-100 via-gray-50 to-white"><div class="h-[600px] sm:h-[700px] overflow-auto bg-white"><div class="p-6 sm:p-8"><div class="bg-white shadow-xl rounded-lg border-2 border-gray-200 overflow-hidden max-w-4xl mx-auto"><div class="p-6 sm:p-8 md:p-12 bg-white"><iframe srcdoc="&lt;!DOCTYPE html&gt;
+    &lt;html lang=&quot;zh-Hant&quot;&gt;
+    &lt;head&gt;
+        &lt;meta charset=&quot;utf-8&quot; /&gt;
+        &lt;meta name=&quot;viewport&quot; content=&quot;width=device-width, initial-scale=1&quot; /&gt;
+        &lt;title&gt;PURCHASE ORDER — Document&lt;/title&gt;
+    
+        &lt;!-- Fonts --&gt;
+        &lt;link rel=&quot;preconnect&quot; href=&quot;https://fonts.googleapis.com&quot; /&gt;
+        &lt;link rel=&quot;preconnect&quot; href=&quot;https://fonts.gstatic.com&quot; crossorigin /&gt;
+        &lt;link href=&quot;https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&amp;family=Noto+Sans+TC:wght@400;500;700;900&amp;display=swap&quot; rel=&quot;stylesheet&quot; /&gt;
+    
+        &lt;!-- Libraries --&gt;
+        &lt;script src=&quot;https://cdn.jsdelivr.net/npm/es6-promise@4/dist/es6-promise.auto.min.js&quot; defer&gt;&lt;/script&gt;
+        &lt;script src=&quot;https://cdnjs.cloudflare.com/ajax/libs/html2pdf.js/0.10.1/html2pdf.bundle.min.js&quot; defer&gt;&lt;/script&gt;
+    
+    &lt;style&gt;
+        :root {
+            --bg: #f7f7f8;
+            --card: #ffffff;
+            --ink: #0f172a;
+            --muted: #64748b;
+            --border: #e5e7eb;
+            --brand: #111827;
+            --accent: #0ea5e9;
+            --row: #fafafa;
+            --danger: #ef4444;
+        }
+    
+        * { box-sizing: border-box; }
+    
+        html, body {
+            margin: 0;
+            padding: 0;
+            background: var(--bg);
+            color: var(--ink);
+            font: 14px/1.6 &quot;Inter&quot;, &quot;Noto Sans TC&quot;, -apple-system, BlinkMacSystemFont, &quot;Segoe UI&quot;, Roboto, &quot;Helvetica Neue&quot;, Arial, &quot;Apple Color Emoji&quot;, &quot;Segoe UI Emoji&quot;, &quot;Segoe UI Symbol&quot;;
+        }
+    
+        .container {
+            max-width: 960px;
+            margin: 40px auto;
+            padding: 24px;
+        }
+    
+        .card {
+            background: var(--card);
+            border-radius: 16px;
+            box-shadow: 0 10px 25px rgba(0,0,0,0.06);
+            overflow: hidden;
+            border: 1px solid var(--border);
+        }
+    
+        /* Header */
+        .header {
+            padding: 28px 28px 8px;
+            border-bottom: 1px solid var(--border);
+            display: flex;
+            align-items: flex-start;
+            justify-content: space-between;
+            gap: 16px;
+            flex-wrap: wrap;
+        }
+    
+        .brand {
+            display: flex;
+            flex-direction: column;
+            gap: 6px;
+        }
+    
+        .brand h1 {
+            margin: 0;
+            font-size: 22px;
+            letter-spacing: 1.2px;
+            font-family: &quot;Noto Sans TC&quot;, Inter, sans-serif;
+        }
+    
+        .brand .en {
+            font-weight: 600;
+            font-size: 12px;
+            color: var(--muted);
+            letter-spacing: 0.6px;
+        }
+    
+        .meta {
+            display: grid;
+            gap: 6px;
+            font-size: 13px;
+            min-width: 280px;
+        }
+    
+        .meta div {
+            display: flex;
+            justify-content: space-between;
+            gap: 12px;
+        }
+    
+        .pill {
+            display: inline-block;
+            border: 1px solid var(--border);
+            padding: 4px 10px;
+            border-radius: 999px;
+            font-size: 12px;
+            color: var(--muted);
+            width: max-content;
+        }
+    
+        /* Title */
+        .title {
+            padding: 14px 28px 0;
+            font-size: 24px;
+            font-weight: 800;
+            text-align: center;
+            letter-spacing: 1px;
+        }
+    
+        .subtitle {
+            text-align: center;
+            color: var(--muted);
+            margin-top: 0;
+            margin-bottom: 12px;
+            font-size: 12px;
+        }
+    
+        /* Sections */
+        .section {
+            padding: 20px 28px;
+        }
+    
+        .grid-2 {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+        }
+    
+        .kv {
+            display: grid;
+            gap: 4px;
+        }
+    
+        .kv .label {
+            color: var(--muted);
+            font-size: 12px;
+        }
+    
+        .badge {
+            display: inline-flex;
+            align-items: center;
+            gap: 8px;
+            background: #111827;
+            color: #fff;
+            border-radius: 999px;
+            padding: 6px 12px;
+            font-weight: 700;
+            letter-spacing: 0.5px;
+            font-size: 12px;
+        }
+    
+        .badge .sub {
+            opacity: 0.9;
+            font-weight: 600;
+        }
+    
+        /* Table */
+        .table-wrap {
+            padding: 0 28px;
+        }
+    
+        table {
+            width: 100%;
+            table-layout: fixed;
+            border-collapse: separate;
+            border-spacing: 0;
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            overflow: hidden;
+        }
+    
+        thead th {
+            background: var(--row);
+            color: var(--muted);
+            font-weight: 700;
+            text-align: left;
+            font-size: 12px;
+            padding: 10px;
+            border-bottom: 1px solid var(--border);
+        }
+    
+        tbody td {
+            padding: 10px;
+            border-bottom: 1px solid var(--border);
+            vertical-align: middle;
+        }
+    
+        tbody tr:last-child td {
+            border-bottom: none;
+        }
+    
+        tbody tr:hover {
+            background: var(--row);
+        }
+    
+        .num {
+            text-align: center;
+            white-space: nowrap;
+        }
+    
+        .right {
+            text-align: right;
+            white-space: nowrap;
+        }
+    
+        .muted {
+            color: var(--muted);
+        }
+    
+        .empty-cell {
+            text-align: center;
+            color: var(--muted);
+            font-style: italic;
+            padding: 40px 10px !important;
+        }
+    
+        /* Buttons */
+        .btns {
+            display: flex;
+            gap: 10px;
+            flex-wrap: wrap;
+            margin: 10px 0 16px;
+        }
+    
+        .btn {
+            appearance: none;
+            border: 1px solid var(--border);
+            background: #fff;
+            border-radius: 10px;
+            padding: 8px 12px;
+            cursor: pointer;
+            font-weight: 600;
+            font-size: 14px;
+        }
+    
+        .btn.primary {
+            background: #0ea5e9;
+            color: #fff;
+            border-color: #0ea5e9;
+        }
+    
+        .btn.danger {
+            border-color: var(--danger);
+            color: var(--danger);
+            background: #fff;
+        }
+    
+        /* Total */
+        .total {
+            display: flex;
+            justify-content: flex-end;
+            padding: 16px 0 0;
+        }
+    
+        .total-card {
+            min-width: 340px;
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            overflow: hidden;
+        }
+    
+        .total-row {
+            display: flex;
+            justify-content: space-between;
+            padding: 12px 16px;
+            font-weight: 600;
+            border-bottom: 1px solid var(--border);
+        }
+    
+        .total-row:last-child {
+            border-bottom: none;
+            background: #fafafa;
+            font-size: 18px;
+        }
+    
+        .total-row .value {
+            font-family: &quot;SF Mono&quot;, Monaco, &quot;Cascadia Code&quot;, monospace;
+        }
+    
+        /* Footer */
+        .footer {
+            padding: 22px 28px 28px;
+            color: var(--muted);
+            font-size: 12px;
+        }
+    
+        .footer p {
+            margin: 0;
+            line-height: 1.8;
+        }
+    
+        /* Signature Section */
+        .signature-section {
+            padding: 0 28px 28px;
+        }
+    
+        .signature-box {
+            border: 1px solid var(--border);
+            border-radius: 12px;
+            overflow: hidden;
+        }
+    
+        .signature-header {
+            background: var(--row);
+            padding: 12px 20px;
+            font-weight: 700;
+            font-size: 14px;
+            border-bottom: 1px solid var(--border);
+        }
+    
+        .signature-content {
+            display: grid;
+            grid-template-columns: 1fr 1fr;
+            gap: 20px;
+            padding: 20px;
+            min-height: 120px;
+        }
+    
+        .signature-column {
+            display: flex;
+            flex-direction: column;
+            gap: 16px;
+        }
+    
+        .signature-field {
+            display: flex;
+            align-items: center;
+            gap: 8px;
+            font-size: 14px;
+        }
+    
+        .signature-field label {
+            font-weight: 600;
+            white-space: nowrap;
+            font-size: 16px;
+        }
+    
+        .signature-field .value {
+            flex: 1;
+            border-bottom: 1px solid var(--border);
+            padding: 4px 0;
+            min-width: 0;
+            min-height: 24px;
+        }
+    
+        /* Editable fields */
+        [contenteditable=&quot;true&quot;] {
+            outline: 2px dashed transparent;
+            border-radius: 6px;
+            transition: outline-color 0.15s, background 0.15s;
+        }
+    
+        [contenteditable=&quot;true&quot;]:focus {
+            outline-color: #dbeafe;
+            background: #f8fafc;
+        }
+    
+        /* Input styling */
+        input[type=&quot;number&quot;]::-webkit-outer-spin-button,
+        input[type=&quot;number&quot;]::-webkit-inner-spin-button {
+            -webkit-appearance: none;
+            margin: 0;
+        }
+    
+        input[type=&quot;number&quot;] {
+            -moz-appearance: textfield;
+        }
+    
+        .cell-input {
+            width: 100%;
+            border: none;
+            background: transparent;
+            font: inherit;
+        }
+    
+        .cell-input.num {
+            text-align: center;
+        }
+    
+        .cell-input.price {
+            text-align: right;
+        }
+    
+        .cell-desc {
+            overflow-wrap: anywhere;
+            word-break: break-word;
+        }
+    
+        /* Responsive */
+        @media (max-width: 860px) {
+            .grid-2 {
+                grid-template-columns: 1fr;
+            }
+            .signature-content {
+                grid-template-columns: 1fr;
+            }
+            .header {
+                flex-direction: column;
+            }
+            .meta {
+                min-width: auto;
+                width: 100%;
+            }
+            .total-card {
+                min-width: auto;
+                width: 100%;
+            }
+            .right, .num {
+                text-align: left;
+            }
+            .table-wrap {
+                max-width: 100%;
+                overflow-x: auto;
+            }
+        }
+    
+        /* Print */
+        @media print {
+            html, body {
+                background: #fff;
+            }
+            .container {
+                margin: 0;
+                padding: 0;
+                max-width: none;
+            }
+            .card {
+                border: none;
+                box-shadow: none;
+                border-radius: 0;
+            }
+            .no-print,
+            .btns {
+                display: none !important;
+            }
+            [contenteditable=&quot;true&quot;]:focus {
+                outline: none;
+                background: transparent;
+            }
+            .signature-section {
+                page-break-inside: avoid;
+                display: block !important;
+            }
+            .footer {
+                page-break-inside: avoid;
+            }
+        }
+    &lt;/style&gt;
+    &lt;/head&gt;
+    &lt;body&gt;
+        &lt;div class=&quot;container&quot;&gt;
+            &lt;div class=&quot;card&quot; data-doc-type=&quot;purchase-order&quot;&gt;
+    
+                &lt;!-- Header --&gt;
+                &lt;div class=&quot;header&quot;&gt;
+                    &lt;div class=&quot;brand&quot;&gt;
+                        &lt;h1 data-field-key=&quot;company_name_zh&quot; contenteditable=&quot;true&quot;&gt;公司名稱&lt;/h1&gt;
+                        &lt;div class=&quot;en&quot; data-field-key=&quot;company_name_en&quot; contenteditable=&quot;true&quot;&gt;COMPANY NAME, LTD.&lt;/div&gt;
+                        &lt;span class=&quot;pill&quot; data-field-key=&quot;company_location&quot; contenteditable=&quot;true&quot;&gt;Location • Industry&lt;/span&gt;
+                    &lt;/div&gt;
+                    &lt;div class=&quot;meta&quot;&gt;
+                        &lt;div&gt;
+                            &lt;span&gt;[編號]&lt;/span&gt;
+                            &lt;strong data-field-key=&quot;document_number&quot; contenteditable=&quot;true&quot;&gt;[PO]-XXX-YY-NO-VER&lt;/strong&gt;
+                        &lt;/div&gt;
+                        &lt;div&gt;
+                            &lt;span&gt;日期&lt;/span&gt;
+                            &lt;strong data-field-key=&quot;document_date&quot; contenteditable=&quot;true&quot;&gt;2026-01-30&lt;/strong&gt;
+                        &lt;/div&gt;
+                    &lt;/div&gt;
+                &lt;/div&gt;
+    
+                &lt;!-- Title --&gt;
+                &lt;div class=&quot;title&quot;&gt;採購單 PURCHASE ORDER&lt;/div&gt;
+                &lt;div class=&quot;subtitle&quot;&gt;— Official purchase order —&lt;/div&gt;
+    
+                &lt;!-- Dynamic sections from extracted fields --&gt;
+                &lt;div class=&quot;section grid-2&quot; data-section=&quot;Other&quot;&gt;
+                    &lt;div class=&quot;kv&quot;&gt;
+                        &lt;div class=&quot;label&quot;&gt;ZADM1500607043&lt;/div&gt;
+                        &lt;div&gt;&lt;span data-field-key=&quot;order_number&quot; contenteditable=&quot;true&quot;&gt;&lt;/span&gt;&lt;/div&gt;
+                    &lt;/div&gt;
+                    &lt;div class=&quot;kv&quot;&gt;
+                        &lt;div class=&quot;label&quot;&gt;2024-12-27&lt;/div&gt;
+                        &lt;div&gt;&lt;span data-field-key=&quot;order_date&quot; contenteditable=&quot;true&quot;&gt;&lt;/span&gt;&lt;/div&gt;
+                    &lt;/div&gt;
+                    &lt;div class=&quot;kv&quot;&gt;
+                        &lt;div class=&quot;label&quot;&gt;103613&lt;/div&gt;
+                        &lt;div&gt;&lt;strong data-field-key=&quot;customer_or_internal_code&quot; contenteditable=&quot;true&quot;&gt;&lt;/strong&gt;&lt;/div&gt;
+                    &lt;/div&gt;
+                    &lt;div class=&quot;kv&quot;&gt;
+                        &lt;div class=&quot;label&quot;&gt;CNY&lt;/div&gt;
+                        &lt;div&gt;&lt;span data-field-key=&quot;currency&quot; contenteditable=&quot;true&quot;&gt;&lt;/span&gt;&lt;/div&gt;
+                    &lt;/div&gt;
+                    &lt;div class=&quot;kv&quot;&gt;
+                        &lt;div class=&quot;label&quot;&gt;13%&lt;/div&gt;
+                        &lt;div&gt;&lt;span data-field-key=&quot;tax_rate&quot; contenteditable=&quot;true&quot;&gt;&lt;/span&gt;&lt;/div&gt;
+                    &lt;/div&gt;
+                    &lt;div class=&quot;kv&quot;&gt;
+                        &lt;div class=&quot;label&quot;&gt;0752-7160718 / 0769-8391 5520 / 0769 8398 8308&lt;/div&gt;
+                        &lt;div&gt;&lt;span data-field-key=&quot;contact_numbers&quot; contenteditable=&quot;true&quot;&gt;&lt;/span&gt;&lt;/div&gt;
+                    &lt;/div&gt;
+                    &lt;div class=&quot;kv&quot;&gt;
+                        &lt;div class=&quot;label&quot;&gt;30&lt;/div&gt;
+                        &lt;div&gt;&lt;strong data-field-key=&quot;payment_terms_days&quot; contenteditable=&quot;true&quot;&gt;&lt;/strong&gt;&lt;/div&gt;
+                    &lt;/div&gt;
+                    &lt;div class=&quot;kv&quot;&gt;
+                        &lt;div class=&quot;label&quot;&gt;SAP-MM0005* : 1 of 1&lt;/div&gt;
+                        &lt;div&gt;&lt;span data-field-key=&quot;sap_reference&quot; contenteditable=&quot;true&quot;&gt;&lt;/span&gt;&lt;/div&gt;
+                    &lt;/div&gt;
+                &lt;/div&gt;
+                &lt;div class=&quot;table-wrap&quot; data-section=&quot;Other&quot;&gt;
+                    &lt;table data-field-key=&quot;line_items&quot;&gt;
+                        &lt;thead&gt;
+                            &lt;tr&gt;
+                                &lt;th class=&quot;&quot;&gt;(empty)&lt;/th&gt;
+                                &lt;th class=&quot;&quot;&gt;(empty)&lt;/th&gt;
+                                &lt;th class=&quot;&quot;&gt;(empty)&lt;/th&gt;
+                                &lt;th class=&quot;&quot;&gt;(empty)&lt;/th&gt;
+                                &lt;th class=&quot;&quot;&gt;(empty)&lt;/th&gt;
+                                &lt;th class=&quot;&quot;&gt;(empty)&lt;/th&gt;
+                                &lt;th class=&quot;&quot;&gt;(empty)&lt;/th&gt;
+                                &lt;th class=&quot;&quot;&gt;(empty)&lt;/th&gt;
+                                &lt;th class=&quot;&quot;&gt;(empty)&lt;/th&gt;
+                            &lt;/tr&gt;
+                        &lt;/thead&gt;
+                        &lt;tbody data-line-items&gt;
+                            &lt;tr class=&quot;empty-row&quot;&gt;
+                                &lt;td colspan=&quot;9&quot; class=&quot;empty-cell&quot;&gt;
+                                    Line items will appear here
+                                &lt;/td&gt;
+                            &lt;/tr&gt;
+                        &lt;/tbody&gt;
+                    &lt;/table&gt;
+                &lt;/div&gt;
+    
+            &lt;/div&gt;
+        &lt;/div&gt;
+    &lt;/body&gt;
+    &lt;/html&gt;" class="w-full border-0" title="Template Preview" sandbox="allow-same-origin" style="min-height: 800px; height: auto; display: block;"></iframe></div></div></div></div></div><div class="px-6 py-5 bg-white border-t border-gray-100"><div class="flex items-center justify-between"><div class="flex-1"><h3 class="text-lg font-semibold text-gray-900">Purchase Order Template - 采购单.pdf</h3><div class="flex items-center gap-4 mt-1"><p class="text-sm text-gray-500">Your custom template</p><span class="text-gray-300">•</span><p class="text-sm text-gray-500">9 fields</p><span class="text-gray-300">•</span><p class="text-sm text-gray-500 capitalize">purchase-order</p></div></div><div class="flex items-center gap-3"><button type="button" class="px-5 py-2.5 text-sm font-medium rounded-xl transition-colors duration-200 bg-[#8B5CF6] text-white hover:bg-[#7C3AED] shadow-lg shadow-purple-500/25">Use Template</button><button type="button" class="px-5 py-2.5 text-sm font-medium rounded-xl border transition-colors duration-200 bg-gray-100 text-gray-700 border-gray-200 hover:bg-gray-200">Remove</button></div></div></div></div></div></div>

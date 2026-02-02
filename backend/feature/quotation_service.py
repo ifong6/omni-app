@@ -1,6 +1,6 @@
 from pathlib import Path
 
-from core.extraction.quote_extractor import extract_quotation
+from feature.template_uploader.extraction.quote_extractor import extract_quotation
 
 
 def convert_quotation_usecase(pdf_path: Path):

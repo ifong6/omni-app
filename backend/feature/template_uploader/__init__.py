@@ -1,0 +1,1 @@
+"""Template uploader feature module."""

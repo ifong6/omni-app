@@ -17,7 +17,14 @@ from enum import Enum
 
 from typing import Optional, List
 
-# PDF to HTML conversion
+# Gemini-based HTML generation (faithful reproduction)
+try:
+    from feature.template_uploader.services.core.gemini_generator import generate_html_from_pdf
+    GEMINI_HTML_AVAILABLE = True
+except ImportError:
+    GEMINI_HTML_AVAILABLE = False
+
+# PDF to HTML conversion (legacy fallback)
 try:
     import fitz  # PyMuPDF
     PDF_TO_HTML_AVAILABLE = True
@@ -26,11 +33,12 @@ except ImportError:
 
 # HTML sanitization
 try:
-    from html_sanitizer import sanitize_html
+    from .html_sanitizer import sanitize_html
     HTML_SANITIZATION_AVAILABLE = True
 except ImportError:
     HTML_SANITIZATION_AVAILABLE = False
     print("Warning: HTML sanitization not available. Install 'bleach' package.")
+
 
 # --- API key handling ---
 # Load .env and .env.local if present; require LLAMA_CLOUD_API_KEY to be set.
@@ -168,7 +176,14 @@ def extract_quotation(pdf_path: str | Path) -> dict:
         if html_parts:
             html_content = '\n'.join(html_parts)
     
-    # If HTML not available from LlamaCloud, convert PDF to HTML using PyMuPDF
+    # If HTML not available from LlamaCloud, generate faithful HTML via Gemini
+    if not html_content and GEMINI_HTML_AVAILABLE:
+        try:
+            html_content = generate_html_from_pdf(pdf_path)
+        except Exception as e:
+            print(f"Warning: Gemini HTML generation failed: {e}")
+
+    # Last resort fallback: PyMuPDF basic conversion
     if not html_content and PDF_TO_HTML_AVAILABLE:
         try:
             html_content = _convert_pdf_to_html(pdf_path)
@@ -183,7 +198,7 @@ def extract_quotation(pdf_path: str | Path) -> dict:
             print(f"Warning: HTML sanitization failed: {e}")
             # If sanitization fails, set to None for safety
             html_content = None
-    
+
     # Return both extracted data and HTML
     result = {
         'data': extracted_data

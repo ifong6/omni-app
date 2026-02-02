@@ -24,7 +24,10 @@ VALID_SERVICE_LINES: List[str] = [
 # Document types - what kind of document is being processed
 VALID_DOC_TYPES: List[str] = [
     "quotation",
-    # Future: "invoice", "receipt", "report"
+    "purchase-order",
+    "invoice",
+    "receipt",
+    "delivery-order",
 ]
 
 # Field types - data types for template fields

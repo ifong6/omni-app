@@ -1,11 +1,13 @@
 """
 HTML Skeleton Generator
 
-Generates clean, professional HTML quotation templates.
-Based on the CHUNPAK Engineering Consultancy design system.
+Generates clean, professional HTML document templates dynamically
+from extracted fields. Supports all document types.
 """
 from typing import Dict, List
 from datetime import datetime
+
+from core.constants import SECTION_ORDER, FULL_WIDTH_FIELDS  # core.constants still exists
 
 
 def generate_html_skeleton(
@@ -52,10 +54,32 @@ def generate_html_skeleton(
             "subtitle": "Official receipt",
             "number_prefix": "[RCP]",
         },
+        "purchase-order": {
+            "title_zh": "採購單",
+            "title_en": "PURCHASE ORDER",
+            "subtitle": "Official purchase order",
+            "number_prefix": "[PO]",
+        },
+        "delivery-order": {
+            "title_zh": "送貨單",
+            "title_en": "DELIVERY ORDER",
+            "subtitle": "Official delivery order",
+            "number_prefix": "[DO]",
+        },
     }
+
+    # Fallback for unknown doc types
+    fallback_title = doc_type.replace("-", " ").upper()
+    config = doc_config.get(doc_type, {
+        "title_zh": "",
+        "title_en": fallback_title,
+        "subtitle": f"Official {doc_type.replace('-', ' ')}",
+        "number_prefix": "[DOC]",
+    })
     
-    config = doc_config.get(doc_type, doc_config["quotation"])
-    
+    # Build dynamic body from fields
+    sections_html = _build_sections_html(fields)
+
     return f'''<!DOCTYPE html>
 <html lang="zh-Hant">
 <head>
@@ -77,7 +101,7 @@ def generate_html_skeleton(
 <body>
     <div class="container">
         <div class="card" data-doc-type="{doc_type}">
-            
+
             <!-- Header -->
             <div class="header">
                 <div class="brand">
@@ -101,125 +125,151 @@ def generate_html_skeleton(
             <div class="title">{config["title_zh"]} {config["title_en"]}</div>
             <div class="subtitle">— {config["subtitle"]} —</div>
 
-            <!-- Customer Info -->
-            <div class="section grid-2" data-section="Customer">
-                <div class="kv">
-                    <div class="label">客戶</div>
-                    <div><strong data-field-key="customer_name" contenteditable="true"></strong></div>
-                </div>
-                <div class="kv">
-                    <div class="label">電話</div>
-                    <div><span class="muted" data-field-key="customer_phone" contenteditable="true"></span></div>
-                </div>
-                <div class="kv">
-                    <div class="label">地址</div>
-                    <div><span class="muted" data-field-key="customer_address" contenteditable="true"></span></div>
-                </div>
-            </div>
-
-            <!-- Project Name -->
-            <div class="section" data-section="Project">
-                <div class="badge">
-                    項目名稱
-                    <span class="sub" data-field-key="project_name" contenteditable="true"></span>
-                </div>
-            </div>
-
-            <!-- Line Items Table -->
-            <div class="table-wrap" data-section="Line Items">
-                <table data-field-key="line_items">
-                    <colgroup>
-                        <col style="width:50px">
-                        <col>
-                        <col style="width:68px">
-                        <col style="width:68px">
-                        <col style="width:120px">
-                        <col style="width:120px">
-                    </colgroup>
-                    <thead>
-                        <tr>
-                            <th class="num">序號</th>
-                            <th>內容</th>
-                            <th class="num">數量</th>
-                            <th class="num">單位</th>
-                            <th class="right">單價（澳門元）</th>
-                            <th class="right">小計（澳門元）</th>
-                        </tr>
-                    </thead>
-                    <tbody data-line-items>
-                        <tr class="empty-row">
-                            <td colspan="6" class="empty-cell">
-                                Line items will appear here
-                            </td>
-                        </tr>
-                    </tbody>
-                </table>
-            </div>
-
-            <!-- Action Buttons (hidden in print) -->
-            <div class="section no-print">
-                <div class="btns">
-                    <button class="btn primary" type="button">＋ 添加項目</button>
-                    <button class="btn" type="button">清空所有</button>
-                    <button class="btn" type="button">導出PDF</button>
-                </div>
-            </div>
-
-            <!-- Total -->
-            <div class="section" data-section="Totals">
-                <div class="total">
-                    <div class="total-card">
-                        <div class="total-row" data-field-key="total_amount">
-                            <span>合計</span>
-                            <span class="value"><strong>MOP $0.00</strong></span>
-                        </div>
-                    </div>
-                </div>
-            </div>
-
-            <!-- Footer / Remarks -->
-            <div class="footer" data-section="Remarks">
-                <p data-field-key="remarks" contenteditable="true">
-                    備註：<br />
-                    1. 本報價不包括任何文件運輸及提交工作。<br />
-                    2. 本報價有效期為30天。<br />
-                    3. 付款條款：簽約時支付50%，完成後支付餘額。
-                </p>
-            </div>
-
-            <!-- Signature Section -->
-            <div class="signature-section" data-section="Signatures">
-                <div class="signature-box">
-                    <div class="signature-header">簽署確認 Signature Confirmation</div>
-                    <div class="signature-content">
-                        <div class="signature-column">
-                            <div class="signature-field">
-                                <label>報價方：</label>
-                                <div class="value" data-field-key="issuer_signature"></div>
-                            </div>
-                            <div class="signature-field">
-                                <label>日期：</label>
-                                <div class="value" data-field-key="issuer_date"></div>
-                            </div>
-                        </div>
-                        <div class="signature-column">
-                            <div class="signature-field">
-                                <label>客戶確認：</label>
-                                <div class="value" data-field-key="customer_signature"></div>
-                            </div>
-                            <div class="signature-field">
-                                <label>日期：</label>
-                                <div class="value" data-field-key="customer_date"></div>
-                            </div>
-                        </div>
-                    </div>
-                </div>
-            </div>
+            <!-- Dynamic sections from extracted fields -->
+{sections_html}
 
         </div>
     </div>
 </body>
 </html>'''
+
+
+def _build_sections_html(fields: List[Dict]) -> str:
+    """
+    Build HTML sections dynamically from extracted fields.
+
+    Groups fields by section, sorts sections by SECTION_ORDER,
+    sorts fields within sections by order_index, and renders
+    each field based on its field_type.
+    """
+    import html as html_module
+
+    if not fields:
+        return '            <div class="section"><p class="muted">No fields extracted</p></div>'
+
+    # Group fields by section
+    sections: Dict[str, List[Dict]] = {}
+    for field in fields:
+        section_name = field.get("section") or "Other"
+        sections.setdefault(section_name, []).append(field)
+
+    # Sort sections by SECTION_ORDER, unknowns at end
+    order_map = {name: i for i, name in enumerate(SECTION_ORDER)}
+
+    def section_sort_key(name: str) -> int:
+        return order_map.get(name, len(SECTION_ORDER))
+
+    sorted_section_names = sorted(sections.keys(), key=section_sort_key)
+
+    parts = []
+    for section_name in sorted_section_names:
+        section_fields = sorted(sections[section_name], key=lambda f: f.get("order_index", 0))
+        parts.append(_render_section(section_name, section_fields))
+
+    return "\n".join(parts)
+
+
+def _render_section(section_name: str, fields: List[Dict]) -> str:
+    """Render a single section with its fields."""
+    import html as html_module
+
+    # Separate table fields from scalar fields
+    table_fields = [f for f in fields if f.get("field_type") == "table"]
+    scalar_fields = [f for f in fields if f.get("field_type") != "table"]
+
+    parts = []
+
+    # Render scalar fields as a section
+    if scalar_fields:
+        has_multiple = len(scalar_fields) > 1
+        # Use grid layout for sections with multiple short fields
+        all_short = all(f.get("key", "") not in FULL_WIDTH_FIELDS for f in scalar_fields)
+        grid_class = " grid-2" if has_multiple and all_short else ""
+
+        inner = []
+        for field in scalar_fields:
+            inner.append(_render_scalar_field(field))
+
+        parts.append(
+            f'            <div class="section{grid_class}" data-section="{html_module.escape(section_name)}">\n'
+            + "\n".join(inner)
+            + "\n            </div>"
+        )
+
+    # Render table fields
+    for field in table_fields:
+        parts.append(_render_table_field(section_name, field))
+
+    return "\n".join(parts)
+
+
+def _render_scalar_field(field: Dict) -> str:
+    """Render a single scalar field as an editable key-value row."""
+    import html as html_module
+
+    key = html_module.escape(field.get("key", ""))
+    label = html_module.escape(field.get("label", key))
+    field_type = field.get("field_type", "text")
+
+    # Use <strong> for currency/number to match autofill.py patterns
+    if field_type == "currency":
+        value_el = f'<strong data-field-key="{key}" contenteditable="true"></strong>'
+    else:
+        value_el = f'<span data-field-key="{key}" contenteditable="true"></span>'
+
+    return (
+        f'                <div class="kv">\n'
+        f'                    <div class="label">{label}</div>\n'
+        f'                    <div>{value_el}</div>\n'
+        f'                </div>'
+    )
+
+
+def _render_table_field(section_name: str, field: Dict) -> str:
+    """Render a table field with columns from metadata."""
+    import html as html_module
+
+    key = html_module.escape(field.get("key", ""))
+    metadata = field.get("metadata", {})
+    columns = metadata.get("columns", [])
+
+    if not columns:
+        columns = [
+            {"key": "item_no", "label": "#", "type": "number"},
+            {"key": "description", "label": "Description", "type": "text"},
+            {"key": "quantity", "label": "Qty", "type": "number"},
+            {"key": "unit_price", "label": "Unit Price", "type": "currency"},
+            {"key": "subtotal", "label": "Subtotal", "type": "currency"},
+        ]
+
+    # Build column headers
+    col_headers = []
+    for col in columns:
+        col_type = col.get("type", "text")
+        align_class = "num" if col_type == "number" else ("right" if col_type == "currency" else "")
+        col_label = html_module.escape(col.get("label", col.get("key", "")))
+        col_headers.append(f'                            <th class="{align_class}">{col_label}</th>')
+
+    col_count = len(columns)
+
+    return (
+        f'            <div class="table-wrap" data-section="{html_module.escape(section_name)}">\n'
+        f'                <table data-field-key="{key}">\n'
+        f'                    <thead>\n'
+        f'                        <tr>\n'
+        + "\n".join(col_headers) + "\n"
+        f'                        </tr>\n'
+        f'                    </thead>\n'
+        f'                    <tbody data-line-items>\n'
+        f'                        <tr class="empty-row">\n'
+        f'                            <td colspan="{col_count}" class="empty-cell">\n'
+        f'                                Line items will appear here\n'
+        f'                            </td>\n'
+        f'                        </tr>\n'
+        f'                    </tbody>\n'
+        f'                </table>\n'
+        f'            </div>'
+    )
 
 
 def _get_styles() -> str:
