@@ -29,6 +29,8 @@ dist-ssr
 .env.production
 .kiro
 .claude
+.cursor
+.vscode
 
 # Python
 __pycache__/
@@ -37,7 +39,6 @@ __pycache__/
 *.so
 .Python
 
-backend/.venv/
 # Python venv
 .venv/
 backend/.venv/
