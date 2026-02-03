@@ -82,3 +82,18 @@ defusedxml~=0.7.1
 cryptography~=44.0.3
 pyOpenSSL~=24.3.0
 ormsgpack~=1.10.0
+
+# LlamaCloud
+llama-cloud-services
+llama-cloud
+
+# Flask
+flask
+flask-cors
+werkzeug
+
+# Document & HTML Processing
+pymupdf
+bleach
+nest-asyncio
+google-genai

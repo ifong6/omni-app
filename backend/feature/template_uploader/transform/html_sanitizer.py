@@ -9,6 +9,11 @@ from typing import Optional
 import bleach
 from bleach.css_sanitizer import CSSSanitizer
 
+
+# *------------------------------------------------------* #
+# *------- Configurations and Initializations -------* #
+# *------------------------------------------------------* #
+
 # Load sanitization configuration
 _config_path = Path(__file__).parent / "html_sanitizer_config.json"
 
@@ -27,48 +32,9 @@ except FileNotFoundError:
     }
 
 
-def _build_allowed_attributes() -> dict:
-    """
-    Build the allowed attributes dictionary for bleach from config.
-    
-    Returns:
-        Dictionary mapping tags to lists of allowed attributes
-    """
-    allowed_attrs = {}
-    global_attrs = SANITIZATION_CONFIG.get("allowed_attributes", {}).get("global", [])
-    
-    # Add global attributes to all tags
-    for tag in SANITIZATION_CONFIG.get("allowed_tags", []):
-        allowed_attrs[tag] = global_attrs.copy()
-    
-    # Add tag-specific attributes
-    tag_attrs = SANITIZATION_CONFIG.get("allowed_attributes", {})
-    for tag, attrs in tag_attrs.items():
-        if tag != "global":
-            if tag in allowed_attrs:
-                allowed_attrs[tag].extend(attrs)
-            else:
-                allowed_attrs[tag] = attrs
-    
-    # Add style attribute to tags that support it
-    style_tags = ["div", "span", "p", "h1", "h2", "h3", "h4", "h5", "h6", "table", "th", "td"]
-    for tag in style_tags:
-        if tag in allowed_attrs and "style" not in allowed_attrs[tag]:
-            allowed_attrs[tag].append("style")
-    
-    return allowed_attrs
-
-
-def _create_css_sanitizer() -> CSSSanitizer:
-    """
-    Create a CSS sanitizer based on configuration.
-    
-    Returns:
-        CSSSanitizer instance with configured rules
-    """
-    allowed_css = SANITIZATION_CONFIG.get("css_sanitization", {}).get("allowed_properties", [])
-    return CSSSanitizer(allowed_css_properties=allowed_css)
-
+# *--------------------------------------------------* #
+# *----------------- Core Logic -----------------* #
+# *--------------------------------------------------* #
 
 def sanitize_html(html_content: str, max_length: Optional[int] = None) -> str:
     """
@@ -124,7 +90,7 @@ def sanitize_html(html_content: str, max_length: Optional[int] = None) -> str:
     forbidden_protocols = SANITIZATION_CONFIG.get("forbidden_protocols", [])
     for protocol in forbidden_protocols:
         sanitized = re.sub(
-            rf'{re.escape(protocol)}[^\s"\'<>]*',
+            rf'{re.escape(protocol)}[^\\s"\\'<>]*',
             '',
             sanitized,
             flags=re.IGNORECASE
@@ -189,7 +155,7 @@ def validate_html(html_content: str) -> dict:
     # Check for dangerous attributes
     forbidden_attrs = SANITIZATION_CONFIG.get("forbidden_attributes", [])
     for attr in forbidden_attrs:
-        pattern = rf'{re.escape(attr)}\s*='
+        pattern = rf'{re.escape(attr)}\\s*='
         if re.search(pattern, html_content, re.IGNORECASE):
             result["errors"].append(f"Forbidden attribute found: {attr}")
             result["is_valid"] = False
@@ -212,7 +178,58 @@ def validate_html(html_content: str) -> dict:
     return result
 
 
-# Example usage
+
+# *---------------------------------------------------* #
+# *----------------- Private Helpers -----------------* #
+# *---------------------------------------------------* #
+
+def _build_allowed_attributes() -> dict:
+    """
+    Build the allowed attributes dictionary for bleach from config.
+    
+    Returns:
+        Dictionary mapping tags to lists of allowed attributes
+    """
+    allowed_attrs = {}
+    global_attrs = SANITIZATION_CONFIG.get("allowed_attributes", {}).get("global", [])
+    
+    # Add global attributes to all tags
+    for tag in SANITIZATION_CONFIG.get("allowed_tags", []):
+        allowed_attrs[tag] = global_attrs.copy()
+    
+    # Add tag-specific attributes
+    tag_attrs = SANITIZATION_CONFIG.get("allowed_attributes", {})
+    for tag, attrs in tag_attrs.items():
+        if tag != "global":
+            if tag in allowed_attrs:
+                allowed_attrs[tag].extend(attrs)
+            else:
+                allowed_attrs[tag] = attrs
+    
+    # Add style attribute to tags that support it
+    style_tags = ["div", "span", "p", "h1", "h2", "h3", "h4", "h5", "h6", "table", "th", "td"]
+    for tag in style_tags:
+        if tag in allowed_attrs and "style" not in allowed_attrs[tag]:
+            allowed_attrs[tag].append("style")
+    
+    return allowed_attrs
+
+
+def _create_css_sanitizer() -> CSSSanitizer:
+    """
+    Create a CSS sanitizer based on configuration.
+    
+    Returns:
+        CSSSanitizer instance with configured rules
+    """
+    allowed_css = SANITIZATION_CONFIG.get("css_sanitization", {}).get("allowed_properties", [])
+    return CSSSanitizer(allowed_css_properties=allowed_css)
+
+
+# *---------------------------------------------------* #
+# *----------------- Main Execution -----------------* #
+# *---------------------------------------------------* #
+
 if __name__ == "__main__":
     # Test sanitization
     test_html = """

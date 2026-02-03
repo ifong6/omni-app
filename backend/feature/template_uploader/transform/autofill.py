@@ -8,6 +8,9 @@ import re
 import html as html_module
 from typing import Dict, List, Optional, Any
 
+# *--------------------------------------------------* #
+# *----------------- Core Logic -----------------* #
+# *--------------------------------------------------* #
 
 def autofill_html(template: Dict, extracted_data: Dict) -> Dict:
     """
@@ -26,27 +29,29 @@ def autofill_html(template: Dict, extracted_data: Dict) -> Dict:
     filled_fields = []
     template_fields = template.get("fields", [])
     
-    # Flatten nested data structure for easier matching
+    # STEP 1: Create a flattened dictionary of the extracted data for easy key-based lookup.
+    # This simplifies access to nested data (e.g., 'customer.name' -> 'customer_name').
     data_map = _flatten_dict(extracted_data)
     
-    # Track values for HTML filling
+    # STEP 2: Prepare a dictionary to hold the final values that will be injected into the HTML.
     field_values = {}
     
+    # STEP 3: Iterate through each field defined in the template structure.
     for field in template_fields:
         field_key = field.get("key", "")
         
-        # Find matching value
+        # Find the corresponding value for the current field from the extracted data.
         value = _find_value(field_key, data_map)
         
-        # Create filled field
+        # Create a copy of the field and populate its 'value'.
         filled_field = field.copy()
         filled_field["value"] = value
         filled_fields.append(filled_field)
         
-        # Store for HTML filling
+        # Store the found value in the `field_values` dict for the final HTML filling stage.
         field_values[field_key] = value
     
-    # Fill HTML skeleton
+    # STEP 4: Take the blank HTML skeleton and fill it with the extracted values.
     html_skeleton = template.get("layout_html", "")
     filled_html = fill_html_skeleton(html_skeleton, field_values, extracted_data)
     
@@ -98,6 +103,10 @@ def fill_html_skeleton(
     
     return html
 
+
+# *---------------------------------------------------* #
+# *----------------- Private Helpers -----------------* #
+# *---------------------------------------------------* #
 
 def _find_value(field_key: str, data_map: Dict) -> Optional[Any]:
     """Find a value in the data map, trying exact and case-insensitive matches."""
@@ -329,7 +338,7 @@ def _fill_line_items_table(html: str, raw_data: Dict) -> str:
     # Replace the empty-row with actual rows
     html = re.sub(
         r'<tbody[^>]*data-line-items[^>]*>.*?</tbody>',
-        f'<tbody data-line-items>{rows_html}\n                    </tbody>',
+        f'<tbody data-line-items>{rows_html}\\n                    </tbody>',
         html,
         flags=re.DOTALL
     )

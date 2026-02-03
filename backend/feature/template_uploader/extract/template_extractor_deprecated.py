@@ -15,18 +15,18 @@ warnings.warn(
 )
 
 # Re-export from new locations
-from feature.template_uploader.extraction.template_extractor import (
+from .template_extractor import (
     extract_template_structure,
     match_template_to_structure,
     autofill_template,
 )
 
-from feature.template_uploader.extraction.models import (
+from .models import (
     TemplateField,
     TemplateStructure,
 )
 
-from feature.template_uploader.legacy_code.generator import generate_html_skeleton
+from ..transform.generator import generate_html_skeleton
 
 from core.constants import VALID_FIELD_TYPES
 

@@ -13,6 +13,10 @@ from pathlib import Path
 
 import requests
 
+# *------------------------------------------------------* #
+# *------- Configurations and Initializations -------* #
+# *------------------------------------------------------* #
+
 logger = logging.getLogger(__name__)
 
 _OPENROUTER_URL = "https://openrouter.ai/api/v1/chat/completions"
@@ -50,6 +54,9 @@ EXAMPLE of data stripping:
 - Original: table cell "400.00" → Template: <td data-field-key="amount"></td>
 """
 
+# *--------------------------------------------------* #
+# *----------------- Core Logic -----------------* #
+# *--------------------------------------------------* #
 
 def generate_html_from_pdf(pdf_path: str | Path) -> str:
     """

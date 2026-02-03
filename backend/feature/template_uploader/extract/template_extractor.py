@@ -11,11 +11,16 @@ from core.constants import (
     FIELD_TYPE_MAPPINGS,
     DEFAULT_TABLE_COLUMNS,
 )
-from feature.template_uploader.extraction.models import TemplateStructure
-from feature.template_uploader.legacy_code.generator import generate_html_skeleton
-from feature.template_uploader.services.core.gemini_generator import generate_html_from_pdf
-from feature.template_uploader.autofill import autofill_html
-from feature.template_uploader.strip_filled_data import strip_data_from_html
+from .models import TemplateStructure
+from ..transform.generator import generate_html_skeleton
+from ..transform.gemini_generator import generate_html_from_pdf
+from ..transform.autofill import autofill_html
+from ..transform.strip_filled_data import strip_data_from_html
+from ..transform.html_formatter import format_html
+
+# *------------------------------------------------------* #
+# *------- Configurations and Initializations -------* #
+# *------------------------------------------------------* #
 
 # Handle event loop issues in Flask's synchronous context
 try:
@@ -30,7 +35,7 @@ except ImportError:
 #
 # We support both locations:
 # - backend/.env(.local)  (preferred for backend-only settings)
-# - repo_root/.env(.local) (common in monorepos)
+# - repo_root/.env.local) (common in monorepos)
 _backend_dir = Path(__file__).parent.parent.parent
 _repo_root = _backend_dir.parent
 
@@ -66,9 +71,10 @@ _EXTRACT_CONFIG = ExtractConfig(
 )
 
 
-# =============================================================================
-# Public API
-# =============================================================================
+# *--------------------------------------------------* #
+# *------------------ Public API ------------------* #
+# *--------------------------------------------------* #
+
 
 def extract_template_structure(
     pdf_path: str | Path,
@@ -121,11 +127,18 @@ def extract_template_structure(
     _log.info("=== DERIVED TEMPLATE FIELDS ===")
     _log.info(json.dumps(fields, indent=2, ensure_ascii=False, default=str))
 
-    # Generate faithful HTML reproduction using Gemini
+    # PHASE 1: Generate a faithful HTML reproduction of the PDF.
+    # This version of the HTML will contain all the original data from the PDF.
     try:
         _log.info("Generating faithful HTML from PDF via Gemini…")
         layout_html = generate_html_from_pdf(pdf_path)
+
+        # PHASE 2: Format the raw HTML for readability and consistency.
+        layout_html = format_html(layout_html)
+
+        # PHASE 3: Strip all data from the now-formatted HTML to create a blank template.
         layout_html = strip_data_from_html(layout_html)
+
     except Exception as e:
         _log.warning("Gemini HTML generation failed, falling back to skeleton: %s", e)
         # Fallback to generic skeleton if Gemini fails
@@ -214,9 +227,10 @@ def autofill_template(template: Dict, extracted_data: Dict) -> Dict:
     return autofill_html(template, extracted_data)
 
 
-# =============================================================================
-# Private Helpers
-# =============================================================================
+# *---------------------------------------------------* #
+# *----------------- Private Helpers -----------------* #
+# *---------------------------------------------------* #
+
 
 def _extract_with_llama(pdf_path: Path) -> Dict:
     """Extract template data using LlamaCloud."""
@@ -255,7 +269,7 @@ def _extract_with_llama(pdf_path: Path) -> Dict:
     except Exception as e:
         import traceback
         error_details = traceback.format_exc()
-        raise RuntimeError(f"LlamaCloud extraction failed: {str(e)}\nDetails: {error_details}") from e
+        raise RuntimeError(f"LlamaCloud extraction failed: {str(e)}\\nDetails: {error_details}") from e
     
     # Convert to dict
     data = result.data
@@ -276,7 +290,7 @@ def _determine_type(value: str) -> str:
     if re.match(r'^\d{4}-\d{2}-\d{2}', value_str) or re.match(r'^\d{2}/\d{2}/\d{4}', value_str):
         return "date"
 
-    if re.match(r'^[\$\£\€\¥]?\s*\d+[\d,]*\.?\d*$', value_str) or '$' in value_str or '€' in value_str or '£' in value_str or '¥' in value_str:
+    if re.match(r'^[\\$\\£\\€\\¥]?\\s*\\d+[\\d,]*\\.?\\d*$', value_str) or '$' in value_str or '€' in value_str or '£' in value_str or '¥' in value_str:
         return "currency"
 
     if re.match(r'^\d+$', value_str):

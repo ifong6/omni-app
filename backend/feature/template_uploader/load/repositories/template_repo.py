@@ -6,6 +6,11 @@ from .repo_client import SupabaseDB
 from .exceptions import TemplateRepositoryError, ValidationError
 from .dtos import TemplateFieldDTO
 
+
+# *--------------------------------------------------* #
+# *--------------- Repository Class ---------------* #
+# *--------------------------------------------------* #
+
 class TemplateRepository:
     """
     Repository class for template database operations.
@@ -14,42 +19,6 @@ class TemplateRepository:
     def __init__(self, db: SupabaseDB):
         self.db = db
 
-    def _execute_query(self, action: str, table: str, data: Optional[Dict] = None, filters: Optional[Dict] = None) -> List[Dict]:
-        try:
-            self.db.connect()
-            result = self.db.run(action=action, table=table, data=data, filters=filters)
-            if result is None: return []
-            if isinstance(result, dict) and "rows_affected" in result: return [] 
-            return result
-        except ValidationError:
-            raise
-        except Exception as e:
-            raise TemplateRepositoryError(f"Database operation failed ({action} on {table}): {str(e)}") from e
-
-    def _enrich_template(self, template: Dict) -> Dict:
-        fields_rows = self._execute_query("select", "template_fields", filters={"template_id": template["id"]})
-        if fields_rows:
-            fields_rows.sort(key=lambda x: x['order_index'])
-            # We keep _transform_field_out to ensure API response consistency
-            template["fields"] = [self._transform_field_out(f) for f in fields_rows]
-        else:
-            template["fields"] = []
-        return template
-
-    @staticmethod
-    def _transform_field_out(field_row: Dict) -> Dict:
-        """Formats database record into API response structure."""
-        result = field_row.copy()
-        metadata = result.get("metadata", {}) or {}
-        # Flatten specific keys if they exist in metadata for easier consumption
-        for key in ["source_header", "required", "columns"]:
-            if key in metadata: result[key] = metadata[key]
-        return result
-
-    def _validate_enum(self, value: str, valid_set: set, name: str):
-        if value not in valid_set:
-            raise ValidationError(f"Invalid {name} '{value}'. Valid values: {valid_set}")
-    
     def create(self, user_id: str, service_line: str, name: str, layout_html: str, domain: str = "engineering_finance", doc_type: str = "quotation") -> Dict:
         self._validate_enum(domain, VALID_DOMAINS, "domain")
         self._validate_enum(service_line, VALID_SERVICE_LINES, "service_line")
@@ -148,11 +117,50 @@ class TemplateRepository:
         templates = self.get_by_user(user_id=user_id, doc_type=doc_type, service_line=service_line, domain=domain)
         return templates[0] if templates else None
 
+    # *---------------------------------------------------* #
+    # *----------------- Private Helpers -----------------* #
+    # *---------------------------------------------------* #
 
-# ==============================================================================
-# Backward Compatibility - Standalone Functions
-# ==============================================================================
-# These functions provide backward compatibility with code expecting functions.
+    def _execute_query(self, action: str, table: str, data: Optional[Dict] = None, filters: Optional[Dict] = None) -> List[Dict]:
+        try:
+            self.db.connect()
+            result = self.db.run(action=action, table=table, data=data, filters=filters)
+            if result is None: return []
+            if isinstance(result, dict) and "rows_affected" in result: return [] 
+            return result
+        except ValidationError:
+            raise
+        except Exception as e:
+            raise TemplateRepositoryError(f"Database operation failed ({action} on {table}): {str(e)}") from e
+
+    def _enrich_template(self, template: Dict) -> Dict:
+        fields_rows = self._execute_query("select", "template_fields", filters={"template_id": template["id"]})
+        if fields_rows:
+            fields_rows.sort(key=lambda x: x['order_index'])
+            # We keep _transform_field_out to ensure API response consistency
+            template["fields"] = [self._transform_field_out(f) for f in fields_rows]
+        else:
+            template["fields"] = []
+        return template
+
+    @staticmethod
+    def _transform_field_out(field_row: Dict) -> Dict:
+        """Formats database record into API response structure."""
+        result = field_row.copy()
+        metadata = result.get("metadata", {}) or {}
+        # Flatten specific keys if they exist in metadata for easier consumption
+        for key in ["source_header", "required", "columns"]:
+            if key in metadata: result[key] = metadata[key]
+        return result
+
+    def _validate_enum(self, value: str, valid_set: set, name: str):
+        if value not in valid_set:
+            raise ValidationError(f"Invalid {name} '{value}'. Valid values: {valid_set}")
+
+
+# *----------------------------------------------------------------* #
+# *-------- Backward Compatibility Standalone Functions --------* #
+# *----------------------------------------------------------------* #
 
 import os
 from dotenv import load_dotenv

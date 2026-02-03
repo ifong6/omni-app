@@ -13,13 +13,15 @@ from llama_cloud import ExtractConfig, ExtractMode
 from pydantic import BaseModel, Field
 from enum import Enum
 
-##################################
-
 from typing import Optional, List
+
+# *------------------------------------------------------* #
+# *---------- Optional Dependency Imports -----------* #
+# *------------------------------------------------------* #
 
 # Gemini-based HTML generation (faithful reproduction)
 try:
-    from feature.template_uploader.services.core.gemini_generator import generate_html_from_pdf
+    from ..transform.gemini_generator import generate_html_from_pdf
     GEMINI_HTML_AVAILABLE = True
 except ImportError:
     GEMINI_HTML_AVAILABLE = False
@@ -33,12 +35,16 @@ except ImportError:
 
 # HTML sanitization
 try:
-    from .html_sanitizer import sanitize_html
+    from ..transform.html_sanitizer import sanitize_html
     HTML_SANITIZATION_AVAILABLE = True
 except ImportError:
     HTML_SANITIZATION_AVAILABLE = False
     print("Warning: HTML sanitization not available. Install 'bleach' package.")
 
+
+# *------------------------------------------------------* #
+# *------- Configurations and Initializations -------* #
+# *------------------------------------------------------* #
 
 # --- API key handling ---
 # Load .env and .env.local if present; require LLAMA_CLOUD_API_KEY to be set.
@@ -117,12 +123,10 @@ if hasattr(config, 'extract_model') and config.extract_model:
 print("=" * 60)
 print()
 
-# Creating Agent upon first time
-# agent = llama_extract.create_agent(
-#    name="filing-parser-2", data_schema=Quotation, config=config
-#)
 
-##################################
+# *--------------------------------------------------* #
+# *----------------- Core Logic -----------------* #
+# *--------------------------------------------------* #
 
 def extract_quotation(pdf_path: str | Path) -> dict:
     """
@@ -210,6 +214,11 @@ def extract_quotation(pdf_path: str | Path) -> dict:
     return result
 
 
+
+# *---------------------------------------------------* #
+# *----------------- Private Helpers -----------------* #
+# *---------------------------------------------------* #
+
 def _convert_pdf_to_html(pdf_path: Path) -> str:
     """
     Convert PDF file to HTML format using PyMuPDF.
@@ -274,7 +283,10 @@ def _convert_pdf_to_html(pdf_path: Path) -> str:
     return '\n'.join(html_parts)
 
 
-# Main execution (for direct script execution)
+# *---------------------------------------------------* #
+# *----------------- Main Execution -----------------* #
+# *---------------------------------------------------* #
+
 if __name__ == "__main__":
     # PDF file selection - supports both English and Chinese filenames
     # Change this to extract from a different PDF file
@@ -290,24 +302,3 @@ if __name__ == "__main__":
     print("Extraction Results:")
     print("=" * 60)
     print(result)
-
-# Display metadata including model info if available
-# print("\n" + "=" * 60)
-# print("Extraction Metadata:")
-# print("=" * 60)
-# meta = filing_info.extraction_metadata
-
-# Check if model information is in metadata
-# if "extraction_runs" in meta and len(meta["extraction_runs"]) > 0:
-#     extraction_run = meta["extraction_runs"][0]
-#     if "model" in extraction_run:
-#         print(f"Model used: {extraction_run['model']}")
-#     if "parse_model" in extraction_run:
-#         print(f"Parse model used: {extraction_run['parse_model']}")
-#     if "extract_model" in extraction_run:
-#         print(f"Extract model used: {extraction_run['extract_model']}")
-
-# Print full metadata for debugging (commented out by default)
-# import json
-# print("\nFull metadata:")
-# print(json.dumps(meta, indent=2, default=str))

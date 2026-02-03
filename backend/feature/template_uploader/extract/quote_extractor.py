@@ -26,7 +26,7 @@ def extract_quotation(pdf_path: Union[str, Path]) -> Dict:
         - html: optional rendered HTML (if available)
     """
     # Lazy import to avoid import-time failures
-    from feature.template_uploader.quote import extract_quotation as _impl
+    from .quote import extract_quotation as _impl
 
     return _impl(pdf_path)
 

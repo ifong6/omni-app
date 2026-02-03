@@ -6,16 +6,20 @@ import os
 from dotenv import load_dotenv
 
 from core.constants import VALID_SERVICE_LINES, VALID_DOC_TYPES
-from feature.template_uploader.repositories.template_repo import TemplateRepository
-from feature.template_uploader.repositories.repo_client import SupabaseDB
-
-from feature.template_uploader.extraction.quote_extractor import extract_quotation
-from feature.template_uploader.extraction.template_extractor import (
+from feature.template_uploader.load.repositories.template_repo import TemplateRepository
+from feature.template_uploader.load.repositories.repo_client import SupabaseDB
+from feature.template_uploader.extract.quote_extractor import extract_quotation
+from feature.template_uploader.extract.template_extractor import (
     extract_template_structure,
-    autofill_template,
 )
+from feature.template_uploader.transform.autofill import autofill_template
 
 load_dotenv()
+
+
+# *--------------------------------------------------* #
+# *----------------- Service Class ----------------* #
+# *--------------------------------------------------* #
 
 class TemplateService:
     """
@@ -178,9 +182,9 @@ class TemplateService:
             return {"error": f"Autofill failed: {str(e)}"}, 500
 
 
-# ==============================================================================
-# Backward Compatibility - Standalone Use Case Functions
-# ==============================================================================
+# *----------------------------------------------------------------* #
+# *-------- Backward Compatibility Use Case Functions --------* #
+# *----------------------------------------------------------------* #
 
 def _get_default_service() -> TemplateService:
     """Get a default service instance."""

@@ -7,8 +7,12 @@ from extracted fields. Supports all document types.
 from typing import Dict, List
 from datetime import datetime
 
-from core.constants import SECTION_ORDER, FULL_WIDTH_FIELDS  # core.constants still exists
+from ....core.constants import SECTION_ORDER, FULL_WIDTH_FIELDS  # core.constants still exists
 
+
+# *--------------------------------------------------* #
+# *----------------- Core Logic -----------------* #
+# *--------------------------------------------------* #
 
 def generate_html_skeleton(
     fields: List[Dict],
@@ -134,6 +138,10 @@ def generate_html_skeleton(
 </html>'''
 
 
+# *---------------------------------------------------* #
+# *----------------- Private Helpers -----------------* #
+# *---------------------------------------------------* #
+
 def _build_sections_html(fields: List[Dict]) -> str:
     """
     Build HTML sections dynamically from extracted fields.
@@ -168,7 +176,6 @@ def _build_sections_html(fields: List[Dict]) -> str:
 
     return "\n".join(parts)
 
-
 def _render_section(section_name: str, fields: List[Dict]) -> str:
     """Render a single section with its fields."""
     import html as html_module
@@ -191,7 +198,7 @@ def _render_section(section_name: str, fields: List[Dict]) -> str:
             inner.append(_render_scalar_field(field))
 
         parts.append(
-            f'            <div class="section{grid_class}" data-section="{html_module.escape(section_name)}">\n'
+            f'            <div class="section{grid_class}" data-section="{html_module.escape(section_name)}">\\n'
             + "\n".join(inner)
             + "\n            </div>"
         )
@@ -201,7 +208,6 @@ def _render_section(section_name: str, fields: List[Dict]) -> str:
         parts.append(_render_table_field(section_name, field))
 
     return "\n".join(parts)
-
 
 def _render_scalar_field(field: Dict) -> str:
     """Render a single scalar field as an editable key-value row."""
@@ -218,12 +224,11 @@ def _render_scalar_field(field: Dict) -> str:
         value_el = f'<span data-field-key="{key}" contenteditable="true"></span>'
 
     return (
-        f'                <div class="kv">\n'
-        f'                    <div class="label">{label}</div>\n'
-        f'                    <div>{value_el}</div>\n'
+        f'                <div class="kv">\\n'
+        f'                    <div class="label">{label}</div>\\n'
+        f'                    <div>{value_el}</div>\\n'
         f'                </div>'
     )
-
 
 def _render_table_field(section_name: str, field: Dict) -> str:
     """Render a table field with columns from metadata."""
@@ -253,24 +258,23 @@ def _render_table_field(section_name: str, field: Dict) -> str:
     col_count = len(columns)
 
     return (
-        f'            <div class="table-wrap" data-section="{html_module.escape(section_name)}">\n'
-        f'                <table data-field-key="{key}">\n'
-        f'                    <thead>\n'
-        f'                        <tr>\n'
+        f'            <div class="table-wrap" data-section="{html_module.escape(section_name)}">\\n'
+        f'                <table data-field-key="{key}">\\n'
+        f'                    <thead>\\n'
+        f'                        <tr>\\n'
         + "\n".join(col_headers) + "\n"
-        f'                        </tr>\n'
-        f'                    </thead>\n'
-        f'                    <tbody data-line-items>\n'
-        f'                        <tr class="empty-row">\n'
-        f'                            <td colspan="{col_count}" class="empty-cell">\n'
-        f'                                Line items will appear here\n'
-        f'                            </td>\n'
-        f'                        </tr>\n'
-        f'                    </tbody>\n'
-        f'                </table>\n'
+        f'                        </tr>\\n'
+        f'                    </thead>\\n'
+        f'                    <tbody data-line-items>\\n'
+        f'                        <tr class="empty-row">\\n'
+        f'                            <td colspan="{col_count}" class="empty-cell">\\n'
+        f'                                Line items will appear here\\n'
+        f'                            </td>\\n'
+        f'                        </tr>\\n'
+        f'                    </tbody>\\n'
+        f'                </table>\\n'
         f'            </div>'
     )
-
 
 def _get_styles() -> str:
     """Return the embedded CSS styles matching the reference design."""
