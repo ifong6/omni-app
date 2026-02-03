@@ -119,7 +119,6 @@ const SummaryCard = ({ data }) => {
 
 const Home = () => {
   const [inputValue, setInputValue] = useState('')
-  const [greeting, setGreeting] = useState('Good morning')
   const [isTransitioning, setIsTransitioning] = useState(false)
   const [pendingMessage, setPendingMessage] = useState(null)
   const navigate = useNavigate()
@@ -133,17 +132,6 @@ const Home = () => {
       return () => clearTimeout(timer)
     }
   }, [isTransitioning, pendingMessage, navigate])
-
-  useEffect(() => {
-    const hour = new Date().getHours()
-    if (hour >= 5 && hour < 12) {
-      setGreeting('Good morning')
-    } else if (hour >= 12 && hour < 18) {
-      setGreeting('Good afternoon')
-    } else {
-      setGreeting('Good evening')
-    }
-  }, [])
 
   const handleSubmit = (e) => {
     e.preventDefault()
@@ -169,8 +157,7 @@ const Home = () => {
       >
         {/* Greeting */}
         <div className="text-center mb-8">
-          <h1 className="text-4xl font-bold text-gray-900 mb-2 tracking-tight">{greeting}, User</h1>
-          <p className="text-lg text-gray-500">How can I help you?</p>
+          <h1 className="text-4xl font-bold text-gray-900 mb-2 tracking-tight">Welcome Back!</h1>
         </div>
 
         {/* Chat Input Box */}
@@ -181,7 +168,7 @@ const Home = () => {
                 type="text"
                 value={inputValue}
                 onChange={(e) => setInputValue(e.target.value)}
-                placeholder="Ask Omnigence AI..."
+                placeholder="How can I help you today?"
                 className="w-full text-lg bg-transparent border-0 text-gray-800 placeholder-gray-500 focus:outline-none"
               />
             </div>

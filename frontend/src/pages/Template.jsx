@@ -287,10 +287,10 @@ const Library = () => {
   return (
     <div className="min-h-screen p-8 bg-[#F5F5F7]">
       <h1 className="text-3xl font-bold text-gray-900 mb-4 tracking-tight">
-        Library
+        Template
       </h1>
       <p className="text-gray-500 mb-8">
-        Access your saved documents, templates, and resources
+        Access your saved templates and resources
       </p>
 
       {/* Tabs container */}
