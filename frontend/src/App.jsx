@@ -4,7 +4,7 @@ import MainLayout from './layouts/MainLayout'
 import Home from './pages/Home'
 import Dashboard from './pages/Dashboard'
 import Chat from './pages/Chat'
-import Library from './pages/Library'
+import Template from './pages/Template'
 import Settings from './pages/Settings'
 import UseTemplatePage from './pages/UseTemplatePage'
 import Login from './pages/Login'
@@ -40,7 +40,7 @@ function App() {
         <Route path="/" element={<Home />} />
         <Route path="/dashboard" element={<Dashboard />} />
         <Route path="/chat" element={<Chat />} />
-        <Route path="/library" element={<Library />} />
+        <Route path="/template" element={<Template/>} />
         <Route 
           path="/saved-documents" 
           element={
