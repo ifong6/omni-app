@@ -184,9 +184,9 @@ class TemplateService:
 
 def _get_default_service() -> TemplateService:
     """Get a default service instance."""
-    schema = os.getenv("TPL_SCHEMA", "").strip()
+    schema = os.getenv("TPL_SCHEMA", "user_template_quotation").strip()
     if not schema:
-        raise RuntimeError("TPL_SCHEMA environment variable is not set")
+        schema = "user_template_quotation"
     db = SupabaseDB(schema=schema)
     repo = TemplateRepository(db)
     return TemplateService(repo)

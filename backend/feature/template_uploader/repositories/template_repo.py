@@ -161,9 +161,10 @@ load_dotenv()
 
 def _get_default_repo() -> TemplateRepository:
     """Get a default repository instance."""
-    schema = os.getenv("TPL_SCHEMA", "").strip()
+    # Default to "public" schema if TPL_SCHEMA is not set (standard PostgreSQL schema)
+    schema = os.getenv("TPL_SCHEMA", "user_template_quotation").strip()
     if not schema:
-        raise RuntimeError("TPL_SCHEMA environment variable is not set")
+        schema = "user_template_quotation"  # Fallback to user_template_quotation if empty string
     db = SupabaseDB(schema=schema)
     return TemplateRepository(db)
 
