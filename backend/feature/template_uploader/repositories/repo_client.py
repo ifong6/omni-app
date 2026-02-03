@@ -8,10 +8,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple, Union
 from dotenv import load_dotenv
 
-# Load env from project root (parent of backend/)
-_project_root = Path(__file__).resolve().parents[4]
-load_dotenv(dotenv_path=_project_root / ".env", override=False)
-load_dotenv(dotenv_path=_project_root / ".env.local", override=True)
+load_dotenv()
 
 class SupabaseDB:
     def __init__(self, schema: str):
