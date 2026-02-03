@@ -162,7 +162,8 @@ class TemplateService:
             return {
                 "success": True,
                 "template": filled_template,
-                "html": extraction_result.get("html"),
+                "html": filled_template.get("layout_html"),
+                "extracted_data": extracted_data,
                 "routing": {
                     "user_id": user_id,
                     "service_line": service_line,
