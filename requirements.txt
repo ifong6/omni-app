@@ -60,7 +60,6 @@ safetensors~=0.5.3
 
 # NLP
 nltk~=3.9.1
-beautifulsoup4~=4.13.3
 regex~=2024.11.6
 
 # Misc tools

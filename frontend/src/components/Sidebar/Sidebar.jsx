@@ -28,7 +28,7 @@ const mainMenuItems = [
 ]
 
 const TEMPLATE_SUBITEMS = [
-  { path: '/library', label: 'Template' },
+  { path: '/library/template', label: 'Template' },
 ]
 
 const LANGUAGES = [
@@ -149,7 +149,7 @@ const Sidebar = ({ isExpanded, setIsExpanded }) => {
           ))}
           {/* Template icon in mini mode */}
           <NavLink
-            to="/library"
+            to="/library/template"
             title="Template"
             className={({ isActive }) =>
               `w-10 h-10 flex items-center justify-center rounded-xl transition-all duration-300 ease-apple ${
