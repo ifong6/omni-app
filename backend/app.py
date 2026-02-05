@@ -30,7 +30,8 @@ def create_app() -> Flask:
     load_dotenv(dotenv_path=backend_dir / ".env.local", override=True)
 
     app = Flask(__name__)
-    CORS(app)
+    # Allow all origins in development for debugging
+    CORS(app, origins="*", allow_headers="*", methods=["GET", "POST", "PUT", "DELETE", "OPTIONS"])
 
     # Register API blueprints
     app.register_blueprint(quotation_bp)
@@ -42,4 +43,4 @@ def create_app() -> Flask:
 
 if __name__ == "__main__":
     app = create_app()
-    app.run(debug=True, port=5000)
+    app.run(debug=True, port=5001)

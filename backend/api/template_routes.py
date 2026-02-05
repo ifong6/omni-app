@@ -1,18 +1,18 @@
-"""
-Template API Routes
-
-RESTful API endpoints for template management.
-Supports the taxonomy-based template routing system:
-- domain: engineering_finance (default)
-- service_line: design | inspection
-- doc_type: quotation (MVP)
-
-All endpoints require user_id for multi-tenant scoping.
-"""
 import os
+from uuid import UUID
 from flask import Blueprint, request, jsonify
 
-from services.template_service import (
+
+def is_valid_uuid(value: str) -> bool:
+    """Check if a string is a valid UUID."""
+    try:
+        UUID(value)
+        return True
+    except (ValueError, TypeError):
+        return False
+from feature.template_engine.debug_loggers.extract_debug_helpers import log_extract_debug
+
+from .template_service import (
     extract_template_usecase,
     list_templates_usecase,
     get_template_usecase,
@@ -37,17 +37,23 @@ def _get_user_id_from_request(*, source: str) -> str | None:
 def extract_template():
     """
     Extract template structure from a PDF and save to database.
-    
+
     Form Data:
         - file: PDF file (required)
         - user_id: UUID of the user (required)
-        - service_line: 'design' or 'inspection' (required)
         - doc_type: Document type, default 'quotation' (optional)
         - template_name: Custom template name (optional)
-    
+
     Returns:
         JSON with created template including fields
     """
+    # #region agent log
+    log_extract_debug("extract_template endpoint received request", {
+        "form_data": request.form.to_dict(),
+        "files": list(request.files.keys()),
+        "hypothesisId": "E"
+    })
+    # #endregion agent log
     # Validate file
     if "file" not in request.files:
         return jsonify({"error": "No file provided"}), 400
@@ -64,14 +70,7 @@ def extract_template():
     user_id = _get_user_id_from_request(source="form")
     if not user_id:
         return jsonify({"error": "user_id is required"}), 400
-    
-    service_line = request.form.get("service_line")
-    if not service_line:
-        return jsonify({
-            "error": "service_line is required",
-            "valid_values": ["design", "inspection"]
-        }), 400
-    
+
     # Get optional parameters
     doc_type = request.form.get("doc_type", "quotation")
     template_name = request.form.get("template_name")
@@ -82,7 +81,6 @@ def extract_template():
         payload, status = extract_template_usecase(
             pdf_path=temp_path,
             user_id=user_id,
-            service_line=service_line,
             doc_type=doc_type,
             template_name=template_name,
         )
@@ -95,26 +93,23 @@ def extract_template():
 def get_templates():
     """
     List templates for a user with optional filtering.
-    
+
     Query Parameters:
         - user_id: UUID of the user (required)
         - doc_type: Filter by document type (optional)
-        - service_line: Filter by service line (optional)
-    
+
     Returns:
         JSON with list of templates
     """
     user_id = _get_user_id_from_request(source="args")
     if not user_id:
         return jsonify({"error": "user_id is required"}), 400
-    
+
     doc_type = request.args.get("doc_type")
-    service_line = request.args.get("service_line")
-    
+
     payload, status = list_templates_usecase(
         user_id=user_id,
         doc_type=doc_type,
-        service_line=service_line,
     )
     return jsonify(payload), status
 
@@ -123,13 +118,18 @@ def get_templates():
 def get_template(template_id: str):
     """
     Get a single template by ID.
-    
+
     Path Parameters:
         - template_id: UUID of the template
-    
+
     Returns:
         JSON with template details including fields
     """
+    if not is_valid_uuid(template_id):
+        return jsonify({
+            "error": "template_id must be a valid UUID",
+            "hint": "Did you pass template_name by accident?"
+        }), 400
     payload, status = get_template_usecase(template_id=template_id)
     return jsonify(payload), status
 
@@ -138,13 +138,18 @@ def get_template(template_id: str):
 def remove_template(template_id: str):
     """
     Delete a template and all its fields.
-    
+
     Path Parameters:
         - template_id: UUID of the template
-    
+
     Returns:
         JSON with success message
     """
+    if not is_valid_uuid(template_id):
+        return jsonify({
+            "error": "template_id must be a valid UUID",
+            "hint": "Did you pass template_name by accident?"
+        }), 400
     payload, status = delete_template_usecase(template_id=template_id)
     return jsonify(payload), status
 
@@ -153,18 +158,17 @@ def remove_template(template_id: str):
 def autofill_template():
     """
     Extract data from a PDF and fill a template.
-    
+
     Uses taxonomy-based routing to find the appropriate template:
     1. If template_id is provided, uses that specific template
-    2. Otherwise, finds a template matching (user_id, service_line, doc_type)
-    
+    2. Otherwise, finds a template matching (user_id, doc_type)
+
     Form Data:
         - file: PDF file to extract data from (required)
         - user_id: UUID of the user (required)
-        - service_line: 'design' or 'inspection' (required)
         - doc_type: Document type, default 'quotation' (optional)
         - template_id: Specific template to use (optional)
-    
+
     Returns:
         JSON with filled template and extracted data
     """
@@ -184,14 +188,7 @@ def autofill_template():
     user_id = _get_user_id_from_request(source="form")
     if not user_id:
         return jsonify({"error": "user_id is required"}), 400
-    
-    service_line = request.form.get("service_line")
-    if not service_line:
-        return jsonify({
-            "error": "service_line is required",
-            "valid_values": ["design", "inspection"]
-        }), 400
-    
+
     # Get optional parameters
     doc_type = request.form.get("doc_type", "quotation")
     template_id = request.form.get("template_id")
@@ -202,7 +199,6 @@ def autofill_template():
         payload, status = autofill_usecase(
             pdf_path=temp_path,
             user_id=user_id,
-            service_line=service_line,
             doc_type=doc_type,
             template_id=template_id,
         )
@@ -224,7 +220,6 @@ def templates_health():
         "status": "healthy",
         "service": "templates",
         "valid_domains": ["engineering_finance"],
-        "valid_service_lines": ["design", "inspection"],
         "valid_doc_types": ["quotation"],
         "valid_field_types": ["text", "date", "currency", "number", "table"],
     }), 200

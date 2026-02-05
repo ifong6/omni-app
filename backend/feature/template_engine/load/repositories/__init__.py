@@ -5,10 +5,13 @@ This module provides data access for:
 - templates: Document template definitions
 - template_fields: Field definitions for templates
 
-Note: Constants (VALID_DOMAINS, etc.) are now in core.constants
+Note: Constants (VALID_DOMAINS, etc.) are in core.constants
 """
 from .template_repo import (
-    # Template operations
+    # Class
+    SupabaseTemplateRepository,
+
+    # Template operations (backward compatibility functions)
     create_template,
     get_template,
     get_template_with_fields,
@@ -18,24 +21,25 @@ from .template_repo import (
     update_template,
     create_template_from_structure,
     find_matching_template,
-    
+
     # Field operations
     add_template_fields,
-    
-    # Exceptions
-    TemplateRepositoryError,
-    ValidationError,
 )
 
-# Re-export constants for backward compatibility
-from core.constants import (
-    VALID_DOMAINS,
-    VALID_SERVICE_LINES,
-    VALID_DOC_TYPES,
-    VALID_FIELD_TYPES,
-)
+# Alias for backward compatibility
+TemplateRepository = SupabaseTemplateRepository
+
+from .repo_client import SupabaseDB
+from .exceptions import TemplateRepositoryError, ValidationError
+from .dtos import TemplateFieldDTO
 
 __all__ = [
+    # Classes
+    "SupabaseTemplateRepository",
+    "TemplateRepository",  # Alias for backward compatibility
+    "SupabaseDB",
+    "TemplateFieldDTO",
+    
     # Template operations
     "create_template",
     "get_template",
@@ -49,12 +53,6 @@ __all__ = [
     
     # Field operations
     "add_template_fields",
-    
-    # Constants (from core.constants)
-    "VALID_DOMAINS",
-    "VALID_SERVICE_LINES",
-    "VALID_DOC_TYPES",
-    "VALID_FIELD_TYPES",
     
     # Exceptions
     "TemplateRepositoryError",

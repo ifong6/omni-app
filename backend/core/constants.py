@@ -15,12 +15,6 @@ VALID_DOMAINS: List[str] = [
     "engineering_finance",
 ]
 
-# Service line types - type of engineering service
-VALID_SERVICE_LINES: List[str] = [
-    "design",
-    "inspection",
-]
-
 # Document types - what kind of document is being processed
 VALID_DOC_TYPES: List[str] = [
     "quotation",

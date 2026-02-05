@@ -8,7 +8,6 @@ This module contains:
 """
 from .constants import (
     VALID_DOMAINS,
-    VALID_SERVICE_LINES,
     VALID_DOC_TYPES,
     VALID_FIELD_TYPES,
     SECTION_ORDER,
@@ -17,7 +16,6 @@ from .constants import (
 
 __all__ = [
     "VALID_DOMAINS",
-    "VALID_SERVICE_LINES",
     "VALID_DOC_TYPES",
     "VALID_FIELD_TYPES",
     "SECTION_ORDER",
