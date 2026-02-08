@@ -1,0 +1,114 @@
+{
+  "headers": [
+    "span_0"
+  ],
+  "tables": [
+    {
+      "id": "table1",
+      "header_rows": [
+        [
+          "span_32"
+        ]
+      ],
+      "data_rows": [
+        [
+          "span_33",
+          "span_34",
+          "span_35",
+          "span_36",
+          "span_37",
+          "span_38",
+          "span_39",
+          "span_40"
+        ]
+      ]
+    }
+  ],
+  "key_value_pairs": [
+    {
+      "key_id": "span_5",
+      "value_id": "span_6"
+    },
+    {
+      "key_id": "span_7",
+      "value_id": "span_8"
+    },
+    {
+      "key_id": "span_9",
+      "value_id": "span_10"
+    },
+    {
+      "key_id": "span_11",
+      "value_id": "span_12"
+    },
+    {
+      "key_id": "span_13",
+      "value_id": "span_14"
+    },
+    {
+      "key_id": "span_15",
+      "value_id": "span_16"
+    },
+    {
+      "key_id": "span_17",
+      "value_id": "span_18"
+    },
+    {
+      "key_id": "span_19",
+      "value_id": "span_20"
+    },
+    {
+      "key_id": "span_21",
+      "value_id": "span_22"
+    },
+    {
+      "key_id": "span_23",
+      "value_id": "span_24"
+    },
+    {
+      "key_id": "span_25",
+      "value_id": "span_26"
+    },
+    {
+      "key_id": "span_27",
+      "value_id": "span_28"
+    },
+    {
+      "key_id": "span_29",
+      "value_id": "span_30"
+    },
+    {
+      "key_id": "span_41",
+      "value_id": "span_42"
+    },
+    {
+      "key_id": "span_43",
+      "value_id": "span_44"
+    },
+    {
+      "key_id": "span_45",
+      "value_id": "span_46"
+    }
+  ],
+  "paragraphs": [
+    "span_1",
+    "span_2",
+    "span_3",
+    "span_4",
+    "span_31",
+    "span_47",
+    "span_48",
+    "span_49",
+    "span_50",
+    "span_51",
+    "span_52",
+    "span_53",
+    "span_54",
+    "span_55",
+    "span_56",
+    "span_57",
+    "span_58",
+    "span_59",
+    "span_60"
+  ]
+}

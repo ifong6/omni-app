@@ -10,7 +10,11 @@
       "Bash(python3:*)",
       "Bash(/Users/keven/Desktop/omni-app/.venv/bin/pip install:*)",
       "Bash(docker run:*)",
-      "Bash(/Users/keven/Desktop/omni-app/.venv/bin/python:*)"
+      "Bash(/Users/keven/Desktop/omni-app/.venv/bin/python:*)",
+      "Bash(python:*)",
+      "Bash(python -c:*)",
+      "Bash(test:*)",
+      "Bash(ls:*)"
     ]
   }
 }

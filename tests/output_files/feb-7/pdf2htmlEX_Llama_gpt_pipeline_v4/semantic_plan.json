@@ -1,0 +1,170 @@
+{
+  "headers": [
+    "span_0"
+  ],
+  "tables": [
+    {
+      "id": "table1",
+      "header_rows": [
+        [
+          "span_27"
+        ]
+      ],
+      "data_rows": [
+        [
+          "span_28",
+          "span_29",
+          "span_30",
+          "span_31",
+          "span_32",
+          "span_33",
+          "span_34",
+          "span_35"
+        ]
+      ]
+    }
+  ],
+  "key_value_pairs": [
+    {
+      "key_id": "span_6",
+      "value_id": "span_5"
+    },
+    {
+      "key_id": "span_7",
+      "value_id": "span_8"
+    },
+    {
+      "key_id": "span_9",
+      "value_id": "span_10"
+    },
+    {
+      "key_id": "span_11",
+      "value_id": "span_12"
+    },
+    {
+      "key_id": "span_13",
+      "value_id": "span_14"
+    },
+    {
+      "key_id": "span_15",
+      "value_id": "span_16"
+    },
+    {
+      "key_id": "span_17",
+      "value_id": "span_18"
+    },
+    {
+      "key_id": "span_19",
+      "value_id": "span_20"
+    },
+    {
+      "key_id": "span_21",
+      "value_id": "span_22"
+    },
+    {
+      "key_id": "span_23",
+      "value_id": "span_24"
+    },
+    {
+      "key_id": "span_25",
+      "value_id": "span_26"
+    },
+    {
+      "key_id": "span_36",
+      "value_id": "span_37"
+    },
+    {
+      "key_id": "span_38",
+      "value_id": "span_39"
+    },
+    {
+      "key_id": "span_40",
+      "value_id": "span_41"
+    }
+  ],
+  "lists": [
+    {
+      "id": "list1",
+      "items": [
+        "span_42"
+      ]
+    },
+    {
+      "id": "list2",
+      "items": [
+        "span_43"
+      ]
+    },
+    {
+      "id": "list3",
+      "items": [
+        "span_44"
+      ]
+    },
+    {
+      "id": "list4",
+      "items": [
+        "span_46"
+      ]
+    },
+    {
+      "id": "list5",
+      "items": [
+        "span_47"
+      ]
+    },
+    {
+      "id": "list6",
+      "items": [
+        "span_48"
+      ]
+    },
+    {
+      "id": "list7",
+      "items": [
+        "span_49"
+      ]
+    },
+    {
+      "id": "list8",
+      "items": [
+        "span_50"
+      ]
+    },
+    {
+      "id": "list9",
+      "items": [
+        "span_51"
+      ]
+    },
+    {
+      "id": "list10",
+      "items": [
+        "span_52"
+      ]
+    },
+    {
+      "id": "list11",
+      "items": [
+        "span_53"
+      ]
+    },
+    {
+      "id": "list12",
+      "items": [
+        "span_54"
+      ]
+    },
+    {
+      "id": "list13",
+      "items": [
+        "span_55",
+        "span_56",
+        "span_57",
+        "span_58",
+        "span_59",
+        "span_60"
+      ]
+    }
+  ]
+}
