@@ -13,8 +13,11 @@ from langgraph.errors import GraphInterrupt
 # 2. YOUR CUSTOM EXCEPTION
 from ..utils.Exception.InterrutpException import InterruptException
 
-WORKER_FLOWS = {"finance_agent": finance_agent_flow}
-WORKER_RESUME_FLOWS = {"finance_agent": resume_finance_agent}
+# NOTE:
+# finance_agent worker flows are not yet implemented/imported.
+# To avoid NameError on import, we start with empty registries.
+WORKER_FLOWS = {}
+WORKER_RESUME_FLOWS = {}
 
 
 def orchestrator_agent_node(state: MainFlowState):

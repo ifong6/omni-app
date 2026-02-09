@@ -1,4 +1,4 @@
-import { useMemo, useState, useEffect } from 'react'
+import { useMemo, useState, useEffect, useRef } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   HiBookOpen,
@@ -10,6 +10,35 @@ import {
 } from 'react-icons/hi'
 import Uploader from '../components/Uploader/Uploader'
 import { useAuth } from '../auth/AuthContext'
+
+// Component to safely render HTML in iframe using blob URL (avoids sandbox security warning)
+const TemplatePreviewIframe = ({ html }) => {
+  const [blobUrl, setBlobUrl] = useState(null)
+
+  useEffect(() => {
+    if (html) {
+      const blob = new Blob([html], { type: 'text/html' })
+      const url = URL.createObjectURL(blob)
+      setBlobUrl(url)
+      
+      return () => {
+        URL.revokeObjectURL(url)
+      }
+    }
+  }, [html])
+
+  if (!blobUrl) return null
+
+  return (
+    <iframe
+      src={blobUrl}
+      className="w-full border-0"
+      style={{ minHeight: '800px', height: 'auto', display: 'block' }}
+      title="Template Preview"
+      sandbox="allow-scripts allow-forms allow-popups"
+    />
+  )
+}
 const colorStyles = {
   blue: { icon: 'text-[#7B52AE]', underline: 'bg-[#7B52AE]' },
   purple: { icon: 'text-[#143109]', underline: 'bg-[#143109]' },
@@ -76,7 +105,7 @@ const Library = () => {
         return
       }
       const response = await fetch(
-        `http://localhost:5000/api/templates?user_id=${encodeURIComponent(
+        `http://localhost:5001/api/templates?user_id=${encodeURIComponent(
           user.id
         )}&doc_type=${encodeURIComponent(activeTemplate)}`
       )
@@ -103,7 +132,7 @@ const Library = () => {
     if (!confirm('Are you sure you want to remove this template?')) return
 
     try {
-      const response = await fetch(`http://localhost:5000/api/templates/${templateId}`, {
+      const response = await fetch(`http://localhost:5001/api/templates/${templateId}`, {
         method: 'DELETE'
       })
       if (response.ok) {
@@ -135,7 +164,9 @@ const Library = () => {
     if (!isOmni && templateId) {
       setIsLoadingPreview(true)
       try {
-        const response = await fetch(`http://localhost:5000/api/templates/${templateId}`)
+        const url = `http://localhost:5001/api/templates/${templateId}`
+        console.log('Fetching template from:', url) // Debug log
+        const response = await fetch(url)
         if (response.ok) {
           const data = await response.json()
           setPreviewTemplateData(data.template)
@@ -520,18 +551,12 @@ const Library = () => {
                       <p className="text-sm text-gray-500">Loading preview...</p>
                     </div>
                   </div>
-                ) : previewTemplateData?.layout_html ? (
+                ) : previewTemplateData?.layout_html && !previewTemplateData.layout_html.includes('LlamaCloud SDK not found') ? (
                   <div className="h-[600px] sm:h-[700px] overflow-auto bg-white">
                     <div className="p-6 sm:p-8">
                       <div className="bg-white shadow-xl rounded-lg border-2 border-gray-200 overflow-hidden max-w-4xl mx-auto">
                         <div className="p-6 sm:p-8 md:p-12 bg-white">
-                          <iframe
-                            srcDoc={previewTemplateData.layout_html}
-                            className="w-full border-0"
-                            style={{ minHeight: '800px', height: 'auto', display: 'block' }}
-                            title="Template Preview"
-                            sandbox="allow-same-origin"
-                          />
+                          <TemplatePreviewIframe html={previewTemplateData.layout_html} />
                         </div>
                       </div>
                     </div>
@@ -600,9 +625,13 @@ const Library = () => {
                         previewModal.isOmni ? 'text-purple-300' : 'text-gray-300'
                       }`} />
                       <p className="text-sm text-gray-400 mb-2">Template Preview</p>
-                      {previewTemplateData && !previewTemplateData.layout_html && (
-                        <p className="text-xs text-gray-400 mt-2">
-                          No preview available for this template
+                      {previewTemplateData && (
+                        <p className="text-xs text-gray-400 mt-2 max-w-sm mx-auto">
+                          {previewTemplateData.layout_html?.includes('LlamaCloud SDK not found')
+                            ? 'Preview unavailable: this template was created when the LlamaCloud SDK was not installed. Re-create the template after installing the SDK to get a proper preview.'
+                            : !previewTemplateData.layout_html
+                              ? 'No preview available for this template'
+                              : null}
                         </p>
                       )}
                     </div>

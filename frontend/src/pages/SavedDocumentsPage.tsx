@@ -431,7 +431,7 @@ export default function SavedDocumentsPage() {
                           className="w-full border-0"
                           style={{ minHeight: '700px', height: 'auto', display: 'block' }}
                           title="Document Preview"
-                          sandbox="allow-same-origin"
+                          sandbox="allow-same-origin allow-scripts"
                         />
                       </div>
                     </div>

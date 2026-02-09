@@ -204,14 +204,17 @@ export default function Uploader(props: UploaderProps) {
       formData.append('service_line', serviceLine)
       formData.append('template_name', `${docType} Template - ${file.file.name}`)
 
-      const response = await fetch('http://localhost:5000/api/extract/template', {
+      const response = await fetch('http://localhost:5001/api/extract/template', {
         method: 'POST',
         body: formData,
       })
 
       if (!response.ok) {
         const error = await response.json()
-        throw new Error(error.error || 'Template creation failed')
+        const errorMessage = error.details 
+          ? `${error.error || 'Template creation failed'}: ${Array.isArray(error.details) ? error.details.join(', ') : error.details}`
+          : error.error || 'Template creation failed'
+        throw new Error(errorMessage)
       }
 
       await response.json()
@@ -249,7 +252,7 @@ export default function Uploader(props: UploaderProps) {
         formData.append('template_id', templateId)
       }
 
-      const response = await fetch('http://localhost:5000/api/autofill', {
+      const response = await fetch('http://localhost:5001/api/autofill', {
         method: 'POST',
         body: formData,
       })
@@ -315,7 +318,7 @@ export default function Uploader(props: UploaderProps) {
         const formData = new FormData()
         formData.append('file', file.file)
 
-        const response = await fetch('http://localhost:5000/api/convert/quotation', {
+        const response = await fetch('http://localhost:5001/api/convert/quotation', {
           method: 'POST',
           body: formData,
         })
@@ -568,7 +571,7 @@ export default function Uploader(props: UploaderProps) {
                         className="w-full border-0"
                         style={{ minHeight: '900px', height: 'auto', display: 'block' }}
                         title="Document Preview"
-                        sandbox="allow-same-origin"
+                        sandbox="allow-same-origin allow-scripts"
                       />
                     </div>
                   </div>

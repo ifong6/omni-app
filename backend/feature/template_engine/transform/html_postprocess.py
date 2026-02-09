@@ -4,6 +4,13 @@ from bs4 import BeautifulSoup
 from feature.template_engine.interfaces.base_interfaces import IHTMLTransformer
 from feature.template_engine.models.template_models import FormField
 
+
+def _slug(key: str) -> str:
+    """Turn a label/header into snake_case key."""
+    key = re.sub(r"[^\w\s-]", "", key)
+    key = re.sub(r"[\s_-]+", " ", key).strip().lower()
+    return re.sub(r"\s+", "_", key) or "field"
+
 # Staff UI/UX Designer Professional Design System
 DEFAULT_BASE_STYLE = """
 :root {
@@ -94,7 +101,14 @@ class HTMLPostprocessor(IHTMLTransformer):
 
     def _add_basic_head(self, soup: BeautifulSoup) -> None:
         head = soup.find("head")
-        if not head: return
+        if not head:
+            # Create head tag if it doesn't exist
+            html_tag = soup.find("html")
+            if html_tag:
+                head = soup.new_tag("head")
+                html_tag.insert(0, head)
+            else:
+                return
         
         # FIXED: Corrected attribute handling to avoid argument collision
         if not head.find("meta", attrs={"name": "viewport"}):
@@ -110,7 +124,19 @@ class HTMLPostprocessor(IHTMLTransformer):
 
     def _ensure_full_document(self, html_fragment: str) -> BeautifulSoup:
         soup = BeautifulSoup(html_fragment or "", "html.parser")
-        if soup.find("html"): return soup
+        html_tag = soup.find("html")
+        
+        if html_tag:
+            # Ensure head and body tags exist even if html tag is present
+            if not soup.find("head"):
+                head = soup.new_tag("head")
+                html_tag.insert(0, head)
+            if not soup.find("body"):
+                body = soup.new_tag("body")
+                html_tag.append(body)
+            return soup
+        
+        # Create full document structure if html tag is missing
         wrapper = BeautifulSoup("<!doctype html><html><head></head><body></body></html>", "html.parser")
         wrapper.body.append(BeautifulSoup(html_fragment or "", "html.parser"))
         return wrapper
@@ -122,17 +148,72 @@ class HTMLPostprocessor(IHTMLTransformer):
     def optimize_to_grid(self, raw_html: str) -> str:
         return self.postprocess_html(raw_html)
 
+    def extract_fields_from_html(self, html: str) -> List[Dict]:
+        """
+        Derive field definitions from HTML when the PDF extractor returns no fields.
+        Finds elements with data-field-key and tables with thead/th.
+        """
+        soup = BeautifulSoup(html or "", "html.parser")
+        seen_keys = set()
+        out: List[Dict] = []
+
+        # 1. Elements with data-field-key (form fields, totals, etc.)
+        for el in soup.find_all(attrs={"data-field-key": True}):
+            key = (el.get("data-field-key") or "").strip()
+            if not key or key in seen_keys:
+                continue
+            seen_keys.add(key)
+            label = el.get("data-label") or ""
+            if not label and el.find_previous_sibling():
+                label = (el.find_previous_sibling().get_text(separator=" ", strip=True) or "")[:80]
+            if not label:
+                label = key.replace("_", " ").title()
+            field_type = (el.get("data-field-type") or "text").strip().lower()
+            if field_type not in ("text", "date", "currency", "number", "table"):
+                field_type = "text"
+            out.append({"key": key, "label": label, "value": "", "field_type": field_type})
+
+        # 2. Tables with thead -> one table field per table
+        for idx, table in enumerate(soup.find_all("table")):
+            thead = table.find("thead")
+            if not thead:
+                continue
+            ths = thead.find_all("th")
+            if not ths:
+                continue
+            key = f"line_items" if idx == 0 else f"table_{idx}"
+            if key in seen_keys:
+                key = f"table_{idx}"
+            seen_keys.add(key)
+            columns = []
+            for i, th in enumerate(ths):
+                col_text = th.get_text(separator=" ", strip=True) or f"Column {i + 1}"
+                col_key = _slug(col_text) or f"col_{i}"
+                columns.append({"header_text": col_text, "semantic_key": col_key})
+            out.append({
+                "key": key,
+                "label": key.replace("_", " ").title(),
+                "value": "",
+                "field_type": "table",
+                "columns": columns,
+            })
+
+        return out
+
     def map_to_pydantic(self, raw_fields: List[Dict]) -> List[FormField]:
         # Minimal normalization to Pydantic models
         validated = []
         for index, f in enumerate(raw_fields or []):
             if not isinstance(f, dict): continue
             key = f.get("key") or f"field_{index}"
+            field_type = (f.get("field_type") or "text").strip().lower()
+            if field_type not in ("text", "date", "currency", "number", "table"):
+                field_type = "text"
             validated.append(FormField(
-                key=key, 
-                label=f.get("label") or key, 
-                value=str(f.get("value", "")), 
-                field_type="text"
+                key=key,
+                label=f.get("label") or key,
+                value=str(f.get("value", "")),
+                field_type=field_type,
             ))
         return validated
 

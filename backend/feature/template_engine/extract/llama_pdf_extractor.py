@@ -29,7 +29,9 @@ class LlamaPDFParser(IPDFParser):
             raise FileNotFoundError(f"PDF not found at {pdf_path}")
 
         if not self.llamacloud_available:
-            return {"layout_html": "<html><body>LlamaCloud SDK not found.</body></html>", "fields": [], "doc_type": "quotation"}
+            raise RuntimeError(
+                "LlamaCloud SDK is not installed. Install it with: pip install llama-cloud"
+            )
 
         # 1. Get structured markdown/HTML from LlamaCloud
         md_text = self._parse_pdf_to_markdown(pdf_path)

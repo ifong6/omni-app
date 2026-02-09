@@ -92,6 +92,9 @@ class TemplateService:
 
             # 2. Phase 2: Transform - Optimize HTML (Now high-fidelity ready)
             optimized_html = self.html_transformer.optimize_to_grid(raw_html)
+            # If extractor returned no fields (e.g. LlamaPDFParser returns []), derive from HTML
+            if not raw_fields and hasattr(self.html_transformer, "extract_fields_from_html"):
+                raw_fields = self.html_transformer.extract_fields_from_html(optimized_html)
             validated_fields = self.html_transformer.map_to_pydantic(raw_fields)
 
             # 3. Phase 3: Validate - Comprehensive validation before persisting 
