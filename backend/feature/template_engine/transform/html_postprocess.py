@@ -6,10 +6,24 @@ from feature.template_engine.models.template_models import FormField
 
 
 def _slug(key: str) -> str:
-    """Turn a label/header into snake_case key."""
-    key = re.sub(r"[^\w\s-]", "", key)
+    """Turn a label/header into snake_case key ."""
+    # Keep letters, numbers, spaces, hyphens; collapse punctuation to space
+    key = re.sub(r"[^\w\s\-]", " ", key, flags=re.UNICODE)
     key = re.sub(r"[\s_-]+", " ", key).strip().lower()
-    return re.sub(r"\s+", "_", key) or "field"
+    key = re.sub(r"\s+", "_", key).strip("_")
+    return key or "field"
+
+
+def _infer_field_type_from_label(label: str) -> str:
+    """Infer field_type from common label words (Chinese/English)."""
+    lower = label.lower().strip()
+    if any(k in lower for k in ("日期", "时间", "date", "time", "到货")):
+        return "date"
+    if any(k in lower for k in ("金额", "总计", "汇总", "税金", "price", "amount", "total", "单价", "unit price")):
+        return "currency"
+    if any(k in lower for k in ("数量", "quantity", "number")):
+        return "number"
+    return "text"
 
 # Staff UI/UX Designer Professional Design System
 DEFAULT_BASE_STYLE = """
@@ -151,10 +165,10 @@ class HTMLPostprocessor(IHTMLTransformer):
     def extract_fields_from_html(self, html: str) -> List[Dict]:
         """
         Derive field definitions from HTML when the PDF extractor returns no fields.
-        Finds elements with data-field-key and tables with thead/th.
+        Finds: data-field-key elements, label:value cells in tables, and tables with thead/th.
         """
         soup = BeautifulSoup(html or "", "html.parser")
-        seen_keys = set()
+        seen_keys: set = set()
         out: List[Dict] = []
 
         # 1. Elements with data-field-key (form fields, totals, etc.)
@@ -173,7 +187,48 @@ class HTMLPostprocessor(IHTMLTransformer):
                 field_type = "text"
             out.append({"key": key, "label": label, "value": "", "field_type": field_type})
 
-        # 2. Tables with thead -> one table field per table
+        # 2. Tables WITHOUT thead: treat cells like "订单号: value" or "付款方式:" as single fields
+        for table in soup.find_all("table"):
+            if table.find("thead"):
+                continue
+            for td in table.find_all("td"):
+                text = (td.get_text(separator=" ", strip=True) or "").strip()
+                if not text or len(text) > 200:
+                    continue
+                # Match "label: ..." or "label： ..." (half-width or full-width colon)
+                match = re.match(r"^(.+?)\s*[：:]\s*(.*)$", text)
+                if not match:
+                    continue
+                label = match.group(1).strip()
+                if not label or len(label) > 60:
+                    continue
+                key = _slug(label)
+                if not key or key in seen_keys:
+                    continue
+                seen_keys.add(key)
+                field_type = _infer_field_type_from_label(label)
+                out.append({"key": key, "label": label, "value": "", "field_type": field_type})
+
+        # 3. Paragraphs / blocks with "label:" or "label：" (e.g. <strong>备注:</strong>)
+        for tag in soup.find_all(["p", "div"]):
+            text = (tag.get_text(separator=" ", strip=True) or "").strip()
+            if not text or len(text) > 300:
+                continue
+            match = re.match(r"^(.+?)\s*[：:]\s*", text)
+            if not match:
+                continue
+            label = match.group(1).strip()
+            # Strip common wrappers like "备注" from "备注:"
+            if not label or len(label) > 60:
+                continue
+            key = _slug(label)
+            if not key or key in seen_keys:
+                continue
+            seen_keys.add(key)
+            field_type = _infer_field_type_from_label(label)
+            out.append({"key": key, "label": label, "value": "", "field_type": field_type})
+
+        # 4. Tables with thead -> one table field per table
         for idx, table in enumerate(soup.find_all("table")):
             thead = table.find("thead")
             if not thead:
