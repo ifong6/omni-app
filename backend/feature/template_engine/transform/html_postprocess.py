@@ -135,6 +135,11 @@ strong { font-weight: 700; }
     margin-top: 12px;
     font-size: 12px;
 }
+/* When each signature was originally on its own line, keep a single-column stack
+   to mirror the source document instead of forcing two signatures per row. */
+.signature-grid.single-column {
+    grid-template-columns: 1fr;
+}
 .signature-grid .sig-row {
     display: flex;
     align-items: baseline;
@@ -224,6 +229,10 @@ class HTMLPostprocessor(IHTMLTransformer):
 
     def _format_signature_block(self, soup: BeautifulSoup) -> None:
         sig_lines: list[str] = []
+        # Track whether any host block contributed multiple signature lines; this
+        # strongly suggests a side‑by‑side / multi-column signature layout in the
+        # source document (e.g. two companies or roles on the same line).
+        multi_per_host = False
         host_tags: list = []  # tags to remove after building the grid
 
         for tag in soup.find_all(["p", "div"]):
@@ -252,12 +261,20 @@ class HTMLPostprocessor(IHTMLTransformer):
                 if len(matched) >= 2:
                     sig_lines.extend(matched)
                     host_tags.append(tag)
+                    multi_per_host = True
 
         if len(sig_lines) < 2:
             return
 
-        # Build the grid container
-        grid = soup.new_tag("div", attrs={"class": "signature-grid"})
+        # Build the grid container.
+        # If each signature line came from its own block (no multi_per_host),
+        # we keep a single-column stack to mirror the “one line per signature”
+        # layout from the original document.  Only when a block clearly carried
+        # multiple signature lines do we allow a two-column grid.
+        grid_classes = ["signature-grid"]
+        if not multi_per_host:
+            grid_classes.append("single-column")
+        grid = soup.new_tag("div", attrs={"class": " ".join(grid_classes)})
         for line in sig_lines:
             parts = re.split(r"[：:]", line, maxsplit=1)
             label_text = parts[0].strip()

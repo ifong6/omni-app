@@ -97,11 +97,12 @@ class TemplateService:
                 raw_fields = self.html_transformer.extract_fields_from_html(optimized_html)
             validated_fields = self.html_transformer.map_to_pydantic(raw_fields)
 
-            # Phase 2b: Logo Injection — embed extracted logo into HTML layout
-            logo_data_uri = raw_structure.get("logo_data_uri")
-            if logo_data_uri and hasattr(self.html_transformer, "inject_logo"):
-                optimized_html = self.html_transformer.inject_logo(optimized_html, logo_data_uri)
-                logger.info("Company logo injected into template HTML.")
+            # Phase 2b: Logo Injection — temporarily disabled for pitching / generic demos.
+            # Keeping this block commented makes it easy to re‑enable later without code changes.
+            # logo_data_uri = raw_structure.get("logo_data_uri")
+            # if logo_data_uri and hasattr(self.html_transformer, "inject_logo"):
+            #     optimized_html = self.html_transformer.inject_logo(optimized_html, logo_data_uri)
+            #     logger.info("Company logo injected into template HTML.")
 
             # 3. Phase 3: Validate - Comprehensive validation before persisting 
             validation_error, status = self.validation_service.validate_template_structure(
