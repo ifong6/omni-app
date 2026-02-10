@@ -26,21 +26,22 @@ def _infer_field_type_from_label(label: str) -> str:
     return "text"
 
 # Staff UI/UX Designer Professional Design System
+# Spacing tuned to match dense Chinese business documents (purchase orders, invoices).
 DEFAULT_BASE_STYLE = """
 :root {
     --doc-bg: #F3F4F6;
     --paper-bg: #FFFFFF;
     --text-main: #111827;
     --text-muted: #6B7280;
-    --border-color: #E5E7EB;
+    --border-color: #D1D5DB;
 }
 
 body { 
-    font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif; 
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans SC", "Microsoft YaHei", sans-serif; 
     background-color: var(--doc-bg); 
     background-image: radial-gradient(#D1D5DB 0.5px, transparent 0.5px);
     background-size: 15px 15px;
-    margin: 0; padding: 40px 20px;
+    margin: 0; padding: 20px 10px;
     display: flex; flex-direction: column; align-items: center;
     color: var(--text-main);
 }
@@ -48,43 +49,97 @@ body {
 .document-page {
     background: var(--paper-bg);
     width: 100%; max-width: 850px; min-height: 1100px;
-    padding: 60px; box-shadow: 0 10px 30px rgba(0,0,0,0.12);
-    box-sizing: border-box; margin-bottom: 40px;
+    padding: 36px 40px; box-shadow: 0 10px 30px rgba(0,0,0,0.12);
+    box-sizing: border-box; margin-bottom: 20px;
     position: relative; display: flex; flex-direction: column;
 }
 
-/* UI FIX: Layout Grids (The address and header blocks) */
+/* ── Document title (采购订单) ── */
+h1 { font-size: 22px; font-weight: 900; margin: 0 0 8px 0; }
+h2, h3 { margin: 0 0 4px 0; font-size: 13px; }
+
+/* ── Layout Tables (address/header grids — no <th>) ── */
 table { 
     border-collapse: collapse; width: 100%; 
-    margin: 15px 0; font-size: 12px;
+    margin: 4px 0; font-size: 12px;
 }
+table:not(:has(th)) { border: none; margin-bottom: 4px; }
+table:not(:has(th)) td { border: none; padding: 2px 6px; vertical-align: top; line-height: 1.5; }
 
-/* Automatically remove borders if the table is used for layout (no <th> headers) */
-table:not(:has(th)) { border: none; margin-bottom: 10px; }
-table:not(:has(th)) td { border: none; padding: 4px 8px; vertical-align: top; }
-
-/* Professional Data Tables (The item list) */
+/* ── Data Tables (payment terms, line items — has <th>) ── */
 th { 
-    background: #F9FAFB; color: var(--text-muted); font-weight: 600; 
-    text-transform: uppercase; font-size: 10px; letter-spacing: 0.05em; 
-    border: 1px solid var(--border-color); text-align: left;
+    background: #F9FAFB; color: var(--text-main); font-weight: 600; 
+    font-size: 11px; letter-spacing: 0.02em; 
+    border: 1px solid var(--border-color); padding: 5px 8px;
 }
-td { border: 1px solid var(--border-color); padding: 10px 12px; }
-tr:hover td { background-color: #F8FAFC; }
+td { border: 1px solid var(--border-color); padding: 5px 8px; vertical-align: middle; }
 
-/* High-fidelity Footer (SAP codes, Page numbers) */
+/* ── Footer (SAP codes, page numbers) ── */
 .doc-footer-text {
     margin-top: auto; 
-    padding-top: 40px;
-    font-size: 10px;
+    padding-top: 16px;
+    font-size: 9px;
     color: var(--text-muted);
     display: flex;
     justify-content: space-between;
     width: 100%;
 }
 
-.doc-header-text { margin-bottom: 25px; font-weight: bold; font-size: 20px; letter-spacing: -0.01em; }
-p { margin: 0 0 10px 0; font-size: 12px; line-height: 1.6; }
+.doc-header-text { margin-bottom: 8px; font-weight: bold; font-size: 20px; letter-spacing: -0.01em; }
+p { margin: 0 0 4px 0; font-size: 12px; line-height: 1.5; }
+
+/* ── Ordered & Unordered Lists ── */
+ol, ul {
+    margin: 2px 0 6px 0;
+    padding-left: 22px;
+    font-size: 12px;
+    line-height: 1.6;
+}
+li {
+    margin-bottom: 1px;
+}
+li > p { margin: 0; }
+ol ol, ul ul, ol ul, ul ol {
+    margin: 1px 0;
+    padding-left: 18px;
+    font-size: 11.5px;
+}
+
+/* ── Bold Section Headers ── */
+strong { font-weight: 700; }
+
+/* ── Dense Text / Terms Blocks ── */
+.terms-block {
+    font-size: 11px;
+    line-height: 1.5;
+    text-align: justify;
+    margin: 4px 0;
+}
+
+/* ── Signature Grid ── */
+.signature-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px 32px;
+    margin-top: 12px;
+    font-size: 12px;
+}
+.signature-grid .sig-row {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    padding: 3px 0;
+}
+.signature-grid .sig-label {
+    font-weight: 700;
+    white-space: nowrap;
+}
+.signature-grid .sig-value {
+    flex: 1;
+    border-bottom: 1px solid var(--border-color);
+    min-width: 100px;
+    min-height: 18px;
+}
 """
 
 class HTMLPostprocessor(IHTMLTransformer):
@@ -97,10 +152,33 @@ class HTMLPostprocessor(IHTMLTransformer):
         self.add_base_styles = add_base_styles
         self.base_style_css = base_style_css or DEFAULT_BASE_STYLE
 
+    # Signature / approval labels — universal across document types & languages.
+    # Matches the label at the START of the line, followed by a colon.
+    # Only includes terms that are UNAMBIGUOUSLY signature/approval fields
+    # to avoid false positives on regular "Date:", "Name:" content.
+    _SIGNATURE_LABELS = re.compile(
+        r"^("
+        # Chinese (simplified + traditional)
+        r"制单人|审核|审批|厂商核实|报价方|客户确认|签署|"
+        r"编制|核准|批准|验收|签名|签章|经办人|负责人|"
+        r"制表|复核|盖章|甲方|乙方|丙方|买方|卖方|"
+        r"製單人|審核|審批|報價方|客戶確認|簽署|經辦人|負責人|"
+        # English (case-insensitive via the flag)
+        r"prepared\s*by|approved\s*by|authorized\s*by|"
+        r"checked\s*by|verified\s*by|confirmed\s*by|"
+        r"reviewed\s*by|accepted\s*by|signed\s*by|"
+        r"signature|client\s*signature|customer\s*signature|"
+        r"issuer\s*signature|vendor\s*signature"
+        r")\s*[：:]",
+        re.IGNORECASE
+    )
+
     def postprocess_html(self, html_fragment: str) -> str:
         soup = self._ensure_full_document(html_fragment)
         self._strip_dangerous_tags(soup)
-        
+        self._format_signature_block(soup)
+        self._infer_table_alignment(soup)
+
         # Wrap entire document body in the A4 Paper container
         if soup.body and not soup.find(class_="document-page"):
             inner_content = soup.body.decode_contents()
@@ -112,6 +190,133 @@ class HTMLPostprocessor(IHTMLTransformer):
         if self.add_base_styles:
             self._add_basic_head(soup)
         return str(soup)
+
+    # ------------------------------------------------------------------
+    # Signature block: detect signature-like lines and wrap them in a
+    # structured .signature-grid layout.  Handles two cases:
+    #   A) Each signature on its own <p>/<div>
+    #   B) All signatures inside one <p> separated by <br> tags
+    #      (caused by markdown2 break-on-newline).
+    #      Uses regex on inner HTML to split reliably because
+    #      html.parser mis-nests content inside unclosed <br> tags.
+    # ------------------------------------------------------------------
+    _RE_BR_SPLIT = re.compile(r"<br\s*/?>", re.IGNORECASE)
+
+    def _format_signature_block(self, soup: BeautifulSoup) -> None:
+        sig_lines: list[str] = []
+        host_tags: list = []  # tags to remove after building the grid
+
+        for tag in soup.find_all(["p", "div"]):
+            text = tag.get_text(strip=True)
+            if not text:
+                continue
+
+            # Case A: entire tag is a single signature line (no <br>)
+            inner_html = tag.decode_contents()
+            has_br = bool(self._RE_BR_SPLIT.search(inner_html))
+
+            if not has_br and self._SIGNATURE_LABELS.match(text):
+                sig_lines.append(text)
+                host_tags.append(tag)
+                continue
+
+            # Case B: tag contains <br>-separated lines
+            if has_br:
+                # Strip HTML tags from each fragment to get plain text
+                fragments = []
+                for chunk in self._RE_BR_SPLIT.split(inner_html):
+                    plain = BeautifulSoup(chunk, "html.parser").get_text(strip=True)
+                    if plain:
+                        fragments.append(plain)
+                matched = [f for f in fragments if self._SIGNATURE_LABELS.match(f)]
+                if len(matched) >= 2:
+                    sig_lines.extend(matched)
+                    host_tags.append(tag)
+
+        if len(sig_lines) < 2:
+            return
+
+        # Build the grid container
+        grid = soup.new_tag("div", attrs={"class": "signature-grid"})
+        for line in sig_lines:
+            parts = re.split(r"[：:]", line, maxsplit=1)
+            label_text = parts[0].strip()
+            value_text = parts[1].strip() if len(parts) > 1 else ""
+
+            row = soup.new_tag("div", attrs={"class": "sig-row"})
+            label_el = soup.new_tag("span", attrs={"class": "sig-label"})
+            label_el.string = f"{label_text}:"
+            value_el = soup.new_tag("span", attrs={"class": "sig-value"})
+            value_el.string = value_text or "\u00a0"
+            row.append(label_el)
+            row.append(value_el)
+            grid.append(row)
+
+        # Insert grid before first host, then remove originals
+        host_tags[0].insert_before(grid)
+        for tag in host_tags:
+            tag.decompose()
+
+    # ------------------------------------------------------------------
+    # Table alignment: respect whatever the original PDF had.
+    # If the parsed HTML already carries alignment (inline style or
+    # align attribute), keep it.  Otherwise detect centered content
+    # heuristically and apply center only when warranted.
+    # ------------------------------------------------------------------
+    def _infer_table_alignment(self, soup: BeautifulSoup) -> None:
+        """
+        For each data table (has <th>), check whether the headers already
+        carry explicit alignment from the parser (inline style or align attr).
+        If they do, preserve it.  If not, inspect the content: short numeric /
+        single-word headers get centered; long descriptive headers stay left.
+        Apply the same alignment to the corresponding <td> column.
+        """
+        for table in soup.find_all("table"):
+            thead = table.find("thead") or table.find("tr")
+            if not thead:
+                continue
+            ths = thead.find_all("th")
+            if not ths:
+                continue
+
+            col_alignments: list[str] = []
+            for th in ths:
+                # 1. Explicit inline style wins
+                style = (th.get("style") or "")
+                if "text-align" in style:
+                    match = re.search(r"text-align\s*:\s*(\w+)", style)
+                    col_alignments.append(match.group(1) if match else "left")
+                    continue
+
+                # 2. Legacy HTML align attribute
+                align_attr = (th.get("align") or "").strip().lower()
+                if align_attr in ("center", "right", "left"):
+                    col_alignments.append(align_attr)
+                    continue
+
+                # 3. Heuristic: center short / numeric headers, left-align long ones
+                text = th.get_text(strip=True)
+                is_short = len(text) <= 6  # e.g. "数量", "单位", "币别", "PC"
+                col_alignments.append("center" if is_short else "left")
+
+            # Apply alignment to headers
+            for th, align in zip(ths, col_alignments):
+                existing = th.get("style") or ""
+                if "text-align" not in existing:
+                    th["style"] = f"{existing}; text-align: {align};" if existing else f"text-align: {align};"
+
+            # Apply matching alignment to body cells
+            tbody = table.find("tbody")
+            if not tbody:
+                continue
+            for tr in tbody.find_all("tr"):
+                tds = tr.find_all("td")
+                for i, td in enumerate(tds):
+                    if i >= len(col_alignments):
+                        break
+                    existing = td.get("style") or ""
+                    if "text-align" not in existing:
+                        td["style"] = f"{existing}; text-align: {col_alignments[i]};" if existing else f"text-align: {col_alignments[i]};"
 
     def _add_basic_head(self, soup: BeautifulSoup) -> None:
         head = soup.find("head")
