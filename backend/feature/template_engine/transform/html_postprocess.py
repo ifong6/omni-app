@@ -85,7 +85,18 @@ td { border: 1px solid var(--border-color); padding: 5px 8px; vertical-align: mi
     width: 100%;
 }
 
+/* ── Company Logo ── */
+.doc-logo {
+    display: block;
+    margin-left: auto;      /* right-align inside the cell */
+    margin-bottom: 4px;
+    max-height: 60px;
+    max-width: 200px;
+    object-fit: contain;
+}
+
 .doc-header-text { margin-bottom: 8px; font-weight: bold; font-size: 20px; letter-spacing: -0.01em; }
+
 p { margin: 0 0 4px 0; font-size: 12px; line-height: 1.5; }
 
 /* ── Ordered & Unordered Lists ── */
@@ -173,7 +184,16 @@ class HTMLPostprocessor(IHTMLTransformer):
         re.IGNORECASE
     )
 
+    # Regex to convert leftover markdown bold (**text**) that markdown2 missed
+    # inside raw HTML blocks (e.g. <td>**Polygroup®**</td>).
+    _RE_MD_BOLD = re.compile(r"\*\*(.+?)\*\*")
+
     def postprocess_html(self, html_fragment: str) -> str:
+        # Pre-pass: convert any remaining **text** to <strong>text</strong>.
+        # markdown2 skips markdown syntax inside raw HTML tags, so patterns
+        # like <td>**供应商:**</td> survive as literal asterisks.
+        html_fragment = self._RE_MD_BOLD.sub(r"<strong>\1</strong>", html_fragment)
+
         soup = self._ensure_full_document(html_fragment)
         self._strip_dangerous_tags(soup)
         self._format_signature_block(soup)
@@ -366,6 +386,82 @@ class HTMLPostprocessor(IHTMLTransformer):
 
     def optimize_to_grid(self, raw_html: str) -> str:
         return self.postprocess_html(raw_html)
+
+    def inject_logo(self, html: str, logo_data_uri: str) -> str:
+        """
+        Inject a company logo <img> into the company-info cell of the header
+        layout table, replacing the first text line (brand name) that the logo
+        already contains visually.
+
+        Falls back to prepending the logo at the top of .document-page if no
+        suitable header cell is found.
+        """
+        if not logo_data_uri:
+            return html
+
+        soup = BeautifulSoup(html, "html.parser")
+        doc_page = soup.find(class_="document-page")
+        if not doc_page:
+            return html
+
+        logo_img = soup.new_tag("img", attrs={
+            "src": logo_data_uri,
+            "class": "doc-logo",
+            "alt": "Company Logo",
+        })
+
+        # --- Try to locate the company-info cell in the first layout table ---
+        # Layout tables have no <thead>/<th>.  The company block is typically
+        # the right-aligned (or last) cell of the first row.
+        target_cell = None
+        for table in doc_page.find_all("table"):
+            if table.find("thead") or table.find("th"):
+                continue  # skip data tables
+            first_row = table.find("tr")
+            if not first_row:
+                continue
+            cells = first_row.find_all("td")
+            if not cells:
+                continue
+            # Prefer an explicitly right-aligned cell
+            for cell in cells:
+                style = (cell.get("style") or "").replace(" ", "")
+                if "text-align:right" in style:
+                    target_cell = cell
+                    break
+            # Fallback: last cell when there are at least two columns
+            if not target_cell and len(cells) > 1:
+                target_cell = cells[-1]
+            if target_cell:
+                break
+
+        if target_cell:
+            # Remove the first visual line (brand text) before the first <br>.
+            # This is generic: we don't assume any specific company name, and
+            # it works whether that line is plain text or wrapped in tags
+            # like <strong>Brand</strong>.
+            inner = target_cell.decode_contents()
+            # Split on the FIRST <br> tag.  Regex is generic and does not
+            # hard-code any company name; it only treats the content before
+            # the first <br> as the brand line.
+            parts = re.split(r"<br\s*/?>", inner, flags=re.IGNORECASE)
+            if len(parts) > 1:
+                # Drop the first fragment; keep the rest (addresses, phones, etc.)
+                remainder_html = "<br/>".join(p for p in parts[1:] if p.strip())
+            else:
+                # No <br> found — be conservative and keep the original text
+                remainder_html = inner
+
+            # Rebuild the cell: logo → remaining text lines (if any)
+            target_cell.clear()
+            target_cell.append(logo_img)
+            if remainder_html:
+                target_cell.append(BeautifulSoup(remainder_html, "html.parser"))
+        else:
+            # Fallback: prepend logo at the top of the page
+            doc_page.insert(0, logo_img)
+
+        return str(soup)
 
     def extract_fields_from_html(self, html: str) -> List[Dict]:
         """

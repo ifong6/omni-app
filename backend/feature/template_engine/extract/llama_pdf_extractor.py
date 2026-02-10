@@ -1,6 +1,7 @@
-import os, re, logging, markdown2
+import os, re, logging, json, base64, markdown2
 from pathlib import Path
-from typing import Any, Optional, List, Dict
+from typing import Any, Optional, List, Dict, Tuple
+from urllib.request import urlopen, Request
 from bs4 import BeautifulSoup
 from feature.template_engine.interfaces.base_interfaces import IPDFParser
 from feature.template_engine.models.template_models import FormField
@@ -17,7 +18,7 @@ except ImportError:
 class LlamaPDFParser(IPDFParser):
     """
     High-fidelity PDF Parser using LlamaCloud.
-    Integrated with latest SDK (agentic_options) and Footer capture logic.
+    Integrated with latest SDK (agentic_options), Footer capture, and Logo extraction.
     """
     VALID_TIERS = {"agentic", "agentic_plus", "cost_effective", "fast"}
 
@@ -33,13 +34,16 @@ class LlamaPDFParser(IPDFParser):
                 "LlamaCloud SDK is not installed. Install it with: pip install llama-cloud"
             )
 
-        # 1. Get structured markdown/HTML from LlamaCloud
-        md_text = self._parse_pdf_to_markdown(pdf_path)
+        # 1. Get structured markdown/HTML + embedded images from LlamaCloud (single API call)
+        md_text, parse_result = self._parse_pdf(pdf_path)
 
-        # 2. Normalize Chinese-style numbering into proper markdown list syntax
+        # 2. Extract company logo from embedded images via GPT-4o-mini classification
+        logo_data_uri = self._extract_logo(parse_result)
+
+        # 3. Normalize Chinese-style numbering into proper markdown list syntax
         md_text = self._normalize_markdown(md_text)
 
-        # 3. Convert to HTML with Table, List, and Line-break Support
+        # 4. Convert to HTML with Table, List, and Line-break Support
         html_body = markdown2.markdown(
             md_text,
             extras=[
@@ -50,11 +54,20 @@ class LlamaPDFParser(IPDFParser):
             ],
         )
         
-        # 4. Final structural wrap
+        # 5. Final structural wrap
         html = f"<!doctype html><html><head><meta charset='utf-8'></head><body>{html_body}</body></html>"
-        return {"layout_html": html, "fields": [], "doc_type": "quotation"}
 
-    def _parse_pdf_to_markdown(self, pdf_path: Path) -> str:
+        result = {"layout_html": html, "fields": [], "doc_type": "quotation"}
+        if logo_data_uri:
+            result["logo_data_uri"] = logo_data_uri
+        return result
+
+    def _parse_pdf(self, pdf_path: Path) -> Tuple[str, Any]:
+        """
+        Parse PDF via LlamaCloud in a single API call.
+        Returns (markdown_text, raw_parse_result) so callers can access
+        both the text content and the embedded image metadata.
+        """
         api_key = os.environ.get("LLAMA_CLOUD_API_KEY")
         if not api_key: raise RuntimeError("LLAMA_CLOUD_API_KEY must be set.")
 
@@ -114,8 +127,9 @@ class LlamaPDFParser(IPDFParser):
 
         output_options = {
             "markdown": {
-                "tables": {"output_tables_as_markdown": False} # Get raw HTML tables for visual fidelity
-            }
+                "tables": {"output_tables_as_markdown": False}  # Get raw HTML tables for visual fidelity
+            },
+            "images_to_save": ["embedded"],  # Extract embedded images (logos, icons, etc.)
         }
 
         with open(pdf_path, "rb") as f:
@@ -124,7 +138,7 @@ class LlamaPDFParser(IPDFParser):
                 tier=tier,
                 version="latest",
                 upload_file=f,
-                expand=["markdown"],
+                expand=["markdown", "images_content_metadata"],  # Text + images in one call
                 output_options=output_options,
                 agentic_options={
                     "custom_prompt": guidance
@@ -133,7 +147,7 @@ class LlamaPDFParser(IPDFParser):
 
         md = self._coerce_result_to_markdown(result)
         if not md: raise RuntimeError("No markdown content returned from LlamaCloud.")
-        return md
+        return md, result
 
     # ------------------------------------------------------------------
     # Markdown pre-processor: normalizes Chinese-style numbering so that
@@ -251,6 +265,134 @@ class LlamaPDFParser(IPDFParser):
             return inner.get("markdown") or result.get("markdown") or str(result)
 
         return str(result)
+
+    # ------------------------------------------------------------------
+    # Logo extraction: pulls embedded images from the LlamaParse result,
+    # classifies each with GPT-4o-mini vision, and returns the first
+    # confirmed logo as a base64 data URI ready for <img src="...">.
+    # ------------------------------------------------------------------
+    def _extract_logo(self, parse_result: Any) -> Optional[str]:
+        """
+        Extract the company logo from embedded PDF images.
+        Returns a full data URI string (e.g. "data:image/png;base64,...") or None.
+        """
+        candidates = self._get_embedded_images(parse_result)
+        if not candidates:
+            logger.info("No embedded images found in PDF — skipping logo extraction.")
+            return None
+
+        logger.info(f"Found {len(candidates)} embedded image(s), classifying for logo...")
+
+        for img in candidates:
+            url = getattr(img, "presigned_url", None)
+            if not url:
+                continue
+
+            filename = getattr(img, "filename", None) or "unknown"
+            is_logo, reason = self._classify_image(url)
+            logger.info(f"  Image '{filename}': {'LOGO' if is_logo else 'SKIP'} — {reason}")
+
+            if is_logo:
+                data_uri = self._download_as_base64(url)
+                if data_uri:
+                    logger.info(f"  Logo captured from '{filename}'.")
+                    return data_uri
+
+        logger.info("No confirmed logo found among embedded images.")
+        return None
+
+    def _get_embedded_images(self, result: Any) -> List[Any]:
+        """Extract the image list from the LlamaParse result object."""
+        icm = getattr(result, "images_content_metadata", None)
+        if not icm:
+            return []
+        images = getattr(icm, "images", None)
+        return list(images) if images else []
+
+    def _classify_image(self, image_url: str) -> Tuple[bool, str]:
+        """
+        Use GPT-4o-mini vision (via OpenRouter) to classify whether an image
+        is a company logo. Sends the presigned URL directly — no download needed.
+        Returns (is_logo: bool, reason: str).
+        """
+        api_key = os.environ.get("OPENROUTER_API_KEY", "")
+        if not api_key:
+            logger.warning("OPENROUTER_API_KEY not set — skipping logo classification.")
+            return False, "OPENROUTER_API_KEY not configured"
+
+        try:
+            payload = json.dumps({
+                "model": "openai/gpt-4o-mini",
+                "messages": [{
+                    "role": "user",
+                    "content": [
+                        {
+                            "type": "text",
+                            "text": (
+                                "Is this image a company or enterprise logo / brand mark? "
+                                "A logo is a graphical symbol, wordmark, or icon that represents "
+                                "a company brand — typically found in document headers.\n"
+                                "It is NOT: a rubber stamp, a seal, a signature, a table, "
+                                "a chart, a decorative border, or a photo.\n\n"
+                                "Reply in this exact format:\n"
+                                "LOGO: yes or no\n"
+                                "REASON: one short sentence"
+                            ),
+                        },
+                        {
+                            "type": "image_url",
+                            "image_url": {"url": image_url, "detail": "low"},
+                        },
+                    ],
+                }],
+                "max_tokens": 50,
+            }).encode("utf-8")
+
+            req = Request(
+                "https://openrouter.ai/api/v1/chat/completions",
+                data=payload,
+                headers={
+                    "Authorization": f"Bearer {api_key}",
+                    "Content-Type": "application/json",
+                },
+            )
+            with urlopen(req, timeout=30) as resp:
+                body = json.loads(resp.read().decode("utf-8"))
+
+            answer = body["choices"][0]["message"]["content"].strip()
+            is_logo = "yes" in answer.lower().split("logo:")[-1].split("\n")[0].lower()
+            return is_logo, answer
+
+        except Exception as e:
+            logger.warning(f"Logo classification request failed: {e}")
+            return False, str(e)
+
+    def _download_as_base64(self, url: str) -> Optional[str]:
+        """Download image from presigned URL and return as a base64 data URI."""
+        try:
+            req = Request(url, headers={"User-Agent": "omnigence-template-engine/1.0"})
+            with urlopen(req, timeout=30) as resp:
+                data = resp.read()
+                content_type = resp.headers.get("Content-Type", "image/png")
+
+            # Determine MIME type for the data URI
+            if "png" in content_type:
+                mime = "image/png"
+            elif "jpeg" in content_type or "jpg" in content_type:
+                mime = "image/jpeg"
+            elif "gif" in content_type:
+                mime = "image/gif"
+            elif "svg" in content_type:
+                mime = "image/svg+xml"
+            else:
+                mime = "image/png"  # safe fallback
+
+            b64 = base64.b64encode(data).decode("ascii")
+            return f"data:{mime};base64,{b64}"
+
+        except Exception as e:
+            logger.warning(f"Failed to download logo image: {e}")
+            return None
 
     def _resolve_tier(self) -> str:
         raw = os.environ.get("LLAMAPARSE_MODE", "agentic").strip().lower()

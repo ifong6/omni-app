@@ -29,6 +29,10 @@ class IHTMLTransformer(ABC):
         """Normalizes and validates raw field data into Pydantic models."""
         pass
 
+    def inject_logo(self, html: str, logo_data_uri: str) -> str:
+        """Inject a company logo into the HTML document. Default: no-op."""
+        return html
+
 class ITemplateRepository(ABC):
     """Interface for the Loading Layer (Persistence)"""
 
