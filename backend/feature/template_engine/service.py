@@ -1,7 +1,13 @@
+"""
+Template Engine Service
+
+Orchestrates the template processing pipeline (Extract → Transform → Load)
+by delegating to specialized components.
+"""
 from typing import Optional, Tuple, Dict, Any, List
 from pathlib import Path
 from datetime import datetime
-import logging, json
+import logging
 
 from feature.template_engine.interfaces.base_interfaces import (
     IPDFParser,
@@ -19,9 +25,10 @@ from feature.template_engine.load.repositories.exceptions import (
     ValidationError,
 )
 from feature.template_engine.models.template_models import FormField
-from feature.template_engine.core.validation_service import ValidationService
+from feature.template_engine.validation.validation_service import ValidationService
 
 logger = logging.getLogger(__name__)
+
 
 class TemplateService:
     """
@@ -43,22 +50,6 @@ class TemplateService:
         self.document_hydrator = document_hydrator
         self.validation_service = validation_service
 
-    def _log_debug(self, location: str, message: str, data: Dict[str, Any]):
-        """Helper to maintain your specific debug logging format."""
-        try:
-            with open('/Users/keven/Desktop/omni-app/.cursor/debug.log', 'a') as f:
-                log_entry = {
-                    "sessionId": "debug-session",
-                    "runId": "run1",
-                    "hypothesisId": "C",
-                    "location": location,
-                    "message": message,
-                    "data": data
-                }
-                f.write(json.dumps(log_entry) + '\n')
-        except Exception as e:
-            logger.error(f"Failed to write to debug log: {e}")
-
     def create_template_from_pdf(
         self,
         pdf_path: Path,
@@ -66,45 +57,39 @@ class TemplateService:
         doc_type: str = "quotation",
         template_name: Optional[str] = None,
     ) -> Tuple[Dict[str, Any], int]:
-        
-        self._log_debug("TemplateService.py:create_template_from_pdf:entry", "create_template_from_pdf called", {
-            "pdf_path": str(pdf_path), "user_id": user_id, "doc_type": doc_type, "template_name": template_name
-        })
-
+        """
+        Orchestrates the template creation workflow following the E-T-L pattern:
+            1. Validates inputs.
+            2. Extract: Extracts structure from PDF using the IPDFParser.
+            3. Transform: Optimizes HTML and maps data.
+            4. Validate: Runs comprehensive validation on structure before load.
+            5. Load: Persists the new template definition.
+        """
         # Input Validation
         validation_error, status = self.validation_service.validate_doc_type(doc_type)
         if validation_error:
             return validation_error, status
 
         try:
-            self._log_debug("TemplateService.py:create_template_from_pdf:pdf_path_before_analyze", "PDF path before analyze_pdf_vision", {
-                "pdf_path": str(pdf_path)
-            })
-
-            # 1. Phase 1: Extract - Get raw structure from PDF per ETL plan
+            # 1. Extract - Get raw structure from PDF
             raw_structure = self.pdf_parser.analyze_pdf_vision(pdf_path)
             raw_html = raw_structure.get("layout_html", "")
             raw_fields = raw_structure.get("fields", [])
 
-            self._log_debug("TemplateService.py:create_template_from_pdf:raw_html_before_optimize", "Raw HTML before optimize_to_grid", {
-                "raw_html_length": len(raw_html)
-            })
-
-            # 2. Phase 2: Transform - Optimize HTML (Now high-fidelity ready)
+            # 2. Transform - Optimize HTML
             optimized_html = self.html_transformer.optimize_to_grid(raw_html)
-            # If extractor returned no fields (e.g. LlamaPDFParser returns []), derive from HTML
+            # If extractor returned no fields, derive from HTML
             if not raw_fields and hasattr(self.html_transformer, "extract_fields_from_html"):
                 raw_fields = self.html_transformer.extract_fields_from_html(optimized_html)
             validated_fields = self.html_transformer.map_to_pydantic(raw_fields)
 
-            # Phase 2b: Logo Injection — temporarily disabled for pitching / generic demos.
-            # Keeping this block commented makes it easy to re‑enable later without code changes.
+            # Logo Injection — temporarily disabled for pitching / generic demos.
             # logo_data_uri = raw_structure.get("logo_data_uri")
             # if logo_data_uri and hasattr(self.html_transformer, "inject_logo"):
             #     optimized_html = self.html_transformer.inject_logo(optimized_html, logo_data_uri)
             #     logger.info("Company logo injected into template HTML.")
 
-            # 3. Phase 3: Validate - Comprehensive validation before persisting 
+            # 3. Validate - Comprehensive validation before persisting
             validation_error, status = self.validation_service.validate_template_structure(
                 layout_html=optimized_html,
                 fields=validated_fields,
@@ -113,11 +98,7 @@ class TemplateService:
             if validation_error:
                 return validation_error, status
 
-            self._log_debug("TemplateService.py:create_template_from_pdf:before_save_template_definition", "Before saving template definition", {
-                "user_id": user_id, "optimized_html_length": len(optimized_html), "validated_fields_count": len(validated_fields)
-            })
-
-            # 4. Phase 4: Load - Persist the template definition
+            # 4. Load - Persist the template definition
             template_id = self.template_repo.save_template_definition(
                 user_id=user_id,
                 html=optimized_html,
@@ -129,10 +110,6 @@ class TemplateService:
             # 5. Return - Fetch and return the created template
             new_template = self.template_repo.fetch_template(template_id)
 
-            self._log_debug("TemplateService.py:create_template_from_pdf:exit", "create_template_from_pdf returning", {
-                "new_template_id": new_template.get("id"), "success": True
-            })
-            
             return {"success": True, "template": new_template}, 201
 
         except FileNotFoundError as e:
@@ -218,6 +195,10 @@ class TemplateService:
             logger.exception("Autofill process failed.")
             return {"error": f"An unexpected error occurred: {str(e)}"}, 500
 
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Use-case functions (thin wrappers for route handlers)
+# ─────────────────────────────────────────────────────────────────────────────
 
 def _get_template_service(
     template_repo: Optional[ITemplateRepository] = None,

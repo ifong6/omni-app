@@ -13,7 +13,7 @@ def is_valid_uuid(value: str) -> bool:
         return False
 from feature.template_engine.debug_loggers.extract_debug_helpers import log_extract_debug
 
-from .template_service import (
+from feature.template_engine.service import (
     extract_template_usecase,
     list_templates_usecase,
     get_template_usecase,

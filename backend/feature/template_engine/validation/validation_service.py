@@ -1,9 +1,6 @@
 from typing import Optional, Tuple, Dict, Any, List
-try:
-    from feature.template_engine.core.constants import VALID_DOC_TYPES
-except ImportError:
-    # Fallback for localized testing
-    VALID_DOC_TYPES = ["quotation", "purchase_order", "invoice"]
+
+from shared.constants import VALID_DOC_TYPES
 
 import re
 from bs4 import BeautifulSoup

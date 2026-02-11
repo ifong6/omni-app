@@ -3,7 +3,7 @@ from typing import List, Dict, Optional, Union, Any
 
 from feature.template_engine.interfaces.base_interfaces import ITemplateRepository
 from feature.template_engine.models.template_models import FormField
-from core.constants import VALID_DOMAINS, VALID_DOC_TYPES, VALID_FIELD_TYPES
+from shared.constants import VALID_DOMAINS, VALID_DOC_TYPES, VALID_FIELD_TYPES
 from .repo_client import SupabaseDB
 from .exceptions import TemplateRepositoryError, ValidationError
 from .dtos import TemplateFieldDTO
