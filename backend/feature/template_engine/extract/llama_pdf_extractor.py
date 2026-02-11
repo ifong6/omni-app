@@ -5,6 +5,7 @@ from urllib.request import urlopen, Request
 from bs4 import BeautifulSoup
 from feature.template_engine.interfaces.base_interfaces import IPDFParser
 from feature.template_engine.models.template_models import FormField
+from shared.constants import VALID_DOC_TYPES
 
 logger = logging.getLogger(__name__)
 
@@ -57,7 +58,11 @@ class LlamaPDFParser(IPDFParser):
         # 5. Final structural wrap
         html = f"<!doctype html><html><head><meta charset='utf-8'></head><body>{html_body}</body></html>"
 
-        result = {"layout_html": html, "fields": [], "doc_type": "quotation"}
+        # 6. Classify the document type from content
+        detected_doc_type = self._classify_doc_type(md_text)
+        logger.info(f"Detected document type: {detected_doc_type}")
+
+        result = {"layout_html": html, "fields": [], "doc_type": detected_doc_type}
         if logo_data_uri:
             result["logo_data_uri"] = logo_data_uri
         return result
@@ -234,6 +239,55 @@ class LlamaPDFParser(IPDFParser):
             out.append(line)
 
         return "\n".join(out)
+
+    # ------------------------------------------------------------------
+    # Document type classifier: scans the first ~500 chars of the
+    # markdown (where the title / heading lives) for known keywords.
+    # Falls back to "quotation" when nothing matches.
+    # ------------------------------------------------------------------
+    _DOC_TYPE_PATTERNS: Dict[str, List[re.Pattern]] = {
+        "invoice": [
+            re.compile(r"\b(tax\s+)?invoice\b", re.IGNORECASE),
+            re.compile(r"發票|发票", re.IGNORECASE),
+        ],
+        "purchase": [
+            re.compile(r"\bpurchase\s+order\b", re.IGNORECASE),
+            re.compile(r"\bP\.?O\.?\b"),                         # PO / P.O.
+            re.compile(r"采购订单|採購訂單|采购单|訂購單"),
+        ],
+        "receipt": [
+            re.compile(r"\breceipt\b", re.IGNORECASE),
+            re.compile(r"\b(official\s+)?receipt\b", re.IGNORECASE),
+            re.compile(r"收据|收據"),
+        ],
+        "quotation": [
+            re.compile(r"\bquot(ation|e)\b", re.IGNORECASE),
+            re.compile(r"報價單|報價|报价单|报价"),
+        ],
+    }
+
+    def _classify_doc_type(self, md_text: str) -> str:
+        """
+        Determine the document type by scanning the first portion of the
+        extracted markdown for known title keywords.
+
+        Checks invoice / purchase / receipt first because they are
+        more specific; quotation is checked last as the broadest match.
+        Falls back to "quotation" if nothing matches.
+        """
+        # Only scan the heading area — first ~600 chars is usually enough
+        head = md_text[:600]
+
+        # Order matters: check the more specific types before quotation
+        priority = ["invoice", "purchase", "receipt", "quotation"]
+
+        for doc_type in priority:
+            for pattern in self._DOC_TYPE_PATTERNS[doc_type]:
+                if pattern.search(head):
+                    return doc_type
+
+        logger.info("No document-type keyword found in heading area — defaulting to quotation.")
+        return "quotation"
 
     def _coerce_result_to_markdown(self, result: Any) -> str:
         """Fixes TypeError and captures missing header/body/footer segments."""

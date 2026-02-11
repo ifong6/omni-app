@@ -120,7 +120,7 @@ class TemplateStructure(BaseModel):
     This is the main extraction result from LlamaExtract.
     """
     doc_type: str = Field(
-        description="Document type based on title and content. Must be exactly one of: quotation, purchase-order, invoice, receipt, delivery-order"
+        description="Document type based on title and content. Must be exactly one of: quotation, purchase, invoice, receipt"
     )
     fields: List[FormField] = Field(
         description="List of extracted fields with actual values from the document."
@@ -140,7 +140,7 @@ class TemplateStructure(BaseModel):
 
     @validator('doc_type')
     def validate_doc_type(cls, v):
-        allowed_types = {'quotation', 'purchase-order', 'invoice', 'receipt', 'delivery-order'}
+        allowed_types = {'quotation', 'purchase', 'invoice', 'receipt'}
         if v not in allowed_types:
             raise ValueError(f"doc_type must be one of {allowed_types}")
         return v

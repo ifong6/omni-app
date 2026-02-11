@@ -3,7 +3,7 @@ from typing import List, Dict, Optional, Union, Any
 
 from feature.template_engine.interfaces.base_interfaces import ITemplateRepository
 from feature.template_engine.models.template_models import FormField
-from shared.constants import VALID_DOMAINS, VALID_DOC_TYPES, VALID_FIELD_TYPES
+from shared.constants import VALID_DOMAINS, VALID_DOC_TYPES, VALID_FIELD_TYPES, DOC_TYPE_TITLES
 from .repo_client import SupabaseDB
 from .exceptions import TemplateRepositoryError, ValidationError
 from .dtos import TemplateFieldDTO
@@ -19,7 +19,8 @@ class SupabaseTemplateRepository(ITemplateRepository):
     def save_template_definition(self, user_id: str, html: str, fields: List[FormField], name: Optional[str] = None, doc_type: str = "quotation") -> str:
         """Persists the Master Template and returns a unique ID."""
         if not name:
-            name = f"{doc_type.title()} Template"
+            doc_label = DOC_TYPE_TITLES.get(doc_type, doc_type.replace("-", " ").title())
+            name = doc_label
         
         
         template_data = {
@@ -159,8 +160,8 @@ class SupabaseTemplateRepository(ITemplateRepository):
     def create_from_structure(self, user_id: str, structure: Dict, name: Optional[str] = None) -> Dict:
         doc_type = structure.get("doc_type", "quotation")
         if doc_type not in VALID_DOC_TYPES: doc_type = "quotation"
-        doc_label = doc_type.replace("-", " ").title()
-        final_name = f"{doc_label} Template - {name}" if name else f"{doc_label} Template"
+        doc_label = DOC_TYPE_TITLES.get(doc_type, doc_type.replace("-", " ").title())
+        final_name = f"{doc_label} - {name}" if name else doc_label
         
         template = self.create(user_id=user_id, name=final_name, layout_html=structure.get("layout_html", ""), doc_type=doc_type)
         try:

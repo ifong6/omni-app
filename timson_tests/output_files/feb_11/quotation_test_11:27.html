@@ -1,0 +1,192 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1" name="viewport"/><style data-omnigence="base">
+:root {
+    --doc-bg: #F3F4F6;
+    --paper-bg: #FFFFFF;
+    --text-main: #111827;
+    --text-muted: #6B7280;
+    --border-color: #D1D5DB;
+}
+
+body { 
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans SC", "Microsoft YaHei", sans-serif; 
+    background-color: var(--doc-bg); 
+    background-image: radial-gradient(#D1D5DB 0.5px, transparent 0.5px);
+    background-size: 15px 15px;
+    margin: 0; padding: 20px 10px;
+    display: flex; flex-direction: column; align-items: center;
+    color: var(--text-main);
+}
+
+.document-page {
+    background: var(--paper-bg);
+    width: 100%; max-width: 850px; min-height: 1100px;
+    padding: 36px 40px; box-shadow: 0 10px 30px rgba(0,0,0,0.12);
+    box-sizing: border-box; margin-bottom: 20px;
+    position: relative; display: flex; flex-direction: column;
+}
+
+/* ── Document title (采购订单) ── */
+h1 { font-size: 22px; font-weight: 900; margin: 0 0 8px 0; }
+h2, h3 { margin: 0 0 4px 0; font-size: 13px; }
+
+/* ── Layout Tables (address/header grids — no <th>) ── */
+table { 
+    border-collapse: collapse; width: 100%; 
+    margin: 4px 0; font-size: 12px;
+}
+table:not(:has(th)) { border: none; margin-bottom: 4px; }
+table:not(:has(th)) td { border: none; padding: 2px 6px; vertical-align: top; line-height: 1.5; }
+
+/* ── Data Tables (payment terms, line items — has <th>) ── */
+th { 
+    background: #F9FAFB; color: var(--text-main); font-weight: 600; 
+    font-size: 11px; letter-spacing: 0.02em; 
+    border: 1px solid var(--border-color); padding: 5px 8px;
+}
+td { border: 1px solid var(--border-color); padding: 5px 8px; vertical-align: middle; }
+
+/* ── Footer (SAP codes, page numbers) ── */
+.doc-footer-text {
+    margin-top: auto; 
+    padding-top: 16px;
+    font-size: 9px;
+    color: var(--text-muted);
+    display: flex;
+    justify-content: space-between;
+    width: 100%;
+}
+
+/* ── Company Logo ── */
+.doc-logo {
+    display: block;
+    margin-left: auto;      /* right-align inside the cell */
+    margin-bottom: 4px;
+    max-height: 60px;
+    max-width: 200px;
+    object-fit: contain;
+}
+
+.doc-header-text { margin-bottom: 8px; font-weight: bold; font-size: 20px; letter-spacing: -0.01em; }
+
+p { margin: 0 0 4px 0; font-size: 12px; line-height: 1.5; }
+
+/* ── Ordered & Unordered Lists ── */
+ol, ul {
+    margin: 2px 0 6px 0;
+    padding-left: 22px;
+    font-size: 12px;
+    line-height: 1.6;
+}
+li {
+    margin-bottom: 1px;
+}
+li > p { margin: 0; }
+ol ol, ul ul, ol ul, ul ol {
+    margin: 1px 0;
+    padding-left: 18px;
+    font-size: 11.5px;
+}
+
+/* ── Bold Section Headers ── */
+strong { font-weight: 700; }
+
+/* ── Dense Text / Terms Blocks ── */
+.terms-block {
+    font-size: 11px;
+    line-height: 1.5;
+    text-align: justify;
+    margin: 4px 0;
+}
+
+/* ── Signature Grid ── */
+.signature-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px 32px;
+    margin-top: 12px;
+    font-size: 12px;
+}
+/* When each signature was originally on its own line, keep a single-column stack
+   to mirror the source document instead of forcing two signatures per row. */
+.signature-grid.single-column {
+    grid-template-columns: 1fr;
+}
+.signature-grid .sig-row {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    padding: 3px 0;
+}
+.signature-grid .sig-label {
+    font-weight: 700;
+    white-space: nowrap;
+}
+.signature-grid .sig-value {
+    flex: 1;
+    border-bottom: 1px solid var(--border-color);
+    min-width: 100px;
+    min-height: 18px;
+}
+</style></head><body><div class="document-page"><div class="doc-header-text"># 浚珀工程顧問有限公司
+CHUNPAK ENGINEERING CONSULTANCY, LTD.</div>
+<table style="width: 100%; border: none;">
+<tr>
+<td style="border: none; width: 50%; vertical-align: top;">
+      客戶： 長聯建築工程有限公司<br/>
+      地址：
+    </td>
+<td style="border: none; width: 50%; vertical-align: top; text-align: right;">
+      發票編號： INV-JCP- 25-43-1<br/>
+      日期： 2025-08-18
+    </td>
+</tr>
+</table>
+<h1>發票單 INVOICE SHEET</h1>
+<p>項目名稱：A3連接橋D匝道箱樑木模板支撐架計算</p>
+<table>
+<thead>
+<tr>
+<th style="text-align: center;">序號</th>
+<th style="text-align: center;">內容</th>
+<th style="text-align: center;">數量</th>
+<th style="text-align: center;">單位</th>
+<th style="text-align: left;">單價（澳門元）</th>
+<th style="text-align: left;">小計（澳門元）</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;">1</td>
+<td style="text-align: center;">A3連接橋D匝道箱樑木模板支撐架計算</td>
+<td style="text-align: center;">1</td>
+<td style="text-align: center;">Lot</td>
+<td style="text-align: left;">$7,000.00</td>
+<td style="text-align: left;">$7,000.00</td>
+</tr>
+<tr>
+<td colspan="5" style="text-align: right;"><b>合計（澳門元）：</b></td>
+<td style="text-align: center;"><b>$7,000.00</b></td>
+</tr>
+</tbody>
+</table>
+<p><strong>付款方式：</strong></p>
+<ul>
+<li>30天內支付, 支票抬頭：浚珀工程顧問有限公司</li>
+<li>或 轉帳到中國銀行澳門分行帳戶00183800250115531</li>
+</ul>
+<p><br/><br/>
+<br/><br/>
+<br/></p>
+<table style="width: 100%; border: none;">
+<tr>
+<td style="border: none; width: 60%;"></td>
+<td style="border: none; width: 40%; text-align: left;">
+<strong>姓名：</strong> TAI WAI KIT
+      <br/>
+<strong>日期：</strong> 2025-08-18
+    </td>
+</tr>
+</table>
+<div class="doc-footer-text">地址：澳門宋玉生廣場１８０號東南亞商業中心４樓Ａ  電話：(853)28530688  email:chunpak.consultancy@gmail.com</div>
+</div></body></html>

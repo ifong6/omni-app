@@ -18,7 +18,9 @@ VALID_DOMAINS: List[str] = [
 # Document types - what kind of document is being processed
 VALID_DOC_TYPES: List[str] = [
     "quotation",
-    # Future: "invoice", "receipt", "report"
+    "invoice",
+    "purchase",
+    "receipt",
 ]
 
 # Field types - data types for template fields
@@ -73,7 +75,7 @@ DOC_TYPE_TITLES: Dict[str, str] = {
     "quotation": "Quotation",
     "invoice": "Invoice",
     "receipt": "Receipt",
-    "purchase-order": "Purchase Order",
+    "purchase": "Purchase Order",
     "contract": "Contract",
 }
 

@@ -20,6 +20,7 @@ from feature.template_engine.service import (
     delete_template_usecase,
     autofill_usecase,
 )
+from shared.constants import VALID_DOC_TYPES
 from api.utils import allowed_file, save_upload_to_temp, cleanup_file
 
 
@@ -244,6 +245,6 @@ def templates_health():
         "status": "healthy",
         "service": "templates",
         "valid_domains": ["engineering_finance"],
-        "valid_doc_types": ["quotation"],
+        "valid_doc_types": VALID_DOC_TYPES,
         "valid_field_types": ["text", "date", "currency", "number", "table"],
     }), 200

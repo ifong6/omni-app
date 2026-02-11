@@ -65,16 +65,22 @@ class TemplateService:
             4. Validate: Runs comprehensive validation on structure before load.
             5. Load: Persists the new template definition.
         """
-        # Input Validation
-        validation_error, status = self.validation_service.validate_doc_type(doc_type)
-        if validation_error:
-            return validation_error, status
-
         try:
             # 1. Extract - Get raw structure from PDF
             raw_structure = self.pdf_parser.analyze_pdf_vision(pdf_path)
             raw_html = raw_structure.get("layout_html", "")
             raw_fields = raw_structure.get("fields", [])
+
+            # Use the doc_type detected by the extractor (keyword-based classification
+            # on the PDF heading).  The caller's value is only a fallback.
+            detected_doc_type = raw_structure.get("doc_type", doc_type)
+            logger.info(f"Using detected doc_type: {detected_doc_type} (caller passed: {doc_type})")
+            doc_type = detected_doc_type
+
+            # Validate the detected doc_type
+            validation_error, status = self.validation_service.validate_doc_type(doc_type)
+            if validation_error:
+                return validation_error, status
 
             # 2. Transform - Optimize HTML
             optimized_html = self.html_transformer.optimize_to_grid(raw_html)
