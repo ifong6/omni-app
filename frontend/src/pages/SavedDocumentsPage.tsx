@@ -1,136 +1,135 @@
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useEffect, useMemo, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   HiDocumentText,
   HiTrash,
   HiEye,
-  HiDownload,
   HiSearch,
   HiFilter,
   HiX,
   HiFolder,
 } from 'react-icons/hi'
-import {
-  loadAllDocuments,
-  deleteDocument,
-} from '../utils/documentStorage'
-import type { SavedDocument } from '../utils/documentStorage'
+import { useAuth } from '../auth/AuthContext'
 import DocumentFullViewModal from '../components/DocumentFullViewModal/DocumentFullViewModal'
+
+const API_BASE = 'http://localhost:5001/api'
+
+interface TemplateField {
+  id: string
+  key: string
+  label: string
+  field_type: string
+  section: string
+  order_index: number
+}
+
+interface Template {
+  id: string
+  user_id: string
+  name: string
+  doc_type: string
+  domain: string
+  layout_html: string | null
+  fields: TemplateField[]
+  created_at: string
+  updated_at: string
+}
 
 type FilterType = 'all' | 'quotation' | 'invoice' | 'receipt' | 'purchase' | 'contract'
 
 export default function SavedDocumentsPage() {
-  console.log('[SavedDocumentsPage] Component rendering')
   const navigate = useNavigate()
-  const [documents, setDocuments] = useState<SavedDocument[]>([])
+  const { user } = useAuth()
+  const [templates, setTemplates] = useState<Template[]>([])
   const [isLoading, setIsLoading] = useState(true)
   const [loadError, setLoadError] = useState<string | null>(null)
   const [searchQuery, setSearchQuery] = useState('')
   const [filterType, setFilterType] = useState<FilterType>('all')
-  const [selectedDoc, setSelectedDoc] = useState<SavedDocument | null>(null)
+  const [selectedTemplate, setSelectedTemplate] = useState<Template | null>(null)
   const [fullViewOpen, setFullViewOpen] = useState(false)
-  const [deleteConfirm, setDeleteConfirm] = useState<{ open: boolean; docId: string | null; docName: string }>({
+  const [deleteConfirm, setDeleteConfirm] = useState<{ open: boolean; id: string | null; name: string }>({
     open: false,
-    docId: null,
-    docName: '',
+    id: null,
+    name: '',
   })
 
-  useEffect(() => {
-    loadDocuments()
-  }, [])
-
-  const loadDocuments = async () => {
+  const loadTemplates = useCallback(async () => {
+    if (!user?.id) return
     try {
       setIsLoading(true)
       setLoadError(null)
-      const docs = await loadAllDocuments()
-      setDocuments(docs)
+      const res = await fetch(`${API_BASE}/templates?user_id=${encodeURIComponent(user.id)}`)
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}))
+        throw new Error(err.error || 'Failed to load templates')
+      }
+      const data = await res.json()
+      setTemplates(data.templates || [])
     } catch (error) {
-      console.error('Failed to load documents:', error)
-      setLoadError(error instanceof Error ? error.message : 'Failed to load documents')
+      console.error('Failed to load templates:', error)
+      setLoadError(error instanceof Error ? error.message : 'Failed to load templates')
     } finally {
       setIsLoading(false)
     }
-  }
+  }, [user?.id])
 
-  const filteredDocuments = useMemo(() => {
-    return documents.filter((doc) => {
-      // Filter by type
-      if (filterType !== 'all' && doc.docType !== filterType) {
+  useEffect(() => {
+    loadTemplates()
+  }, [loadTemplates])
+
+  const filteredTemplates = useMemo(() => {
+    return templates.filter((t) => {
+      if (filterType !== 'all' && t.doc_type !== filterType) {
         return false
       }
 
-      // Filter by search query
       if (searchQuery) {
         const query = searchQuery.toLowerCase()
-        const matchesName = doc.fileName.toLowerCase().includes(query)
-        const matchesTemplate = doc.templateName.toLowerCase().includes(query)
-        const matchesCompany = doc.fieldValues?.company_name?.toLowerCase().includes(query)
-        const matchesCustomer = doc.fieldValues?.customer_name?.toLowerCase().includes(query)
-        return matchesName || matchesTemplate || matchesCompany || matchesCustomer
+        return t.name.toLowerCase().includes(query) || t.doc_type.toLowerCase().includes(query)
       }
 
       return true
     })
-  }, [documents, filterType, searchQuery])
+  }, [templates, filterType, searchQuery])
 
-  const handleViewDocument = (doc: SavedDocument) => {
-    setSelectedDoc(doc)
+  const handleView = (t: Template) => {
+    setSelectedTemplate(t)
   }
 
   const handleClosePreview = () => {
-    setSelectedDoc(null)
+    setSelectedTemplate(null)
     setFullViewOpen(false)
   }
 
-  const handleDeleteClick = (doc: SavedDocument) => {
-    setDeleteConfirm({
-      open: true,
-      docId: doc.id,
-      docName: doc.fileName,
-    })
+  const handleDeleteClick = (t: Template) => {
+    setDeleteConfirm({ open: true, id: t.id, name: t.name })
   }
 
   const handleDeleteConfirm = async () => {
-    if (deleteConfirm.docId) {
+    if (deleteConfirm.id) {
       try {
-        await deleteDocument(deleteConfirm.docId)
-        setDocuments((prev) => prev.filter((d) => d.id !== deleteConfirm.docId))
-        if (selectedDoc?.id === deleteConfirm.docId) {
-          setSelectedDoc(null)
+        const res = await fetch(`${API_BASE}/templates/${deleteConfirm.id}`, { method: 'DELETE' })
+        if (!res.ok) throw new Error('Failed to delete')
+        setTemplates((prev) => prev.filter((t) => t.id !== deleteConfirm.id))
+        if (selectedTemplate?.id === deleteConfirm.id) {
+          setSelectedTemplate(null)
         }
       } catch (error) {
-        console.error('Failed to delete document:', error)
+        console.error('Failed to delete template:', error)
       }
     }
-    setDeleteConfirm({ open: false, docId: null, docName: '' })
+    setDeleteConfirm({ open: false, id: null, name: '' })
   }
 
   const handleDeleteCancel = () => {
-    setDeleteConfirm({ open: false, docId: null, docName: '' })
+    setDeleteConfirm({ open: false, id: null, name: '' })
   }
 
-  const handleDownloadHtml = (doc: SavedDocument) => {
-    if (!doc.html) return
-
-    const blob = new Blob([doc.html], { type: 'text/html' })
-    const url = URL.createObjectURL(blob)
-    const link = document.createElement('a')
-    link.href = url
-    link.download = `${doc.fileName.replace(/\.[^/.]+$/, '')}_filled.html`
-    document.body.appendChild(link)
-    link.click()
-    document.body.removeChild(link)
-    URL.revokeObjectURL(url)
-  }
-
-  const formatDate = (timestamp: number) => {
-    return new Date(timestamp).toLocaleDateString('en-US', {
+  const formatDate = (dateStr: string) => {
+    return new Date(dateStr).toLocaleDateString('en-US', {
       year: 'numeric',
       month: 'short',
       day: 'numeric',
-      hour: '2-digit',
-      minute: '2-digit',
     })
   }
 
@@ -152,7 +151,7 @@ export default function SavedDocumentsPage() {
   }
 
   const filterOptions: { value: FilterType; label: string }[] = [
-    { value: 'all', label: 'All Documents' },
+    { value: 'all', label: 'All Types' },
     { value: 'quotation', label: 'Quotations' },
     { value: 'invoice', label: 'Invoices' },
     { value: 'receipt', label: 'Receipts' },
@@ -178,10 +177,10 @@ export default function SavedDocumentsPage() {
           <div className="w-16 h-16 bg-red-100 rounded-full flex items-center justify-center mx-auto mb-4">
             <HiFolder className="text-3xl text-red-500" />
           </div>
-          <h2 className="text-xl font-semibold text-gray-900 mb-2">Failed to Load Documents</h2>
+          <h2 className="text-xl font-semibold text-gray-900 mb-2">Failed to Load</h2>
           <p className="text-gray-500 mb-6">{loadError}</p>
           <button
-            onClick={loadDocuments}
+            onClick={loadTemplates}
             className="px-6 py-2.5 bg-[#8B5CF6] text-white font-medium rounded-xl hover:bg-[#7C3AED] transition-colors"
           >
             Try Again
@@ -196,23 +195,22 @@ export default function SavedDocumentsPage() {
       <div className="max-w-7xl mx-auto">
         {/* Header */}
         <div className="mb-8">
-          <h1 className="text-3xl font-bold text-gray-900 mb-2">Saved Documents</h1>
+          <h1 className="text-3xl font-bold text-gray-900 mb-2">Documents</h1>
           <p className="text-gray-500">
-            View and manage your autofilled documents
+            Your available templates
           </p>
         </div>
 
         {/* Search and Filter Bar */}
         <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-4 mb-6">
           <div className="flex flex-col sm:flex-row gap-4">
-            {/* Search */}
             <div className="flex-1 relative">
               <HiSearch className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-lg" />
               <input
                 type="text"
                 value={searchQuery}
                 onChange={(e) => setSearchQuery(e.target.value)}
-                placeholder="Search by file name, template, company, or customer..."
+                placeholder="Search templates..."
                 className="w-full pl-10 pr-4 py-2.5 border border-gray-200 rounded-xl focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-shadow text-gray-900"
               />
               {searchQuery && (
@@ -225,7 +223,6 @@ export default function SavedDocumentsPage() {
               )}
             </div>
 
-            {/* Filter */}
             <div className="relative">
               <HiFilter className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-lg pointer-events-none" />
               <select
@@ -243,19 +240,19 @@ export default function SavedDocumentsPage() {
           </div>
         </div>
 
-        {/* Documents Grid/List */}
-        {filteredDocuments.length === 0 ? (
+        {/* Templates Grid */}
+        {filteredTemplates.length === 0 ? (
           <div className="bg-white rounded-2xl shadow-sm border border-gray-100 p-12 text-center">
             <HiFolder className="text-6xl text-gray-300 mx-auto mb-4" />
             <h3 className="text-xl font-semibold text-gray-900 mb-2">
-              {documents.length === 0 ? 'No Saved Documents' : 'No Matching Documents'}
+              {templates.length === 0 ? 'No Templates Yet' : 'No Matching Templates'}
             </h3>
             <p className="text-gray-500 mb-6">
-              {documents.length === 0
-                ? 'Documents you save from the Use Template page will appear here.'
+              {templates.length === 0
+                ? 'Create a template from the Library to get started.'
                 : 'Try adjusting your search or filter criteria.'}
             </p>
-            {documents.length === 0 && (
+            {templates.length === 0 && (
               <button
                 onClick={() => navigate('/library')}
                 className="px-6 py-2.5 bg-[#8B5CF6] text-white font-medium rounded-xl hover:bg-[#7C3AED] transition-colors"
@@ -266,9 +263,9 @@ export default function SavedDocumentsPage() {
           </div>
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-4">
-            {filteredDocuments.map((doc) => (
+            {filteredTemplates.map((t) => (
               <div
-                key={doc.id}
+                key={t.id}
                 className="bg-white rounded-2xl shadow-sm border border-gray-100 overflow-hidden hover:shadow-md transition-shadow"
               >
                 {/* Card Header */}
@@ -278,61 +275,60 @@ export default function SavedDocumentsPage() {
                       <HiDocumentText className="text-xl text-purple-600" />
                     </div>
                     <div className="flex-1 min-w-0">
-                      <h3 className="font-semibold text-gray-900 truncate" title={doc.fileName}>
-                        {doc.fileName}
+                      <h3 className="font-semibold text-gray-900 truncate" title={t.name}>
+                        {t.name}
                       </h3>
-                      <p className="text-sm text-gray-500 truncate" title={doc.templateName}>
-                        Template: {doc.templateName}
+                      <p className="text-sm text-gray-500">
+                        {t.fields?.length || 0} fields
                       </p>
                     </div>
                   </div>
                 </div>
 
-                {/* Card Body - Field Summary */}
+                {/* Card Body */}
                 <div className="p-4 space-y-2">
-                  <span className={`inline-block px-2.5 py-0.5 rounded-full text-xs font-medium capitalize ${getDocTypeColor(doc.docType)}`}>
-                    {doc.docType}
+                  <span className={`inline-block px-2.5 py-0.5 rounded-full text-xs font-medium capitalize ${getDocTypeColor(t.doc_type)}`}>
+                    {t.doc_type}
                   </span>
 
-                  {doc.fieldValues?.company_name && (
-                    <p className="text-sm text-gray-600">
-                      <span className="text-gray-400">Company:</span> {doc.fieldValues.company_name}
-                    </p>
-                  )}
-                  {doc.fieldValues?.customer_name && (
-                    <p className="text-sm text-gray-600">
-                      <span className="text-gray-400">Customer:</span> {doc.fieldValues.customer_name}
-                    </p>
-                  )}
-                  {(doc.fieldValues?.total_amount_mop || doc.fieldValues?.total_mop) && (
-                    <p className="text-sm font-semibold text-purple-600">
-                      Total: MOP {parseFloat(doc.fieldValues.total_amount_mop || doc.fieldValues.total_mop).toLocaleString(undefined, { minimumFractionDigits: 2 })}
-                    </p>
+                  {t.fields && t.fields.length > 0 && (
+                    <div className="flex flex-wrap gap-1 pt-1">
+                      {t.fields.slice(0, 4).map((f) => (
+                        <span key={f.id} className="px-2 py-0.5 bg-gray-50 text-gray-500 rounded text-xs">
+                          {f.label}
+                        </span>
+                      ))}
+                      {t.fields.length > 4 && (
+                        <span className="px-2 py-0.5 text-gray-400 text-xs">
+                          +{t.fields.length - 4} more
+                        </span>
+                      )}
+                    </div>
                   )}
 
                   <p className="text-xs text-gray-400 pt-2">
-                    Saved {formatDate(doc.savedAt)}
+                    Created {formatDate(t.created_at)}
                   </p>
                 </div>
 
                 {/* Card Actions */}
                 <div className="p-4 bg-gray-50 border-t border-gray-100 flex items-center gap-2">
                   <button
-                    onClick={() => handleViewDocument(doc)}
-                    className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 text-sm font-medium text-purple-700 bg-purple-100 rounded-lg hover:bg-purple-200 transition-colors"
+                    onClick={() => handleView(t)}
+                    disabled={!t.layout_html}
+                    className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 text-sm font-medium text-purple-700 bg-purple-100 rounded-lg hover:bg-purple-200 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
                   >
                     <HiEye className="text-lg" />
-                    View
+                    Preview
                   </button>
                   <button
-                    onClick={() => handleDownloadHtml(doc)}
-                    disabled={!doc.html}
-                    className="flex items-center justify-center gap-1.5 px-3 py-2 text-sm font-medium text-gray-700 bg-gray-100 rounded-lg hover:bg-gray-200 transition-colors disabled:opacity-50 disabled:cursor-not-allowed"
+                    onClick={() => navigate(`/use-template/${t.id}`, { state: { docType: t.doc_type } })}
+                    className="flex-1 flex items-center justify-center gap-1.5 px-3 py-2 text-sm font-medium text-white bg-[#8B5CF6] rounded-lg hover:bg-[#7C3AED] transition-colors"
                   >
-                    <HiDownload className="text-lg" />
+                    Use
                   </button>
                   <button
-                    onClick={() => handleDeleteClick(doc)}
+                    onClick={() => handleDeleteClick(t)}
                     className="flex items-center justify-center gap-1.5 px-3 py-2 text-sm font-medium text-red-600 bg-red-50 rounded-lg hover:bg-red-100 transition-colors"
                   >
                     <HiTrash className="text-lg" />
@@ -343,16 +339,14 @@ export default function SavedDocumentsPage() {
           </div>
         )}
 
-        {/* Document Preview Modal */}
-        {selectedDoc && (
+        {/* Template Preview Modal */}
+        {selectedTemplate && selectedTemplate.layout_html && (
           <div
             className="fixed inset-0 z-50 flex items-center justify-center p-4"
             onClick={handleClosePreview}
           >
-            {/* Backdrop */}
             <div className="absolute inset-0 bg-black/60 backdrop-blur-sm" />
 
-            {/* Modal */}
             <div
               className="relative max-w-6xl w-full max-h-[90vh] bg-white rounded-3xl shadow-2xl overflow-hidden flex flex-col"
               onClick={(e) => e.stopPropagation()}
@@ -360,17 +354,18 @@ export default function SavedDocumentsPage() {
               {/* Modal Header */}
               <div className="flex items-center justify-between px-6 py-4 border-b border-gray-100">
                 <div className="flex-1 min-w-0">
-                  <h2 className="text-xl font-semibold text-gray-900 truncate">{selectedDoc.fileName}</h2>
-                  <p className="text-sm text-gray-500">Template: {selectedDoc.templateName}</p>
+                  <h2 className="text-xl font-semibold text-gray-900 truncate">{selectedTemplate.name}</h2>
+                  <p className="text-sm text-gray-500 capitalize">{selectedTemplate.doc_type} &middot; {selectedTemplate.fields?.length || 0} fields</p>
                 </div>
                 <div className="flex items-center gap-2">
                   <button
-                    onClick={() => handleDownloadHtml(selectedDoc)}
-                    disabled={!selectedDoc.html}
-                    className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-gray-700 bg-gray-100 rounded-lg hover:bg-gray-200 transition-colors disabled:opacity-50"
+                    onClick={() => setFullViewOpen(true)}
+                    className="flex items-center gap-2 px-4 py-2 text-sm font-medium text-gray-700 bg-gray-100 rounded-lg hover:bg-gray-200 transition-colors"
                   >
-                    <HiDownload className="text-lg" />
-                    Download HTML
+                    <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                      <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4" />
+                    </svg>
+                    Full View
                   </button>
                   <button
                     onClick={handleClosePreview}
@@ -383,117 +378,31 @@ export default function SavedDocumentsPage() {
 
               {/* Modal Body */}
               <div className="flex-1 overflow-auto">
-                {/* Document Summary */}
-                <div className="p-6 bg-gradient-to-br from-purple-50 to-indigo-50 border-b border-gray-100">
-                  <h3 className="text-lg font-semibold text-gray-900 mb-4">Document Information</h3>
-                  <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
-                    <div>
-                      <p className="text-xs font-medium text-gray-500 uppercase tracking-wide">Type</p>
-                      <p className="text-sm font-semibold text-gray-900 mt-1 capitalize">{selectedDoc.docType}</p>
-                    </div>
-                    {selectedDoc.fieldValues?.company_name && (
-                      <div>
-                        <p className="text-xs font-medium text-gray-500 uppercase tracking-wide">Company</p>
-                        <p className="text-sm font-semibold text-gray-900 mt-1">{selectedDoc.fieldValues.company_name}</p>
-                      </div>
-                    )}
-                    {selectedDoc.fieldValues?.customer_name && (
-                      <div>
-                        <p className="text-xs font-medium text-gray-500 uppercase tracking-wide">Customer</p>
-                        <p className="text-sm font-semibold text-gray-900 mt-1">{selectedDoc.fieldValues.customer_name}</p>
-                      </div>
-                    )}
-                    {selectedDoc.fieldValues?.quotation_date && (
-                      <div>
-                        <p className="text-xs font-medium text-gray-500 uppercase tracking-wide">Date</p>
-                        <p className="text-sm font-semibold text-gray-900 mt-1">{selectedDoc.fieldValues.quotation_date}</p>
-                      </div>
-                    )}
-                    {(selectedDoc.fieldValues?.total_amount_mop || selectedDoc.fieldValues?.total_mop) && (
-                      <div>
-                        <p className="text-xs font-medium text-gray-500 uppercase tracking-wide">Total Amount</p>
-                        <p className="text-sm font-semibold text-purple-600 mt-1">
-                          MOP {parseFloat(selectedDoc.fieldValues.total_amount_mop || selectedDoc.fieldValues.total_mop).toLocaleString(undefined, { minimumFractionDigits: 2 })}
-                        </p>
-                      </div>
-                    )}
-                    <div>
-                      <p className="text-xs font-medium text-gray-500 uppercase tracking-wide">Saved</p>
-                      <p className="text-sm font-semibold text-gray-900 mt-1">{formatDate(selectedDoc.savedAt)}</p>
+                <div className="p-6">
+                  <div className="bg-gray-50 rounded-xl p-6">
+                    <div className="bg-white shadow-lg rounded-lg border border-gray-200 overflow-hidden max-w-4xl mx-auto">
+                      <iframe
+                        srcDoc={selectedTemplate.layout_html}
+                        className="w-full border-0"
+                        style={{ minHeight: '700px', height: 'auto', display: 'block' }}
+                        title="Template Preview"
+                        sandbox="allow-same-origin allow-scripts"
+                      />
                     </div>
                   </div>
                 </div>
 
-                {/* HTML Preview */}
-                {selectedDoc.html ? (
-                  <div className="p-6">
-                    <div className="flex items-center justify-end mb-3">
-                      <button
-                        onClick={() => setFullViewOpen(true)}
-                        className="flex items-center gap-2 px-3 py-1.5 text-sm font-medium text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors"
-                      >
-                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4" />
-                        </svg>
-                        Full View
-                      </button>
-                    </div>
-                    <div className="bg-gray-50 rounded-xl p-6">
-                      <div className="bg-white shadow-lg rounded-lg border border-gray-200 overflow-hidden max-w-4xl mx-auto">
-                        <iframe
-                          srcDoc={selectedDoc.html}
-                          className="w-full border-0"
-                          style={{ minHeight: '700px', height: 'auto', display: 'block' }}
-                          title="Document Preview"
-                          sandbox="allow-same-origin allow-scripts"
-                        />
-                      </div>
-                    </div>
-                  </div>
-                ) : (
-                  <div className="p-12 text-center">
-                    <HiDocumentText className="text-6xl text-gray-300 mx-auto mb-4" />
-                    <p className="text-gray-500">No HTML preview available for this document</p>
-                  </div>
-                )}
-
-                {/* Line Items */}
-                {selectedDoc.lineItems && selectedDoc.lineItems.length > 0 && (
+                {/* Fields List */}
+                {selectedTemplate.fields && selectedTemplate.fields.length > 0 && (
                   <div className="p-6 border-t border-gray-100">
-                    <h3 className="text-lg font-semibold text-gray-900 mb-4">Line Items</h3>
-                    <div className="overflow-x-auto">
-                      <table className="w-full">
-                        <thead className="bg-gray-50">
-                          <tr>
-                            <th className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase">#</th>
-                            <th className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase">Description</th>
-                            <th className="px-4 py-3 text-right text-xs font-semibold text-gray-600 uppercase">Qty</th>
-                            <th className="px-4 py-3 text-left text-xs font-semibold text-gray-600 uppercase">Unit</th>
-                            <th className="px-4 py-3 text-right text-xs font-semibold text-gray-600 uppercase">Unit Price</th>
-                            <th className="px-4 py-3 text-right text-xs font-semibold text-gray-600 uppercase">Subtotal</th>
-                          </tr>
-                        </thead>
-                        <tbody className="divide-y divide-gray-200">
-                          {selectedDoc.lineItems.map((item: any, index: number) => (
-                            <tr key={index} className="hover:bg-gray-50">
-                              <td className="px-4 py-3 text-sm text-gray-900">{item.line_no || item.item_no || index + 1}</td>
-                              <td className="px-4 py-3 text-sm text-gray-900">{item.description || item.item_description || '-'}</td>
-                              <td className="px-4 py-3 text-sm text-gray-900 text-right">{item.quantity || item.item_quantity || '-'}</td>
-                              <td className="px-4 py-3 text-sm text-gray-900">{item.unit || item.item_unit || '-'}</td>
-                              <td className="px-4 py-3 text-sm text-gray-900 text-right">
-                                {item.unit_price_mop || item.item_unit_price
-                                  ? parseFloat(item.unit_price_mop || item.item_unit_price).toLocaleString(undefined, { minimumFractionDigits: 2 })
-                                  : '-'}
-                              </td>
-                              <td className="px-4 py-3 text-sm text-gray-900 text-right">
-                                {item.subtotal_mop || item.item_subtotal
-                                  ? parseFloat(item.subtotal_mop || item.item_subtotal).toLocaleString(undefined, { minimumFractionDigits: 2 })
-                                  : '-'}
-                              </td>
-                            </tr>
-                          ))}
-                        </tbody>
-                      </table>
+                    <h3 className="text-lg font-semibold text-gray-900 mb-4">Template Fields</h3>
+                    <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+                      {selectedTemplate.fields.map((f) => (
+                        <div key={f.id} className="flex items-center gap-3 px-3 py-2 bg-gray-50 rounded-lg">
+                          <span className="px-2 py-0.5 text-xs font-medium bg-blue-100 text-blue-700 rounded capitalize">{f.field_type}</span>
+                          <span className="text-sm text-gray-900 truncate">{f.label}</span>
+                        </div>
+                      ))}
                     </div>
                   </div>
                 )}
@@ -502,10 +411,10 @@ export default function SavedDocumentsPage() {
           </div>
         )}
 
-        {selectedDoc?.html && (
+        {selectedTemplate?.layout_html && (
           <DocumentFullViewModal
-            html={selectedDoc.html}
-            title={selectedDoc.fileName}
+            html={selectedTemplate.layout_html}
+            title={selectedTemplate.name}
             isOpen={fullViewOpen}
             onClose={() => setFullViewOpen(false)}
           />
@@ -519,9 +428,9 @@ export default function SavedDocumentsPage() {
               onClick={handleDeleteCancel}
             />
             <div className="relative bg-white rounded-2xl p-6 shadow-xl max-w-sm w-full mx-4">
-              <h3 className="text-lg font-semibold text-gray-900 mb-2">Delete Document</h3>
+              <h3 className="text-lg font-semibold text-gray-900 mb-2">Delete Template</h3>
               <p className="text-sm text-gray-500 mb-6">
-                Are you sure you want to delete "{deleteConfirm.docName}"? This action cannot be undone.
+                Are you sure you want to delete "{deleteConfirm.name}"? This action cannot be undone.
               </p>
               <div className="flex items-center gap-3">
                 <button
