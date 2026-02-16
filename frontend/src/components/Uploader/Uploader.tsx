@@ -10,7 +10,7 @@ interface UploadedFile {
   conversions?: Record<string, { conversionType: string; data: any; html: string | null; convertedAt: number }>
 }
 
-type ConversionType = 'invoice' | 'quotation' | 'receipt' | 'purchase-order' | 'contract'
+type ConversionType = 'invoice' | 'quotation' | 'receipt' | 'purchase' | 'contract' | 'report'
 
 interface UploaderProps {
   mode?: 'upload' | 'create-template' | 'use-template'
@@ -46,7 +46,7 @@ const CONVERSION_OPTIONS: { value: ConversionType; label: string; icon: string }
   { value: 'invoice', label: 'Invoice', icon: '🧾' },
   { value: 'quotation', label: 'Quotation', icon: '📋' },
   { value: 'receipt', label: 'Receipt', icon: '🧾' },
-  { value: 'purchase-order', label: 'Purchase Order', icon: '📝' },
+  { value: 'purchase', label: 'Purchase Order', icon: '📝' },
   { value: 'contract', label: 'Contract', icon: '📄' },
 ]
 

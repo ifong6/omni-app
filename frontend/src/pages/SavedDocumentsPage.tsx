@@ -16,7 +16,7 @@ import {
 } from '../utils/documentStorage'
 import type { SavedDocument } from '../utils/documentStorage'
 
-type FilterType = 'all' | 'quotation' | 'invoice' | 'receipt' | 'purchase-order' | 'contract'
+type FilterType = 'all' | 'quotation' | 'invoice' | 'receipt' | 'purchase' | 'contract'
 
 export default function SavedDocumentsPage() {
   console.log('[SavedDocumentsPage] Component rendering')
@@ -139,7 +139,7 @@ export default function SavedDocumentsPage() {
         return 'bg-green-100 text-green-700'
       case 'receipt':
         return 'bg-orange-100 text-orange-700'
-      case 'purchase-order':
+      case 'purchase':
         return 'bg-blue-100 text-blue-700'
       case 'contract':
         return 'bg-gray-100 text-gray-700'
@@ -153,7 +153,7 @@ export default function SavedDocumentsPage() {
     { value: 'quotation', label: 'Quotations' },
     { value: 'invoice', label: 'Invoices' },
     { value: 'receipt', label: 'Receipts' },
-    { value: 'purchase-order', label: 'Purchase Orders' },
+    { value: 'purchase', label: 'Purchase Orders' },
     { value: 'contract', label: 'Contracts' },
   ]
 
