@@ -7,8 +7,15 @@ class IPDFParser(ABC):
     """Interface for the Extraction Layer"""
     
     @abstractmethod
-    def analyze_pdf_vision(self, pdf_path: Path, custom_prompt: Optional[str] = None) -> Dict[str, Any]:
-        """Extracts both layout_html and raw field data using Vision models."""
+    def analyze_pdf_vision(self, pdf_path: Path, custom_prompt: Optional[str] = None, doc_type: str = "quotation") -> Dict[str, Any]:
+        """Extracts both layout_html and raw field data using Vision models.
+        
+        Args:
+            pdf_path: Path to the PDF file.
+            custom_prompt: Optional override for the extraction prompt.
+            doc_type: Document type hint (quotation, invoice, purchase, receipt)
+                      used to select a tailored extraction prompt.
+        """
         pass
 
     @abstractmethod

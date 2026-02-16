@@ -21,12 +21,221 @@ class LlamaPDFParser(IPDFParser):
     High-fidelity PDF Parser using LlamaCloud.
     Integrated with latest SDK (agentic_options), Footer capture, and Logo extraction.
     """
+
+    # ------------------------------------------------------------------
+    # Doc-type-specific prompt fragments.
+    # Each type gets a tailored DOCUMENT-SPECIFIC section appended to the
+    # shared base prompt so the parser pays attention to the sections and
+    # layout conventions unique to that document type.
+    # ------------------------------------------------------------------
+    _BASE_PROMPT = """
+        Reproduce this document as faithfully as possible. Follow these rules:
+
+        LAYOUT — preserve original positioning:
+        1. Render the document title as an HTML heading tag: <h1>Title</h1>
+           Do NOT use markdown "#" syntax for headings — always use <h1> tags
+           so that no literal "#" characters appear in the output.
+        2. CENTERED CONTENT: If any text in the PDF is visually centered
+           (e.g. company name, document title, totals row, or section headings),
+           wrap it with <div style="text-align:center">...</div> or use
+           <p style="text-align:center"> to preserve the centering. This is
+           common for titles, company headers, and summary lines. Do NOT left-
+           align content that is centered in the original document.
+        3. CRITICAL — TWO-COLUMN / SIDE-BY-SIDE CONTENT:
+           Scan the ENTIRE page for any content that appears in parallel columns
+           (left block next to a right block). This is extremely common in business
+           documents and may occur MULTIPLE TIMES on a single page. Examples:
+           - Company info on the left, document metadata on the right
+           - Buyer/sender details on the left, supplier/recipient on the right
+           - Delivery address on the left, billing address on the right
+           - Any two labeled sections that sit at the same vertical position
+           For EACH pair of side-by-side blocks, render them as a two-column HTML
+           table WITHOUT borders, using <td style="vertical-align:top"> for each
+           column. Each column's internal content (multiple lines, labeled fields)
+           should be preserved inside its <td> cell. Do NOT flatten side-by-side
+           blocks into a single column — this destroys the document layout.
+        4. Short labeled fields that sit on a single line (e.g. "Payment Terms:",
+           "Validity:") should stay as plain "Label: value" text — do NOT wrap
+           them in a table unless they are part of a side-by-side pair.
+
+        TABLES:
+        5. Any tabular data (line items, pricing grids, payment schedules) must be
+           rendered as HTML tables with <thead>/<th> for headers and <tbody>/<td>
+           for data rows. Preserve every column — do not merge or drop columns.
+
+        NUMBERED ITEMS & LISTS:
+        6. Numbered notes or clauses (1) 2) 3), 1、2、3、, a. b. c., i. ii. iii.)
+           should each be on their own line as markdown ordered list items.
+        7. Sub-items (5.1., 5.2., 6.1.) should be indented with four spaces to
+           form nested lists.
+        8. Bullet-point lists (•, -, *, ·) → markdown unordered list items.
+
+        SECTION HEADERS:
+        9. Bold section titles should use markdown bold: **Section Title:**
+
+        SIGNATURES / APPROVALS:
+        10. Signature or approval lines should each be on their own line,
+            formatted as "**Label:** value".
+
+        FOOTER:
+        11. Capture any small text at the very bottom of the page (page numbers,
+            reference codes, legal disclaimers) as footer text.
+
+        GENERAL:
+        - Do NOT invent content that is not in the PDF.
+        - Preserve the original language (Chinese, English, mixed, etc.).
+        - Keep all whitespace, line breaks, and paragraph separations faithful
+          to the original document.
+    """
+
+    _DOC_TYPE_PROMPTS: Dict[str, str] = {
+        "quotation": """
+        DOCUMENT-SPECIFIC GUIDANCE — QUOTATION (報價單 / 报价单):
+        This is a quotation — a formal price offer from a company to a client/customer.
+        Documents may be in English, Chinese (Traditional or Simplified), or mixed.
+
+        TYPICAL LAYOUT (top to bottom):
+        1. HEADER — Title (報價單 / QUOTATION / Quote) + document metadata.
+           Often a two-column layout:
+           Left: company logo, company name (公司名稱), address (地址),
+                 phone (電話), fax (傳真), email.
+           Right: quotation number (報價編號), date (日期),
+                  validity/expiry (有效期), reference number (參考編號).
+           → Render as a borderless two-column HTML table if side-by-side.
+        2. CLIENT / RECIPIENT — "To:" / "致:", "Attn:" / "聯繫人:",
+           client name (客戶名稱), address, contact person.
+           May sit beside the header details or below them — preserve position.
+        3. PROJECT / SUBJECT — Project name (工程名稱 / 項目名稱), site address
+           (工地地址), scope description (工程範圍).
+        4. LINE ITEMS TABLE — The core pricing table. Common columns:
+           Item # (項次/編號), description (說明/描述), quantity (數量),
+           unit (單位), unit price (單價), subtotal (小計).
+           Preserve every column exactly as shown. Do not merge or omit any.
+        5. TOTALS — Subtotal (小計), discount (折扣), tax/VAT (稅),
+           grand total (總計 / 合計). Usually right-aligned below the line items.
+        6. TERMS & CONDITIONS (條款及細則 / 交易条款) — Payment terms (付款條件),
+           delivery terms (交貨條件), warranty (保養), validity period (有效期限),
+           special conditions. Often numbered clauses.
+        7. REMARKS / NOTES (備註 / 备注) — Exclusions, clarifications, notes.
+        8. SIGNATURES (簽署) — Prepared by (制單人 / 編制), approved by (批准 / 審核),
+           client acceptance (客戶確認). Each on its own line as **Label:** value.
+        """,
+
+        "invoice": """
+        DOCUMENT-SPECIFIC GUIDANCE — INVOICE (發票 / 发票):
+        This is an invoice — a billing document requesting payment for goods or services.
+        Documents may be in English, Chinese (Traditional or Simplified), or mixed.
+
+        TYPICAL LAYOUT (top to bottom):
+        1. HEADER — Title (發票 / INVOICE / TAX INVOICE / 增值稅發票) + company identity.
+           Often a two-column layout:
+           Left: company logo, company name (公司名稱), registration/tax ID
+                 (統一編號 / 稅號), address (地址).
+           Right: invoice number (發票號碼), invoice date (發票日期), due date.
+           → Render as a borderless two-column HTML table if side-by-side.
+        2. BILLING / SHIPPING — Very commonly two-column:
+           Left: "From" / company billing details (開票方).
+           Right: "Bill To" (帳單寄送 / 購買方) and/or "Ship To" (送貨地址)
+                  customer details.
+           → Must be a two-column table — do NOT stack into one column.
+        3. INVOICE DETAILS — Invoice number (發票號碼), invoice date (開票日期),
+           due date (到期日 / 付款期限), payment terms (付款條件, e.g. Net 30),
+           purchase order reference (訂單號), account number (帳號).
+        4. LINE ITEMS TABLE — Description (品名/說明), quantity (數量),
+           unit price (單價), amount (金額).
+           May include a tax column per line. Preserve all columns exactly.
+        5. TAX / TOTALS — Subtotal (小計), tax/VAT (稅額, with rate),
+           discounts (折扣), credits, total amount due (應付總額 / 合計).
+           Preserve the calculation structure and alignment.
+        6. PAYMENT INSTRUCTIONS (付款方式) — Bank name (銀行名稱),
+           account number (帳號), SWIFT/BIC, accepted payment methods.
+           Capture every detail precisely.
+        7. NOTES (備註) — Late payment penalties, early payment discounts, messages.
+        8. FOOTER — Company registration info, legal disclaimers.
+        """,
+
+        "purchase": """
+        DOCUMENT-SPECIFIC GUIDANCE — PURCHASE ORDER (采购订单 / 採購訂單 / 訂購單):
+        This is a purchase order (PO) — a buyer's formal order sent to a supplier/vendor.
+        Documents may be in English, Chinese (Traditional or Simplified), or mixed.
+
+        IMPORTANT: Purchase orders typically have MULTIPLE side-by-side sections
+        stacked vertically. You must detect and preserve ALL of them as separate
+        two-column HTML tables (borderless). Do not flatten any of them.
+
+        TYPICAL LAYOUT (top to bottom):
+        1. HEADER — Title (采购订单 / PURCHASE ORDER / 訂購單) + order metadata.
+           Often a two-column layout:
+           Left: company logo, document title.
+           Right: PO/order number (订单号 / 採購單號), order date (订单时间),
+                  delivery date (交货日期 / 交貨日期).
+           → Render as a borderless two-column HTML table if side-by-side.
+        2. BUYER / SUPPLIER — Almost always two-column:
+           Left: buyer/purchaser (采购方 / 買方) — company name, address (地址),
+                 contact person (联系人 / 聯繫人), phone (电话), fax (传真), email.
+           Right: supplier/vendor (供应商 / 供應商) — company name, address,
+                  contact person, phone, fax, email.
+           → MUST be rendered as a two-column HTML table. This is critical.
+        3. DELIVERY ADDRESS (交货地址 / 送貨地址) — May sit beside another block
+           (e.g. billing address) or stand alone. If side-by-side, use two-column table.
+           Includes: address, contact at site (联系人), receiving hours.
+        4. ORDER DETAILS — PO number, date, expected delivery date (交货日期),
+           shipping method (运输方式), shipping terms (FOB, CIF, etc.),
+           payment terms (付款条件 / 付款方式), supplier reference (供应商报价单号).
+        5. LINE ITEMS TABLE — The core order table. Common columns:
+           Item # (序号/项次), part/product code (物料编码), description (品名/描述),
+           quantity (数量), unit (单位), unit price (单价), line total (金额).
+           May include a specifications or remarks column. Preserve every column.
+        6. TOTALS — Subtotal (小计), shipping/freight (运费), tax (税额),
+           grand total (合计 / 总计).
+        7. PACKAGING / QUALITY (包装要求 / 品质要求) — Packaging requirements,
+           quality standards, inspection notes (检验要求). Keep as labeled text fields.
+        8. TERMS & CONDITIONS (条款及条件 / 交易条款) — Acceptance terms, cancellation,
+           warranty (保修), quality standards, penalty clauses. Often numbered.
+        9. APPROVAL SIGNATURES — Requested by (制单人), approved by (批准 / 审核),
+           authorized by (授权). Supplier acknowledgement (厂商核实 / 供应商确认).
+           Each on its own line as **Label:** value.
+        """,
+
+        "receipt": """
+        DOCUMENT-SPECIFIC GUIDANCE — RECEIPT (收據 / 收据):
+        This is a receipt — proof of payment for a completed transaction.
+        Documents may be in English, Chinese (Traditional or Simplified), or mixed.
+
+        TYPICAL LAYOUT (top to bottom):
+        1. HEADER — Company/store identity + receipt title. May be two-column:
+           Left: logo, company name (公司名稱), branch address (分店地址), phone (電話).
+           Right: "RECEIPT" / "OFFICIAL RECEIPT" (收據 / 正式收據) title,
+                  receipt number (收據編號), date/time (日期/時間).
+           → Render as a borderless two-column HTML table if side-by-side.
+        2. PAYER / CUSTOMER — "Received from" (茲收到) + customer name (客戶名稱),
+           customer ID, account number. May be minimal (single line) or a small block.
+        3. ITEMS / SERVICES — What was paid for (收費項目). May be a simple line
+           item table or just a text description with amounts. Preserve the format.
+        4. PAYMENT DETAILS (付款詳情) — Amount paid (已付金額),
+           payment method (付款方式: cash/現金, card/信用卡, cheque/支票, transfer/轉賬),
+           reference numbers (cheque #, card last 4 digits, transaction ID).
+        5. TOTALS — Subtotal (小計), tax (稅), total (總計), amount tendered (實收),
+           change given (找零/找回). For official receipts: total in words
+           (大寫金額, e.g. "澳門幣壹仟圓正").
+        6. ACKNOWLEDGEMENT — "Payment received with thanks" (款項收訖),
+           authorized signature (簽署 / 經手人), company stamp/seal area (公司蓋章).
+        7. FOOTER — Registration info, receipt validity notice, refund policy (退款政策).
+        """,
+    }
+
     VALID_TIERS = {"agentic", "agentic_plus", "cost_effective", "fast"}
 
     def __init__(self):
         self.llamacloud_available = LLAMACLOUD_AVAILABLE
 
-    def analyze_pdf_vision(self, pdf_path: Path, custom_prompt: Optional[str] = None) -> Dict[str, Any]:
+    def _build_prompt(self, doc_type: str) -> str:
+        """Build the full extraction prompt by combining the shared base with
+        doc-type-specific guidance. Falls back to quotation if unknown."""
+        specific = self._DOC_TYPE_PROMPTS.get(doc_type, self._DOC_TYPE_PROMPTS["quotation"])
+        return self._BASE_PROMPT + "\n" + specific
+
+    def analyze_pdf_vision(self, pdf_path: Path, custom_prompt: Optional[str] = None, doc_type: str = "quotation") -> Dict[str, Any]:
         if not pdf_path.exists():
             raise FileNotFoundError(f"PDF not found at {pdf_path}")
 
@@ -36,7 +245,7 @@ class LlamaPDFParser(IPDFParser):
             )
 
         # 1. Get structured markdown/HTML + embedded images from LlamaCloud (single API call)
-        md_text, parse_result = self._parse_pdf(pdf_path)
+        md_text, parse_result = self._parse_pdf(pdf_path, doc_type=doc_type)
 
         # 2. Extract company logo from embedded images via GPT-4o-mini classification
         logo_data_uri = self._extract_logo(parse_result)
@@ -60,18 +269,19 @@ class LlamaPDFParser(IPDFParser):
 
         # 6. Classify the document type from content
         detected_doc_type = self._classify_doc_type(md_text)
-        logger.info(f"Detected document type: {detected_doc_type}")
+        logger.info(f"Detected document type: {detected_doc_type} (prompt was for: {doc_type})")
 
         result = {"layout_html": html, "fields": [], "doc_type": detected_doc_type}
         if logo_data_uri:
             result["logo_data_uri"] = logo_data_uri
         return result
 
-    def _parse_pdf(self, pdf_path: Path) -> Tuple[str, Any]:
+    def _parse_pdf(self, pdf_path: Path, doc_type: str = "quotation") -> Tuple[str, Any]:
         """
         Parse PDF via LlamaCloud in a single API call.
         Returns (markdown_text, raw_parse_result) so callers can access
         both the text content and the embedded image metadata.
+        Uses doc_type to select a tailored extraction prompt.
         """
         api_key = os.environ.get("LLAMA_CLOUD_API_KEY")
         if not api_key: raise RuntimeError("LLAMA_CLOUD_API_KEY must be set.")
@@ -79,56 +289,8 @@ class LlamaPDFParser(IPDFParser):
         tier = self._resolve_tier()
         client = LlamaCloud(api_key=api_key)
 
-        # UI/UX GUIDANCE: Universal document parsing prompt — works for any
-        # quotation, purchase order, invoice, receipt, or similar business doc.
-        guidance = """
-        Reproduce this document as faithfully as possible. Follow these rules:
-
-        LAYOUT — preserve original positioning:
-        1. Render the document title (e.g. 采购订单, 報價單, QUOTATION, INVOICE,
-           Purchase Order, etc.) as a top-level markdown heading: # Title
-        2. If the PDF has side-by-side blocks (e.g. sender on the left, recipient
-           on the right, or order details vs. company info), render them as a
-           two-column HTML table WITHOUT borders.  Keep the left/right positions
-           exactly as they appear in the original PDF.
-        3. Short labeled fields that sit on a single line (e.g. "包装要求:",
-           "Payment Terms:", "Validity:") should stay as plain "Label: value"
-           text — do NOT wrap them in a table.
-
-        TABLES:
-        4. Any tabular data in the PDF (line items, payment terms, pricing grids)
-           must be rendered as HTML tables with <thead>/<th> for headers and
-           <tbody>/<td> for data rows.
-
-        NUMBERED ITEMS & LISTS:
-        5. Numbered notes or clauses (using 1) 2) 3), or 1、2、3、, or a. b. c.,
-           or i. ii. iii., etc.) should each be on their own line, output as
-           markdown ordered list items: "1. ...", "2. ...".
-        6. Sub-items (e.g. 5.1., 5.2., 6.1., a.1, etc.) should be indented
-           with four spaces to form nested lists.
-        7. Bullet-point lists (•, -, *, ·) should be output as markdown
-           unordered list items: "- item".
-
-        SECTION HEADERS:
-        8. Bold section titles (备注, 交易条款, Terms & Conditions, Notes,
-           Remarks, Payment, Signatures, etc.) should use markdown bold:
-           **Section Title:**
-
-        SIGNATURES / APPROVALS:
-        9. Signature or approval lines (e.g. 制单人:, Approved by:, Signature:,
-           审核:, Client:, 厂商核实:, Authorized by:, etc.) should each be on
-           its own line, formatted as "**Label:** value".
-
-        FOOTER:
-        10. Capture any small text at the very bottom of the page (page numbers,
-            reference codes, legal disclaimers) as footer text.
-
-        GENERAL:
-        - Do NOT invent content that is not in the PDF.
-        - Preserve the original language (Chinese, English, mixed, etc.).
-        - Keep all whitespace, line breaks, and paragraph separations faithful
-          to the original document.
-        """
+        guidance = self._build_prompt(doc_type)
+        logger.info(f"Using {doc_type}-specific extraction prompt")
 
         output_options = {
             "markdown": {

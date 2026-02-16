@@ -66,8 +66,8 @@ class TemplateService:
             5. Load: Persists the new template definition.
         """
         try:
-            # 1. Extract - Get raw structure from PDF
-            raw_structure = self.pdf_parser.analyze_pdf_vision(pdf_path)
+            # 1. Extract - Get raw structure from PDF (pass doc_type for tailored prompt)
+            raw_structure = self.pdf_parser.analyze_pdf_vision(pdf_path, doc_type=doc_type)
             raw_html = raw_structure.get("layout_html", "")
             raw_fields = raw_structure.get("fields", [])
 
