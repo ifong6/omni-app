@@ -1,6 +1,11 @@
-# core/constants.py
+"""
+Deprecated — All constants are now defined in shared.constants.
 
-VALID_DOMAINS = {"engineering_finance", "healthcare", "logistics", "retail"}
-VALID_SERVICE_LINES = {"design", "consulting", "implementation", "audit"}
-VALID_DOC_TYPES = {"quotation", "invoice", "report","contract", "purchase", "receipt"}
-VALID_FIELD_TYPES = {"text", "number", "date", "table", "checkbox", "select"}
+This file re-exports for backward compatibility only.
+Import from shared.constants directly in new code.
+"""
+from shared.constants import (
+    VALID_DOMAINS,
+    VALID_DOC_TYPES,
+    VALID_FIELD_TYPES,
+)

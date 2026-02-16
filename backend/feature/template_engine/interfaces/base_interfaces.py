@@ -2,12 +2,13 @@ from abc import ABC, abstractmethod
 from pathlib import Path
 from typing import Dict, Any, List, Optional
 from ..models.template_models import TemplateStructure, FormField
+from shared.constants import DEFAULT_DOC_TYPE
 
 class IPDFParser(ABC):
     """Interface for the Extraction Layer"""
     
     @abstractmethod
-    def analyze_pdf_vision(self, pdf_path: Path, custom_prompt: Optional[str] = None, doc_type: str = "quotation") -> Dict[str, Any]:
+    def analyze_pdf_vision(self, pdf_path: Path, custom_prompt: Optional[str] = None, doc_type: str = DEFAULT_DOC_TYPE) -> Dict[str, Any]:
         """Extracts both layout_html and raw field data using Vision models.
         
         Args:

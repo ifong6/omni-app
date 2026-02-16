@@ -3,6 +3,8 @@ from pydantic import BaseModel, Field, validator
 import re
 import datetime
 
+from shared.constants import DEFAULT_FIELD_TYPE, VALID_DOC_TYPES
+
 
 class TableColumn(BaseModel):
     """A single column in a table field, extracted from the document's table headers."""
@@ -16,13 +18,13 @@ class FormField(BaseModel):
     value: str = Field(description="The value text extracted")
     key: str = Field(description="English snake_case key")
     field_type: str = Field(
-        default="text",
+        default=DEFAULT_FIELD_TYPE,
         description="Field data type inferred by the extractor. Must be one of: text, number, date, currency"
     )
 
     @validator('value', pre=True, always=True)
     def validate_value_type(cls, v, values, **kwargs):
-        field_type = values.get('field_type', 'text')
+        field_type = values.get('field_type', DEFAULT_FIELD_TYPE)
         
         if v is None:
             return v
@@ -140,9 +142,8 @@ class TemplateStructure(BaseModel):
 
     @validator('doc_type')
     def validate_doc_type(cls, v):
-        allowed_types = {'quotation', 'purchase', 'invoice', 'receipt'}
-        if v not in allowed_types:
-            raise ValueError(f"doc_type must be one of {allowed_types}")
+        if v not in VALID_DOC_TYPES:
+            raise ValueError(f"doc_type must be one of {VALID_DOC_TYPES}")
         return v
     
     def to_dict(self) -> Dict:

@@ -3,6 +3,7 @@ from typing import Iterable, List, Dict, Optional
 from bs4 import BeautifulSoup
 from feature.template_engine.interfaces.base_interfaces import IHTMLTransformer
 from feature.template_engine.models.template_models import FormField
+from shared.constants import DEFAULT_FIELD_TYPE, VALID_FIELD_TYPES
 
 
 def _slug(key: str) -> str:
@@ -23,7 +24,7 @@ def _infer_field_type_from_label(label: str) -> str:
         return "currency"
     if any(k in lower for k in ("数量", "quantity", "number")):
         return "number"
-    return "text"
+    return DEFAULT_FIELD_TYPE
 
 # Staff UI/UX Designer Professional Design System
 # Spacing tuned to match dense Chinese business documents (purchase orders, invoices).
@@ -500,9 +501,9 @@ class HTMLPostprocessor(IHTMLTransformer):
                 label = (el.find_previous_sibling().get_text(separator=" ", strip=True) or "")[:80]
             if not label:
                 label = key.replace("_", " ").title()
-            field_type = (el.get("data-field-type") or "text").strip().lower()
-            if field_type not in ("text", "date", "currency", "number", "table"):
-                field_type = "text"
+            field_type = (el.get("data-field-type") or DEFAULT_FIELD_TYPE).strip().lower()
+            if field_type not in VALID_FIELD_TYPES:
+                field_type = DEFAULT_FIELD_TYPE
             out.append({"key": key, "label": label, "value": "", "field_type": field_type})
 
         # 2. Tables WITHOUT thead: treat cells like "订单号: value" or "付款方式:" as single fields
@@ -579,9 +580,9 @@ class HTMLPostprocessor(IHTMLTransformer):
         for index, f in enumerate(raw_fields or []):
             if not isinstance(f, dict): continue
             key = f.get("key") or f"field_{index}"
-            field_type = (f.get("field_type") or "text").strip().lower()
-            if field_type not in ("text", "date", "currency", "number", "table"):
-                field_type = "text"
+            field_type = (f.get("field_type") or DEFAULT_FIELD_TYPE).strip().lower()
+            if field_type not in VALID_FIELD_TYPES:
+                field_type = DEFAULT_FIELD_TYPE
             validated.append(FormField(
                 key=key,
                 label=f.get("label") or key,

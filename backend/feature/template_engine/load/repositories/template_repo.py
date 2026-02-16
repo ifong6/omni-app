@@ -3,7 +3,15 @@ from typing import List, Dict, Optional, Union, Any
 
 from feature.template_engine.interfaces.base_interfaces import ITemplateRepository
 from feature.template_engine.models.template_models import FormField
-from shared.constants import VALID_DOMAINS, VALID_DOC_TYPES, VALID_FIELD_TYPES, DOC_TYPE_TITLES
+from shared.constants import (
+    VALID_DOMAINS,
+    VALID_DOC_TYPES,
+    VALID_FIELD_TYPES,
+    DOC_TYPE_TITLES,
+    DEFAULT_DOC_TYPE,
+    DEFAULT_DOMAIN,
+    DEFAULT_FIELD_TYPE,
+)
 from .repo_client import SupabaseDB
 from .exceptions import TemplateRepositoryError, ValidationError
 from .dtos import TemplateFieldDTO
@@ -16,7 +24,7 @@ class SupabaseTemplateRepository(ITemplateRepository):
     def __init__(self, db: SupabaseDB):
         self.db = db
 
-    def save_template_definition(self, user_id: str, html: str, fields: List[FormField], name: Optional[str] = None, doc_type: str = "quotation") -> str:
+    def save_template_definition(self, user_id: str, html: str, fields: List[FormField], name: Optional[str] = None, doc_type: str = DEFAULT_DOC_TYPE) -> str:
         """Persists the Master Template and returns a unique ID."""
         if not name:
             doc_label = DOC_TYPE_TITLES.get(doc_type, doc_type.replace("-", " ").title())
@@ -28,7 +36,7 @@ class SupabaseTemplateRepository(ITemplateRepository):
             "name": name,
             "layout_html": html,
             "doc_type": doc_type,
-            "domain": "engineering_finance" # default
+            "domain": DEFAULT_DOMAIN
         }
         
         created_template = self._execute_query("insert", "templates", data=template_data)
@@ -85,7 +93,7 @@ class SupabaseTemplateRepository(ITemplateRepository):
         if value not in valid_set:
             raise ValidationError(f"Invalid {name} '{value}'. Valid values: {valid_set}")
     
-    def create(self, user_id: str, name: str, layout_html: str, domain: str = "engineering_finance", doc_type: str = "quotation") -> Dict:
+    def create(self, user_id: str, name: str, layout_html: str, domain: str = DEFAULT_DOMAIN, doc_type: str = DEFAULT_DOC_TYPE) -> Dict:
         self._validate_enum(domain, VALID_DOMAINS, "domain")
         self._validate_enum(doc_type, VALID_DOC_TYPES, "doc_type")
         
@@ -105,7 +113,7 @@ class SupabaseTemplateRepository(ITemplateRepository):
         template = self.get(template_id)
         return self._enrich_template(template) if template else None
     
-    def get_by_user(self, user_id: str, doc_type: Optional[str] = None, domain: str = "engineering_finance") -> List[Dict]:
+    def get_by_user(self, user_id: str, doc_type: Optional[str] = None, domain: str = DEFAULT_DOMAIN) -> List[Dict]:
         filters = {"user_id": user_id, "domain": domain}
         if doc_type:
             self._validate_enum(doc_type, VALID_DOC_TYPES, "doc_type")
@@ -135,7 +143,7 @@ class SupabaseTemplateRepository(ITemplateRepository):
         results = []
         for idx, item in enumerate(fields):
             if isinstance(item, dict):
-                field_type = item.get("field_type", "text")
+                field_type = item.get("field_type", DEFAULT_FIELD_TYPE)
                 self._validate_enum(field_type, VALID_FIELD_TYPES, "field_type")
                 
                 metadata = item.get("metadata", {}).copy()
@@ -158,8 +166,8 @@ class SupabaseTemplateRepository(ITemplateRepository):
         return results
 
     def create_from_structure(self, user_id: str, structure: Dict, name: Optional[str] = None) -> Dict:
-        doc_type = structure.get("doc_type", "quotation")
-        if doc_type not in VALID_DOC_TYPES: doc_type = "quotation"
+        doc_type = structure.get("doc_type", DEFAULT_DOC_TYPE)
+        if doc_type not in VALID_DOC_TYPES: doc_type = DEFAULT_DOC_TYPE
         doc_label = DOC_TYPE_TITLES.get(doc_type, doc_type.replace("-", " ").title())
         final_name = f"{doc_label} - {name}" if name else doc_label
         
@@ -172,7 +180,7 @@ class SupabaseTemplateRepository(ITemplateRepository):
             self.delete(template["id"])
             raise TemplateRepositoryError(f"Failed to process structure. Rolled back template creation. Error: {str(e)}") from e
 
-    def find_matching(self, user_id: str, doc_type: str = "quotation", domain: str = "engineering_finance") -> Optional[Dict]:
+    def find_matching(self, user_id: str, doc_type: str = DEFAULT_DOC_TYPE, domain: str = DEFAULT_DOMAIN) -> Optional[Dict]:
         templates = self.get_by_user(user_id=user_id, doc_type=doc_type, domain=domain)
         return templates[0] if templates else None
 
@@ -187,17 +195,19 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
+_DEFAULT_TPL_SCHEMA = "user_template_quotation"
+
 def _get_default_repo() -> SupabaseTemplateRepository:
     """Get a default repository instance."""
-    schema = os.getenv("TPL_SCHEMA", "user_template_quotation").strip()
+    schema = os.getenv("TPL_SCHEMA", _DEFAULT_TPL_SCHEMA).strip()
     if not schema:
-        schema = "user_template_quotation"
+        schema = _DEFAULT_TPL_SCHEMA
     db = SupabaseDB(schema=schema)
     return SupabaseTemplateRepository(db)
 
 
 def create_template(user_id: str, name: str, layout_html: str, 
-                    domain: str = "engineering_finance", doc_type: str = "quotation") -> Dict:
+                    domain: str = DEFAULT_DOMAIN, doc_type: str = DEFAULT_DOC_TYPE) -> Dict:
     return _get_default_repo().create(user_id, name, layout_html, domain, doc_type)
 
 
@@ -214,7 +224,7 @@ def get_template_with_fields(template_id: str) -> Optional[Dict]:
 
 
 def get_templates_by_user(user_id: str, doc_type: Optional[str] = None, 
-                           domain: str = "engineering_finance") -> List[Dict]:
+                           domain: str = DEFAULT_DOMAIN) -> List[Dict]:
     return _get_default_repo().get_by_user(user_id, doc_type, domain)
 
 
@@ -238,5 +248,5 @@ def create_template_from_structure(user_id: str, structure: Dict,
 
 
 def find_matching_template(user_id: str, 
-                           doc_type: str = "quotation", domain: str = "engineering_finance") -> Optional[Dict]:
+                           doc_type: str = DEFAULT_DOC_TYPE, domain: str = DEFAULT_DOMAIN) -> Optional[Dict]:
     return _get_default_repo().find_matching(user_id, doc_type, domain)

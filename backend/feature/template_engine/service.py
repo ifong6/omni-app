@@ -26,6 +26,7 @@ from feature.template_engine.load.repositories.exceptions import (
 )
 from feature.template_engine.models.template_models import FormField
 from feature.template_engine.validation.validation_service import ValidationService
+from shared.constants import DEFAULT_DOC_TYPE
 
 logger = logging.getLogger(__name__)
 
@@ -54,7 +55,7 @@ class TemplateService:
         self,
         pdf_path: Path,
         user_id: str,
-        doc_type: str = "quotation",
+        doc_type: str = DEFAULT_DOC_TYPE,
         template_name: Optional[str] = None,
     ) -> Tuple[Dict[str, Any], int]:
         """
@@ -149,7 +150,7 @@ class TemplateService:
             validation_error, status = self.validation_service.validate_template_structure(
                 layout_html=template.get("layout_html", ""),
                 fields=template.get("fields", []),
-                doc_type=template.get("doc_type", "quotation")
+                doc_type=template.get("doc_type", DEFAULT_DOC_TYPE)
             )
             if validation_error:
                 return validation_error, status
@@ -221,7 +222,7 @@ def _get_template_service(
 def extract_template_usecase(
     pdf_path: Path,
     user_id: str,
-    doc_type: str = "quotation",
+    doc_type: str = DEFAULT_DOC_TYPE,
     template_name: Optional[str] = None,
 ) -> Tuple[Dict[str, Any], int]:
     service = _get_template_service()
@@ -283,7 +284,7 @@ def delete_template_usecase(template_id: str) -> Tuple[Dict[str, Any], int]:
 def autofill_usecase(
     pdf_path: Path,
     user_id: str,
-    doc_type: str = "quotation",
+    doc_type: str = DEFAULT_DOC_TYPE,
     template_id: Optional[str] = None,
 ) -> Tuple[Dict[str, Any], int]:
     try:

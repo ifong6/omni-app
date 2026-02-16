@@ -5,7 +5,19 @@ from urllib.request import urlopen, Request
 from bs4 import BeautifulSoup
 from feature.template_engine.interfaces.base_interfaces import IPDFParser
 from feature.template_engine.models.template_models import FormField
-from shared.constants import VALID_DOC_TYPES
+from shared.constants import (
+    VALID_DOC_TYPES,
+    DEFAULT_DOC_TYPE,
+    DOC_TYPE_PRIORITY,
+    DOC_TYPE_SCAN_CHARS,
+    LOGO_CLASSIFY_MAX_TOKENS,
+    LOGO_CLASSIFY_MODEL,
+    OPENROUTER_API_URL,
+    API_TIMEOUT_SECONDS,
+    USER_AGENT,
+    LLAMAPARSE_DEFAULT_TIER,
+    LLAMAPARSE_VALID_TIERS,
+)
 
 logger = logging.getLogger(__name__)
 
@@ -224,18 +236,18 @@ class LlamaPDFParser(IPDFParser):
         """,
     }
 
-    VALID_TIERS = {"agentic", "agentic_plus", "cost_effective", "fast"}
+    VALID_TIERS = LLAMAPARSE_VALID_TIERS
 
     def __init__(self):
         self.llamacloud_available = LLAMACLOUD_AVAILABLE
 
     def _build_prompt(self, doc_type: str) -> str:
         """Build the full extraction prompt by combining the shared base with
-        doc-type-specific guidance. Falls back to quotation if unknown."""
-        specific = self._DOC_TYPE_PROMPTS.get(doc_type, self._DOC_TYPE_PROMPTS["quotation"])
+        doc-type-specific guidance. Falls back to DEFAULT_DOC_TYPE if unknown."""
+        specific = self._DOC_TYPE_PROMPTS.get(doc_type, self._DOC_TYPE_PROMPTS[DEFAULT_DOC_TYPE])
         return self._BASE_PROMPT + "\n" + specific
 
-    def analyze_pdf_vision(self, pdf_path: Path, custom_prompt: Optional[str] = None, doc_type: str = "quotation") -> Dict[str, Any]:
+    def analyze_pdf_vision(self, pdf_path: Path, custom_prompt: Optional[str] = None, doc_type: str = DEFAULT_DOC_TYPE) -> Dict[str, Any]:
         if not pdf_path.exists():
             raise FileNotFoundError(f"PDF not found at {pdf_path}")
 
@@ -276,7 +288,7 @@ class LlamaPDFParser(IPDFParser):
             result["logo_data_uri"] = logo_data_uri
         return result
 
-    def _parse_pdf(self, pdf_path: Path, doc_type: str = "quotation") -> Tuple[str, Any]:
+    def _parse_pdf(self, pdf_path: Path, doc_type: str = DEFAULT_DOC_TYPE) -> Tuple[str, Any]:
         """
         Parse PDF via LlamaCloud in a single API call.
         Returns (markdown_text, raw_parse_result) so callers can access
@@ -435,21 +447,17 @@ class LlamaPDFParser(IPDFParser):
 
         Checks invoice / purchase / receipt first because they are
         more specific; quotation is checked last as the broadest match.
-        Falls back to "quotation" if nothing matches.
+        Falls back to DEFAULT_DOC_TYPE if nothing matches.
         """
-        # Only scan the heading area — first ~600 chars is usually enough
-        head = md_text[:600]
+        head = md_text[:DOC_TYPE_SCAN_CHARS]
 
-        # Order matters: check the more specific types before quotation
-        priority = ["invoice", "purchase", "receipt", "quotation"]
-
-        for doc_type in priority:
+        for doc_type in DOC_TYPE_PRIORITY:
             for pattern in self._DOC_TYPE_PATTERNS[doc_type]:
                 if pattern.search(head):
                     return doc_type
 
-        logger.info("No document-type keyword found in heading area — defaulting to quotation.")
-        return "quotation"
+        logger.info(f"No document-type keyword found in heading area — defaulting to {DEFAULT_DOC_TYPE}.")
+        return DEFAULT_DOC_TYPE
 
     def _coerce_result_to_markdown(self, result: Any) -> str:
         """Fixes TypeError and captures missing header/body/footer segments."""
@@ -538,7 +546,7 @@ class LlamaPDFParser(IPDFParser):
 
         try:
             payload = json.dumps({
-                "model": "openai/gpt-4o-mini",
+                "model": LOGO_CLASSIFY_MODEL,
                 "messages": [{
                     "role": "user",
                     "content": [
@@ -561,18 +569,18 @@ class LlamaPDFParser(IPDFParser):
                         },
                     ],
                 }],
-                "max_tokens": 50,
+                "max_tokens": LOGO_CLASSIFY_MAX_TOKENS,
             }).encode("utf-8")
 
             req = Request(
-                "https://openrouter.ai/api/v1/chat/completions",
+                OPENROUTER_API_URL,
                 data=payload,
                 headers={
                     "Authorization": f"Bearer {api_key}",
                     "Content-Type": "application/json",
                 },
             )
-            with urlopen(req, timeout=30) as resp:
+            with urlopen(req, timeout=API_TIMEOUT_SECONDS) as resp:
                 body = json.loads(resp.read().decode("utf-8"))
 
             answer = body["choices"][0]["message"]["content"].strip()
@@ -586,8 +594,8 @@ class LlamaPDFParser(IPDFParser):
     def _download_as_base64(self, url: str) -> Optional[str]:
         """Download image from presigned URL and return as a base64 data URI."""
         try:
-            req = Request(url, headers={"User-Agent": "omnigence-template-engine/1.0"})
-            with urlopen(req, timeout=30) as resp:
+            req = Request(url, headers={"User-Agent": USER_AGENT})
+            with urlopen(req, timeout=API_TIMEOUT_SECONDS) as resp:
                 data = resp.read()
                 content_type = resp.headers.get("Content-Type", "image/png")
 
@@ -611,8 +619,8 @@ class LlamaPDFParser(IPDFParser):
             return None
 
     def _resolve_tier(self) -> str:
-        raw = os.environ.get("LLAMAPARSE_MODE", "agentic").strip().lower()
-        return raw if raw in self.VALID_TIERS else "agentic"
+        tier = LLAMAPARSE_DEFAULT_TIER
+        return tier if tier in self.VALID_TIERS else "agentic"
 
     def extract_json_only(self, pdf_path: Path, schema: List[Dict]) -> Dict[str, Any]:
         api_key = os.environ.get("LLAMA_CLOUD_API_KEY")
