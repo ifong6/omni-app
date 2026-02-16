@@ -5,7 +5,7 @@ from werkzeug.utils import secure_filename
 
 
 UPLOAD_FOLDER = tempfile.gettempdir()
-ALLOWED_EXTENSIONS = {"pdf"}
+ALLOWED_EXTENSIONS = {"pdf", "png", "jpg", "jpeg", "gif", "webp", "bmp", "tiff", "tif", "svg"}
 
 
 def allowed_file(filename: str) -> bool:

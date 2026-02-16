@@ -52,10 +52,10 @@ def _get_user_id_from_request(*, source: str) -> Optional[str]:
 @template_bp.route("/extract/template", methods=["POST"])
 def extract_template():
     """
-    Extract template structure from a PDF and save to database.
+    Extract template structure from a document and save to database.
 
     Form Data:
-        - file: PDF file (required)
+        - file: PDF or image file (PNG, JPEG, GIF, WebP, SVG) (required)
         - user_id: UUID of the user (required)
         - doc_type: Document type, default 'quotation' (optional)
         - template_name: Custom template name (optional)
@@ -82,7 +82,7 @@ def extract_template():
         return _add_cors_headers(response), 400
 
     if not allowed_file(file.filename):
-        response = jsonify({"error": "Only PDF files are allowed"})
+        response = jsonify({"error": "Unsupported file type. Allowed: PDF, PNG, JPEG, GIF, WebP, SVG"})
         return _add_cors_headers(response), 400
 
     # Get required parameters
@@ -182,14 +182,14 @@ def remove_template(template_id: str):
 @template_bp.route("/autofill", methods=["POST"])
 def autofill_template():
     """
-    Extract data from a PDF and fill a template.
+    Extract data from a document and fill a template.
 
     Uses taxonomy-based routing to find the appropriate template:
     1. If template_id is provided, uses that specific template
     2. Otherwise, finds a template matching (user_id, doc_type)
 
     Form Data:
-        - file: PDF file to extract data from (required)
+        - file: PDF or image file (PNG, JPEG, etc.) to extract data from (required)
         - user_id: UUID of the user (required)
         - doc_type: Document type, default 'quotation' (optional)
         - template_id: Specific template to use (optional)
@@ -207,7 +207,7 @@ def autofill_template():
         return jsonify({"error": "No file selected"}), 400
 
     if not allowed_file(file.filename):
-        return jsonify({"error": "Only PDF files are allowed"}), 400
+        return jsonify({"error": "Unsupported file type. Allowed: PDF, PNG, JPEG, GIF, WebP, SVG"}), 400
 
     # Get required parameters
     user_id = _get_user_id_from_request(source="form")

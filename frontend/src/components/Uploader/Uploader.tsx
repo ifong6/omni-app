@@ -6,7 +6,7 @@ import { useAuth } from '../../auth/AuthContext'
 interface UploadedFile {
   id: string
   file: File
-  type: 'pdf' | 'word' | 'powerpoint' | 'unknown'
+  type: 'pdf' | 'word' | 'powerpoint' | 'image' | 'unknown'
   conversions?: Record<string, { conversionType: string; data: any; html: string | null; convertedAt: number }>
 }
 
@@ -26,12 +26,18 @@ const ACCEPTED_TYPES: Record<string, UploadedFile['type']> = {
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'word',
   'application/vnd.ms-powerpoint': 'powerpoint',
   'application/vnd.openxmlformats-officedocument.presentationml.presentation': 'powerpoint',
+  'image/png': 'image',
+  'image/jpeg': 'image',
+  'image/webp': 'image',
+  'image/svg+xml': 'image',
+
 }
 
 const FILE_ICONS: Record<UploadedFile['type'], string> = {
   pdf: '📄',
   word: '📝',
   powerpoint: '📊',
+  image: '🖼️',
   unknown: '📎',
 }
 
@@ -39,6 +45,7 @@ const FILE_LABELS: Record<UploadedFile['type'], string> = {
   pdf: 'PDF',
   word: 'Word',
   powerpoint: 'PowerPoint',
+  image: 'Image',
   unknown: 'File',
 }
 
@@ -619,9 +626,9 @@ export default function Uploader(props: UploaderProps) {
         </h1>
         <p className={`text-gray-600 ${mode === 'create-template' ? 'text-base md:text-lg' : 'text-sm sm:text-base'}`}>
           {mode === 'create-template' 
-            ? 'Upload a PDF to extract its structure and create a reusable template'
+            ? 'Upload a PDF or image to extract its structure and create a reusable template'
             : mode === 'use-template'
-            ? 'Upload a PDF to auto-fill the selected template'
+            ? 'Upload a PDF or image to auto-fill the selected template'
             : 'Upload your documents securely'}
         </p>
 
@@ -663,7 +670,7 @@ export default function Uploader(props: UploaderProps) {
             ref={fileInputRef}
             type="file"
             multiple
-            accept=".pdf,.doc,.docx,.ppt,.pptx"
+            accept=".pdf,.doc,.docx,.ppt,.pptx,.png,.jpg,.jpeg,.gif,.webp,.svg"
             onChange={handleFileInput}
             className="hidden"
           />
@@ -683,6 +690,10 @@ export default function Uploader(props: UploaderProps) {
             <span className="px-3 py-1 text-xs font-medium bg-red-100 text-red-700 rounded-full">PDF</span>
             <span className="px-3 py-1 text-xs font-medium bg-blue-100 text-blue-700 rounded-full">Word</span>
             <span className="px-3 py-1 text-xs font-medium bg-orange-100 text-orange-700 rounded-full">PowerPoint</span>
+            <span className="px-3 py-1 text-xs font-medium bg-green-100 text-green-700 rounded-full">PNG</span>
+            <span className="px-3 py-1 text-xs font-medium bg-purple-100 text-purple-700 rounded-full">JPEG</span>
+            <span className="px-3 py-1 text-xs font-medium bg-teal-100 text-teal-700 rounded-full">GIF</span>
+            <span className="px-3 py-1 text-xs font-medium bg-cyan-100 text-cyan-700 rounded-full">WebP</span>
           </div>
         </div>
 
