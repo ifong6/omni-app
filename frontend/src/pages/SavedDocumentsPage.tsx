@@ -15,6 +15,7 @@ import {
   deleteDocument,
 } from '../utils/documentStorage'
 import type { SavedDocument } from '../utils/documentStorage'
+import DocumentFullViewModal from '../components/DocumentFullViewModal/DocumentFullViewModal'
 
 type FilterType = 'all' | 'quotation' | 'invoice' | 'receipt' | 'purchase' | 'contract'
 
@@ -27,6 +28,7 @@ export default function SavedDocumentsPage() {
   const [searchQuery, setSearchQuery] = useState('')
   const [filterType, setFilterType] = useState<FilterType>('all')
   const [selectedDoc, setSelectedDoc] = useState<SavedDocument | null>(null)
+  const [fullViewOpen, setFullViewOpen] = useState(false)
   const [deleteConfirm, setDeleteConfirm] = useState<{ open: boolean; docId: string | null; docName: string }>({
     open: false,
     docId: null,
@@ -78,6 +80,7 @@ export default function SavedDocumentsPage() {
 
   const handleClosePreview = () => {
     setSelectedDoc(null)
+    setFullViewOpen(false)
   }
 
   const handleDeleteClick = (doc: SavedDocument) => {
@@ -424,6 +427,17 @@ export default function SavedDocumentsPage() {
                 {/* HTML Preview */}
                 {selectedDoc.html ? (
                   <div className="p-6">
+                    <div className="flex items-center justify-end mb-3">
+                      <button
+                        onClick={() => setFullViewOpen(true)}
+                        className="flex items-center gap-2 px-3 py-1.5 text-sm font-medium text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors"
+                      >
+                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4" />
+                        </svg>
+                        Full View
+                      </button>
+                    </div>
                     <div className="bg-gray-50 rounded-xl p-6">
                       <div className="bg-white shadow-lg rounded-lg border border-gray-200 overflow-hidden max-w-4xl mx-auto">
                         <iframe
@@ -486,6 +500,15 @@ export default function SavedDocumentsPage() {
               </div>
             </div>
           </div>
+        )}
+
+        {selectedDoc?.html && (
+          <DocumentFullViewModal
+            html={selectedDoc.html}
+            title={selectedDoc.fileName}
+            isOpen={fullViewOpen}
+            onClose={() => setFullViewOpen(false)}
+          />
         )}
 
         {/* Delete Confirmation Modal */}

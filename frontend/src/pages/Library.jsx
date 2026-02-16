@@ -10,6 +10,7 @@ import {
 } from 'react-icons/hi'
 import Uploader from '../components/Uploader/Uploader'
 import { useAuth } from '../auth/AuthContext'
+import DocumentFullViewModal from '../components/DocumentFullViewModal/DocumentFullViewModal'
 
 // Component to safely render HTML in iframe using blob URL (avoids sandbox security warning)
 const TemplatePreviewIframe = ({ html }) => {
@@ -82,6 +83,7 @@ const Library = () => {
   const [previewTemplateData, setPreviewTemplateData] = useState(null)
   const [isLoadingPreview, setIsLoadingPreview] = useState(false)
   const [isUploaderOpen, setIsUploaderOpen] = useState(false)
+  const [fullViewOpen, setFullViewOpen] = useState(false)
 
   
   // Track selected template per category (e.g., { quotation: 1, invoice: 2 })
@@ -182,6 +184,7 @@ const Library = () => {
   const handlePreviewClose = () => {
     setPreviewModal({ open: false, templateName: '', isOmni: false, isSelected: false, templateId: null, category: '' })
     setPreviewTemplateData(null)
+    setFullViewOpen(false)
   }
 
   const handleRemoveClick = (templateId, templateName) => {
@@ -553,7 +556,18 @@ const Library = () => {
                   </div>
                 ) : previewTemplateData?.layout_html && !previewTemplateData.layout_html.includes('LlamaCloud SDK not found') ? (
                   <div className="h-[600px] sm:h-[700px] overflow-auto bg-white">
-                    <div className="p-6 sm:p-8">
+                    <div className="px-6 sm:px-8 pt-4 flex justify-end">
+                      <button
+                        onClick={() => setFullViewOpen(true)}
+                        className="flex items-center gap-2 px-3 py-1.5 text-sm font-medium text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors"
+                      >
+                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4" />
+                        </svg>
+                        Full View
+                      </button>
+                    </div>
+                    <div className="px-6 sm:px-8 pb-6 sm:pb-8">
                       <div className="bg-white shadow-xl rounded-lg border-2 border-gray-200 overflow-hidden max-w-4xl mx-auto">
                         <div className="p-6 sm:p-8 md:p-12 bg-white">
                           <TemplatePreviewIframe html={previewTemplateData.layout_html} />
@@ -714,6 +728,15 @@ const Library = () => {
             </div>
           </div>
         </div>
+      )}
+
+      {previewTemplateData?.layout_html && !previewTemplateData.layout_html.includes('LlamaCloud SDK not found') && (
+        <DocumentFullViewModal
+          html={previewTemplateData.layout_html}
+          title={previewModal.templateName}
+          isOpen={fullViewOpen}
+          onClose={() => setFullViewOpen(false)}
+        />
       )}
 
       {/* Remove Confirmation Modal */}

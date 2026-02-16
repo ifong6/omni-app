@@ -2,6 +2,7 @@ import { useState, useCallback, useRef, useEffect } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { saveFile, loadAllFiles, deleteFile, clearAllFiles as clearStorage, saveConversionResult, getConversionResult } from '../../utils/fileStorage'
 import { useAuth } from '../../auth/AuthContext'
+import DocumentFullViewModal from '../DocumentFullViewModal/DocumentFullViewModal'
 
 interface UploadedFile {
   id: string
@@ -94,6 +95,7 @@ export default function Uploader(props: UploaderProps) {
   const [isLoading, setIsLoading] = useState(true)
   const [creatingTemplateFor, setCreatingTemplateFor] = useState<string | null>(null)
   const [serviceLine, setServiceLine] = useState<'design' | 'inspection'>('design')
+  const [fullViewOpen, setFullViewOpen] = useState(false)
   const dragCounter = useRef(0)
   const dropdownRefs = useRef<Map<string, HTMLDivElement>>(new Map())
 
@@ -562,11 +564,22 @@ export default function Uploader(props: UploaderProps) {
                 <div className="bg-gradient-to-r from-blue-600 to-blue-700 px-6 py-4 border-b border-blue-800">
                   <div className="flex items-center justify-between">
                     <h2 className="text-xl font-bold text-white">Document Preview</h2>
-                    <div className="flex items-center gap-2 text-blue-100">
-                      <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                        <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
-                      </svg>
-                      <span className="text-sm font-medium">Official Document</span>
+                    <div className="flex items-center gap-3">
+                      <button
+                        onClick={() => setFullViewOpen(true)}
+                        className="flex items-center gap-2 px-3 py-1.5 text-sm font-medium text-blue-100 bg-white/15 hover:bg-white/25 rounded-lg transition-colors"
+                      >
+                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4" />
+                        </svg>
+                        Full View
+                      </button>
+                      <div className="flex items-center gap-2 text-blue-100">
+                        <svg className="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 12h6m-6 4h6m2 5H7a2 2 0 01-2-2V5a2 2 0 012-2h5.586a1 1 0 01.707.293l5.414 5.414a1 1 0 01.293.707V19a2 2 0 01-2 2z" />
+                        </svg>
+                        <span className="text-sm font-medium">Official Document</span>
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -591,6 +604,15 @@ export default function Uploader(props: UploaderProps) {
             )}
           </div>
         </main>
+
+        {conversionResult.html && (
+          <DocumentFullViewModal
+            html={conversionResult.html}
+            title={conversionResult.fileName}
+            isOpen={fullViewOpen}
+            onClose={() => setFullViewOpen(false)}
+          />
+        )}
       </div>
     )
   }
