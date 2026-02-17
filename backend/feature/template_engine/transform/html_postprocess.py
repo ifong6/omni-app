@@ -26,7 +26,6 @@ def _infer_field_type_from_label(label: str) -> str:
         return "number"
     return DEFAULT_FIELD_TYPE
 
-# Staff UI/UX Designer Professional Design System
 # Spacing tuned to match dense Chinese business documents (purchase orders, invoices).
 DEFAULT_BASE_STYLE = """
 :root {
@@ -418,7 +417,7 @@ class HTMLPostprocessor(IHTMLTransformer):
     # their amount cells blanked.  Universal across languages.
     _SUMMARY_ROW_RE = re.compile(
         r'(?:sub\s*-?\s*total|total|tax|sales\s+tax|grand\s+total|amount\s+due|'
-        r'balance|discount|shipping|freight|'
+        r'balance|discount|shipping|freight|discounts|'
         r'合計|總計|小計|稅額?|折扣|運費|应付|應付|合计|总计|小计|税额?|运费)',
         re.IGNORECASE,
     )
@@ -477,35 +476,44 @@ class HTMLPostprocessor(IHTMLTransformer):
           rows beyond ``_MAX_EMPTY_ROWS`` are removed entirely.
         - Summary rows (Total, Tax, …): the label cell is kept, but
           neighbouring amount cells are blanked.
+
+        Also processes layout tables (no ``<thead>``): any row whose text
+          matches summary keywords (Total, Discounts, Grand total, etc.) has
+          its amount cells blanked so only the labels remain.
         """
         for table in soup.find_all("table"):
             thead = table.find("thead")
-            if not thead or not thead.find("th"):
-                continue
-
+            has_data_table = thead and thead.find("th")
             tbody = table.find("tbody")
-            if not tbody:
-                continue
+            rows = list((tbody or table).find_all("tr", recursive=False))
 
-            empty_count = 0
+            if has_data_table and tbody:
+                empty_count = 0
+                for tr in rows:
+                    tds = tr.find_all("td", recursive=False)
+                    row_text = tr.get_text(strip=True)
 
-            for tr in list(tbody.find_all("tr", recursive=False)):
-                tds = tr.find_all("td", recursive=False)
-                row_text = tr.get_text(strip=True)
-
-                if self._SUMMARY_ROW_RE.search(row_text):
-                    # Keep summary labels, blank their amount cells
-                    for td in tds:
-                        cell_text = td.get_text(strip=True)
-                        if cell_text and not self._SUMMARY_ROW_RE.search(cell_text):
+                    if self._SUMMARY_ROW_RE.search(row_text):
+                        for td in tds:
+                            cell_text = td.get_text(strip=True)
+                            if cell_text and not self._SUMMARY_ROW_RE.search(cell_text):
+                                td.clear()
+                    else:
+                        for td in tds:
                             td.clear()
-                else:
-                    # Regular data row — clear all cells
-                    for td in tds:
-                        td.clear()
-                    empty_count += 1
-                    if empty_count > self._MAX_EMPTY_ROWS:
-                        tr.decompose()
+                        empty_count += 1
+                        if empty_count > self._MAX_EMPTY_ROWS:
+                            tr.decompose()
+            else:
+                # Layout table (no thead): only blank summary-row value cells
+                for tr in rows:
+                    tds = tr.find_all("td", recursive=False)
+                    row_text = tr.get_text(strip=True)
+                    if self._SUMMARY_ROW_RE.search(row_text):
+                        for td in tds:
+                            cell_text = td.get_text(strip=True)
+                            if cell_text and not self._SUMMARY_ROW_RE.search(cell_text):
+                                td.clear()
 
     def inject_logo(self, html: str, logo_data_uri: str) -> str:
         """
