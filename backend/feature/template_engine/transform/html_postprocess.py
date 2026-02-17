@@ -1,6 +1,6 @@
 import re
 from typing import Iterable, List, Dict, Optional
-from bs4 import BeautifulSoup
+from bs4 import BeautifulSoup, NavigableString
 from feature.template_engine.interfaces.base_interfaces import IHTMLTransformer
 from feature.template_engine.models.template_models import FormField
 from shared.constants import DEFAULT_FIELD_TYPE, VALID_FIELD_TYPES
@@ -404,6 +404,108 @@ class HTMLPostprocessor(IHTMLTransformer):
 
     def optimize_to_grid(self, raw_html: str) -> str:
         return self.postprocess_html(raw_html)
+
+    # ------------------------------------------------------------------
+    # Templatize: strip variable data so only the blank skeleton remains.
+    # ------------------------------------------------------------------
+
+    # Labels that are STRUCTURAL (part of the template) — their adjacent
+    # value text is what gets blanked.  Matches any <strong> whose text
+    # content ends with a colon (half- or full-width).
+    _RE_LABEL_COLON = re.compile(r'[：:]\s*$')
+
+    # Summary / total row keywords — these rows keep their label but get
+    # their amount cells blanked.  Universal across languages.
+    _SUMMARY_ROW_RE = re.compile(
+        r'(?:sub\s*-?\s*total|total|tax|sales\s+tax|grand\s+total|amount\s+due|'
+        r'balance|discount|shipping|freight|'
+        r'合計|總計|小計|稅額?|折扣|運費|应付|應付|合计|总计|小计|税额?|运费)',
+        re.IGNORECASE,
+    )
+
+    # Maximum number of empty placeholder rows to keep in line-item tables.
+    _MAX_EMPTY_ROWS = 3
+
+    def templatize_html(self, html: str) -> str:
+        """Strip variable data from extracted HTML to produce a blank template.
+
+        Preserves:
+          - Company / issuer identity (header block)
+          - Document structure, labels, and section headings
+          - Table column headers
+          - Summary-row labels (Total, Tax, etc.)
+          - Footer / legalese
+
+        Clears:
+          - Customer / payer field values
+          - Line-item table body data (quantities, descriptions, amounts)
+          - Totals / amount values (keeps the label)
+        """
+        soup = BeautifulSoup(html, "html.parser")
+        self._blank_labeled_field_values(soup)
+        self._blank_data_table_rows(soup)
+        return str(soup)
+
+    def _blank_labeled_field_values(self, soup: BeautifulSoup) -> None:
+        """Remove values after ``<strong>Label:</strong>`` patterns.
+
+        Walks siblings after each label-ending-with-colon ``<strong>`` tag
+        and replaces the immediately following text node with whitespace.
+        Stops at ``<br>``, another ``<strong>``, or a block-level element so
+        that only the value — not subsequent structure — is affected.
+        """
+        for strong in soup.find_all("strong"):
+            label_text = strong.get_text(strip=True)
+            if not self._RE_LABEL_COLON.search(label_text):
+                continue
+
+            sibling = strong.next_sibling
+            while sibling:
+                if isinstance(sibling, NavigableString):
+                    if str(sibling).strip():
+                        sibling.replace_with(' ')
+                    break
+                name = getattr(sibling, 'name', None)
+                if name in ('br', 'strong', 'p', 'div', 'table', 'td', 'th'):
+                    break
+                sibling = sibling.next_sibling
+
+    def _blank_data_table_rows(self, soup: BeautifulSoup) -> None:
+        """Clear body rows in line-item tables (those with ``<thead>``).
+
+        - Normal data rows: all ``<td>`` content is cleared; excess empty
+          rows beyond ``_MAX_EMPTY_ROWS`` are removed entirely.
+        - Summary rows (Total, Tax, …): the label cell is kept, but
+          neighbouring amount cells are blanked.
+        """
+        for table in soup.find_all("table"):
+            thead = table.find("thead")
+            if not thead or not thead.find("th"):
+                continue
+
+            tbody = table.find("tbody")
+            if not tbody:
+                continue
+
+            empty_count = 0
+
+            for tr in list(tbody.find_all("tr", recursive=False)):
+                tds = tr.find_all("td", recursive=False)
+                row_text = tr.get_text(strip=True)
+
+                if self._SUMMARY_ROW_RE.search(row_text):
+                    # Keep summary labels, blank their amount cells
+                    for td in tds:
+                        cell_text = td.get_text(strip=True)
+                        if cell_text and not self._SUMMARY_ROW_RE.search(cell_text):
+                            td.clear()
+                else:
+                    # Regular data row — clear all cells
+                    for td in tds:
+                        td.clear()
+                    empty_count += 1
+                    if empty_count > self._MAX_EMPTY_ROWS:
+                        tr.decompose()
 
     def inject_logo(self, html: str, logo_data_uri: str) -> str:
         """

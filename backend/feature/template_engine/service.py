@@ -85,6 +85,11 @@ class TemplateService:
 
             # 2. Transform - Optimize HTML
             optimized_html = self.html_transformer.optimize_to_grid(raw_html)
+
+            # 2b. Templatize — strip variable data (customer values, line-item
+            #     content, amounts) so the saved template is a blank skeleton.
+            optimized_html = self.html_transformer.templatize_html(optimized_html)
+
             # If extractor returned no fields, derive from HTML
             if not raw_fields and hasattr(self.html_transformer, "extract_fields_from_html"):
                 raw_fields = self.html_transformer.extract_fields_from_html(optimized_html)

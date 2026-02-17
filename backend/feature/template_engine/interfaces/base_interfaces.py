@@ -37,6 +37,11 @@ class IHTMLTransformer(ABC):
         """Normalizes and validates raw field data into Pydantic models."""
         pass
 
+    def templatize_html(self, html: str) -> str:
+        """Strip variable data (customer values, line-item content, amounts)
+        from extracted HTML, leaving a blank template skeleton. Default: no-op."""
+        return html
+
     def inject_logo(self, html: str, logo_data_uri: str) -> str:
         """Inject a company logo into the HTML document. Default: no-op."""
         return html
