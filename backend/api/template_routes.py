@@ -2,6 +2,7 @@ import os
 from uuid import UUID
 from typing import Optional
 from flask import Blueprint, request, jsonify
+from shared.constants import DEFAULT_DOC_TYPE
 
 
 def is_valid_uuid(value: str) -> bool:
@@ -25,20 +26,6 @@ from api.utils import allowed_file, save_upload_to_temp, cleanup_file
 
 
 template_bp = Blueprint("template", __name__, url_prefix="/api")
-
-def _add_cors_headers(response):
-    """Add CORS headers to response for Safari compatibility"""
-    response.headers['Access-Control-Allow-Origin'] = 'http://localhost:5173'
-    response.headers['Access-Control-Allow-Methods'] = 'GET, POST, PUT, DELETE, OPTIONS, PATCH'
-    response.headers['Access-Control-Allow-Headers'] = 'Content-Type, Authorization, X-Requested-With, Accept'
-    response.headers['Access-Control-Allow-Credentials'] = 'false'
-    return response
-
-@template_bp.route("/extract/template", methods=["OPTIONS"])
-def extract_template_options():
-    """Handle CORS preflight for Safari"""
-    response = jsonify({})
-    return _add_cors_headers(response), 200
 
 def _get_user_id_from_request(*, source: str) -> Optional[str]:
     """Get user_id from request (frontend should pass Supabase session user.id)."""
@@ -72,27 +59,23 @@ def extract_template():
     # #endregion agent log
     # Validate file
     if "file" not in request.files:
-        response = jsonify({"error": "No file provided"})
-        return _add_cors_headers(response), 400
+        return jsonify({"error": "No file provided"}), 400
 
     file = request.files["file"]
 
     if file.filename == "":
-        response = jsonify({"error": "No file selected"})
-        return _add_cors_headers(response), 400
+        return jsonify({"error": "No file selected"}), 400
 
     if not allowed_file(file.filename):
-        response = jsonify({"error": "Unsupported file type. Allowed: PDF, PNG, JPEG, GIF, WebP, SVG"})
-        return _add_cors_headers(response), 400
+        return jsonify({"error": "Unsupported file type. Allowed: PDF, PNG, JPEG, GIF, WebP, SVG"}), 400
 
     # Get required parameters
     user_id = _get_user_id_from_request(source="form")
     if not user_id:
-        response = jsonify({"error": "user_id is required"})
-        return _add_cors_headers(response), 400
+        return jsonify({"error": "user_id is required"}), 400
 
     # Get optional parameters
-    doc_type = request.form.get("doc_type", "quotation")
+    doc_type = request.form.get("doc_type", DEFAULT_DOC_TYPE)
     template_name = request.form.get("template_name")
 
     temp_path = None
@@ -104,12 +87,9 @@ def extract_template():
             doc_type=doc_type,
             template_name=template_name,
         )
-        response = jsonify(payload)
-        return _add_cors_headers(response), status
+        return jsonify(payload), status
     except Exception as e:
-        # Handle any unexpected errors with CORS headers
-        response = jsonify({"error": f"An unexpected error occurred: {str(e)}"})
-        return _add_cors_headers(response), 500
+        return jsonify({"error": f"An unexpected error occurred: {str(e)}"}), 500
     finally:
         cleanup_file(temp_path)
 
@@ -215,7 +195,7 @@ def autofill_template():
         return jsonify({"error": "user_id is required"}), 400
 
     # Get optional parameters
-    doc_type = request.form.get("doc_type", "quotation")
+    doc_type = request.form.get("doc_type", DEFAULT_DOC_TYPE)
     template_id = request.form.get("template_id")
 
     temp_path = None

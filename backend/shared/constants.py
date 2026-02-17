@@ -3,9 +3,6 @@ Shared Constants
 
 Central location for all enum values and constants used across the application.
 These values match the database schema enums.
-
-All default values are defined here so that no module needs to hardcode
-magic strings like "quotation" or "engineering_finance" inline.
 """
 import os
 from typing import List, Dict, Set
@@ -25,6 +22,8 @@ VALID_DOC_TYPES: Set[str] = {
     "invoice",
     "purchase",
     "receipt",
+    "report",
+    "contract",
 }
 
 # Field types - data types for template fields
