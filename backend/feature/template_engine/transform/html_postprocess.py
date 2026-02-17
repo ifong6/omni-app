@@ -702,4 +702,4 @@ class HTMLPostprocessor(IHTMLTransformer):
         return validated
 
 def postprocess_html(html_fragment: str) -> str:
-    return HTMLPostprocessor().postprocess_html(html_fragment)
+    return HTMLPostprocessor().postprocess_html(html_fragment),
