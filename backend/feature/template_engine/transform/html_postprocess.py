@@ -428,20 +428,32 @@ class HTMLPostprocessor(IHTMLTransformer):
     # Customer / recipient labels whose adjacent VALUE should be blanked
     # during templatization. Covers English and Chinese variants across
     # quotations, invoices, purchase orders, and receipts.
+    #
+    # NOTE: Phone, email, and fax are included here because these labels
+    # appear as standalone fields in the *customer* section of the document.
+    # Company phone/email lives in the header block or footer and is
+    # protected by _is_inside_company_block().
     _CUSTOMER_FIELD_RE = re.compile(
         r'(?:'
-        # English
+        # English — identity
         r'customer\s*name|client\s*name|client|customer|'
         r'bill\s*to|ship\s*to|sold\s*to|deliver\s*to|'
         r'attn|attention|contact\s*person|recipient|'
+        # English — address
         r'address|shipping\s*address|billing\s*address|delivery\s*address|'
         r'received\s*from|payer|'
-        # Chinese (traditional + simplified)
+        # English — contact details
+        r'phone|telephone|tel|mobile|cell|'
+        r'e-?mail|fax|facsimile|'
+        # Chinese (traditional + simplified) — identity
         r'客戶名稱|客户名称|客戶|客户|'
         r'收件人|聯繫人|联系人|聯絡人|联络人|'
+        # Chinese — address
         r'地址|送貨地址|送货地址|帳單地址|账单地址|'
         r'工地地址|交貨地址|交货地址|'
-        r'致|茲收到|兹收到|付款方|購買方|购买方'
+        r'致|茲收到|兹收到|付款方|購買方|购买方|'
+        # Chinese — contact details
+        r'電話|电话|手機|手机|傳真|传真|電郵|电邮'
         r')\s*[：:]?\s*$',
         re.IGNORECASE,
     )
@@ -491,43 +503,77 @@ class HTMLPostprocessor(IHTMLTransformer):
                     break
                 sibling = sibling.next_sibling
 
+    @staticmethod
+    def _is_inside_company_block(element) -> bool:
+        """Return True if *element* sits inside a company/issuer block.
+
+        Company identity is preserved during templatization.  We detect it by
+        checking whether any ancestor has one of the known structural markers:
+
+        - ``class="doc-footer-text"``  — LlamaIndex footer capture
+        - ``class="doc-header-text"``  — LlamaIndex header capture
+        - ``style`` containing ``text-align:right`` or ``text-align: right``
+          on a ``<td>`` — company info cell in layout tables is typically
+          right-aligned while the customer block is left-aligned.
+        """
+        for parent in element.parents:
+            if parent is None or parent.name is None:
+                break
+            cls = " ".join(parent.get("class", []))
+            if "doc-footer-text" in cls or "doc-header-text" in cls:
+                return True
+            # Right-aligned <td> is the company identity cell
+            if parent.name == "td":
+                style = (parent.get("style") or "").replace(" ", "")
+                if "text-align:right" in style:
+                    return True
+        return False
+
     def _blank_customer_fields(self, soup: BeautifulSoup) -> None:
-        """Blank customer name, address, and contact values in all structures.
+        """Blank customer name, address, phone, email, and fax values.
 
         Handles three common patterns that LlamaIndex produces:
 
         1. **Layout-table cells** — label in one ``<td>``, value in the next:
            ``<td>Customer Name:</td><td>Emma Zhang</td>``
+           ``<td>Phone</td><td>408 818 0476</td>``
 
         2. **Plain-text "Label: value"** without ``<strong>`` wrapping:
            ``<p>Customer Name: Emma Zhang<br/>Address: 123 Main St</p>``
 
         3. **``<strong>`` labels already handled** by ``_blank_labeled_field_values``
            are skipped here to avoid double-processing.
+
+        Company phone/email/fax (in header or footer blocks) is protected
+        by ``_is_inside_company_block`` and will NOT be blanked.
         """
         # --- Pattern 1: label-td / value-td in layout tables ---
         for td in soup.find_all("td"):
             cell_text = td.get_text(strip=True)
             if not cell_text:
                 continue
-            # Check if this cell's text is a customer/address label
-            if self._CUSTOMER_FIELD_RE.search(cell_text):
-                # Blank the next sibling <td> (the value cell)
-                next_td = td.find_next_sibling("td")
-                if next_td:
-                    next_td.clear()
+            if not self._CUSTOMER_FIELD_RE.search(cell_text):
+                continue
+            # Protect company identity block
+            if self._is_inside_company_block(td):
+                continue
+            # Blank the next sibling <td> (the value cell)
+            next_td = td.find_next_sibling("td")
+            if next_td:
+                next_td.clear()
 
         # --- Pattern 2: plain-text "Label: value" in <p> / block elements ---
         for tag in soup.find_all(["p", "div"]):
-            # Skip if this tag only contains <strong>-based labels (already handled)
-            strongs = tag.find_all("strong")
-            direct_text = tag.find(string=True, recursive=False)
+            # Protect company/footer blocks
+            if self._is_inside_company_block(tag):
+                continue
 
+            direct_text = tag.find(string=True, recursive=False)
             if not direct_text:
                 continue
 
             text = str(direct_text)
-            # Look for "Customer Name: value" or "Address: value" as plain text
+            # Look for "Customer Name: value" or "Phone: value" as plain text
             for line in text.split('\n'):
                 stripped = line.strip()
                 if not stripped:
