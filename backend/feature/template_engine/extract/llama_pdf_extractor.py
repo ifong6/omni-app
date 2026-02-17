@@ -21,6 +21,9 @@ from shared.constants import (
 
 logger = logging.getLogger(__name__)
 
+# File extensions treated as camera photos / scans (not native digital PDFs).
+IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".svg"}
+
 try:
     from llama_cloud import LlamaCloud
     LLAMACLOUD_AVAILABLE = True
@@ -236,16 +239,74 @@ class LlamaPDFParser(IPDFParser):
         """,
     }
 
+    # ------------------------------------------------------------------
+    # Image-specific prompt supplement.
+    # Appended when the uploaded file is a photo/scan rather than a
+    # native digital PDF.  Photos lack a text layer so the parser
+    # tends to linearise content — these rules counteract that.
+    # ------------------------------------------------------------------
+    _IMAGE_PROMPT_SUPPLEMENT = """
+        IMPORTANT — THIS INPUT IS A PHOTOGRAPH OR SCAN, NOT A NATIVE DIGITAL PDF.
+        Camera photos and scans lack embedded text layers and structural tags,
+        so the visual spatial layout is the ONLY source of truth.  Follow these
+        extra rules to avoid common photo-extraction mistakes:
+
+        1. ONE VISUAL LINE = ONE OUTPUT LINE.
+           Every piece of text that occupies its own visual line in the photo
+           must appear on its own line in your output.  Do NOT concatenate
+           adjacent lines into a single line or paragraph.  This is the most
+           critical rule for photos.
+
+        2. HEADER / LETTERHEAD BLOCKS:
+           When multiple lines of text are stacked and visually centered at the
+           top of the page (company name, address, phone, etc.), output them as
+           a centered multi-line block with <br> between lines.  Do NOT merge
+           them into one run-on line.
+
+        3. DOCUMENT TITLE vs. REFERENCE NUMBER:
+           The document title and any reference/serial number near it are
+           separate pieces of information.  Keep them on distinct lines or in
+           a side-by-side layout — do NOT fold the number into the header
+           address block.
+
+        4. LABELED FORM FIELDS:
+           Any "Label: value" pair that sits on its own printed line in the
+           photo (regardless of language) must stay on its own line in the
+           output as **Label:** value.  Do NOT combine multiple label-value
+           pairs onto one line.
+
+        5. HANDWRITTEN OR STAMPED TEXT:
+           Transcribe handwritten and stamped entries as accurately as possible.
+           Place the transcription in the same structural position (table cell,
+           field value, etc.) as the handwriting appears in the photo.  If text
+           is partially illegible, provide your best interpretation.
+
+        6. PRE-PRINTED FORM STRUCTURES:
+           If the photo contains pre-printed grids, checkboxes, column headers,
+           or ruled sections, reproduce them as HTML table rows and columns
+           preserving every column — even if some cells are empty.
+
+        7. SPATIAL GROUPING:
+           Text blocks that appear side-by-side in the photo must be rendered
+           as side-by-side columns (borderless HTML table), not stacked
+           vertically.  Text blocks stacked vertically must stay stacked —
+           do NOT rearrange the reading order.
+    """
+
     VALID_TIERS = LLAMAPARSE_VALID_TIERS
 
     def __init__(self):
         self.llamacloud_available = LLAMACLOUD_AVAILABLE
 
-    def _build_prompt(self, doc_type: str) -> str:
+    def _build_prompt(self, doc_type: str, *, is_image: bool = False) -> str:
         """Build the full extraction prompt by combining the shared base with
-        doc-type-specific guidance. Falls back to DEFAULT_DOC_TYPE if unknown."""
+        doc-type-specific guidance. Falls back to DEFAULT_DOC_TYPE if unknown.
+        When *is_image* is True, appends extra rules for photo/scan inputs."""
         specific = self._DOC_TYPE_PROMPTS.get(doc_type, self._DOC_TYPE_PROMPTS[DEFAULT_DOC_TYPE])
-        return self._BASE_PROMPT + "\n" + specific
+        prompt = self._BASE_PROMPT + "\n" + specific
+        if is_image:
+            prompt += "\n" + self._IMAGE_PROMPT_SUPPLEMENT
+        return prompt
 
     def analyze_pdf_vision(self, pdf_path: Path, custom_prompt: Optional[str] = None, doc_type: str = DEFAULT_DOC_TYPE) -> Dict[str, Any]:
         if not pdf_path.exists():
@@ -301,7 +362,10 @@ class LlamaPDFParser(IPDFParser):
         tier = self._resolve_tier()
         client = LlamaCloud(api_key=api_key)
 
-        guidance = self._build_prompt(doc_type)
+        is_image = pdf_path.suffix.lower() in IMAGE_EXTENSIONS
+        guidance = self._build_prompt(doc_type, is_image=is_image)
+        if is_image:
+            logger.info(f"Image file detected ({pdf_path.suffix}), using image-specific prompt supplement")
         logger.info(f"Using {doc_type}-specific extraction prompt")
 
         output_options = {
