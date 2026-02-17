@@ -8,6 +8,7 @@ from typing import Optional, Tuple, Dict, Any, List
 from pathlib import Path
 from datetime import datetime
 import logging
+import re
 
 from feature.template_engine.interfaces.base_interfaces import (
     IPDFParser,
@@ -168,6 +169,9 @@ class TemplateService:
             strategy = AutofillStrategy(self.pdf_parser)
             extracted_data = strategy.extract(pdf_path, schema=schema)
 
+            # 2b. Second pass cleanup - strip and normalize customer name and address
+            extracted_data = self._cleanup_extracted_data(extracted_data)
+
             # 3. Transform extracted data for Hydrator
             hydrator_data = {"fields": []}
             for field_key, field_value in extracted_data.items():
@@ -206,6 +210,59 @@ class TemplateService:
         except Exception as e:
             logger.exception("Autofill process failed.")
             return {"error": f"An unexpected error occurred: {str(e)}"}, 500
+
+    def _cleanup_extracted_data(self, extracted_data: Dict[str, Any]) -> Dict[str, Any]:
+        """
+        Second pass cleanup: strip and normalize extracted values, especially
+        customer name and address fields.
+        
+        This addresses common extraction issues:
+        - Extra whitespace/newlines
+        - Inconsistent formatting
+        - Partial or merged field values
+        """
+        cleaned = {}
+        
+        for key, value in extracted_data.items():
+            if value is None:
+                cleaned[key] = None
+                continue
+                
+            # Handle string values
+            if isinstance(value, str):
+                cleaned_value = value.strip()
+                # Normalize whitespace (multiple spaces/newlines -> single space)
+                cleaned_value = ' '.join(cleaned_value.split())
+                
+                # Special handling for customer name and address fields
+                if 'customer_name' in key.lower() or 'client_name' in key.lower():
+                    # Remove common prefixes/suffixes that might get extracted
+                    cleaned_value = cleaned_value.replace('Customer Name:', '').replace('客戶名稱:', '')
+                    cleaned_value = cleaned_value.replace('Client Name:', '').replace('客戶:', '')
+                    cleaned_value = cleaned_value.strip()
+                
+                elif 'address' in key.lower():
+                    # Normalize address formatting (remove extra commas, normalize line breaks)
+                    cleaned_value = cleaned_value.replace('\n', ', ').replace('\r', '')
+                    # Remove duplicate commas
+                    cleaned_value = re.sub(r',\s*,', ',', cleaned_value)
+                    cleaned_value = cleaned_value.strip(', ')
+                
+                cleaned[key] = cleaned_value if cleaned_value else None
+                
+            # Handle lists (e.g., line_items)
+            elif isinstance(value, list):
+                cleaned[key] = value  # Keep lists as-is for now
+                
+            # Handle dicts
+            elif isinstance(value, dict):
+                cleaned[key] = value  # Keep dicts as-is for now
+                
+            # Handle other types (numbers, etc.)
+            else:
+                cleaned[key] = value
+                
+        return cleaned
 
 
 # ─────────────────────────────────────────────────────────────────────────────

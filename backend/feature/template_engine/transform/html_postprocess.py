@@ -425,6 +425,27 @@ class HTMLPostprocessor(IHTMLTransformer):
     # Maximum number of empty placeholder rows to keep in line-item tables.
     _MAX_EMPTY_ROWS = 3
 
+    # Customer / recipient labels whose adjacent VALUE should be blanked
+    # during templatization. Covers English and Chinese variants across
+    # quotations, invoices, purchase orders, and receipts.
+    _CUSTOMER_FIELD_RE = re.compile(
+        r'(?:'
+        # English
+        r'customer\s*name|client\s*name|client|customer|'
+        r'bill\s*to|ship\s*to|sold\s*to|deliver\s*to|'
+        r'attn|attention|contact\s*person|recipient|'
+        r'address|shipping\s*address|billing\s*address|delivery\s*address|'
+        r'received\s*from|payer|'
+        # Chinese (traditional + simplified)
+        r'客戶名稱|客户名称|客戶|客户|'
+        r'收件人|聯繫人|联系人|聯絡人|联络人|'
+        r'地址|送貨地址|送货地址|帳單地址|账单地址|'
+        r'工地地址|交貨地址|交货地址|'
+        r'致|茲收到|兹收到|付款方|購買方|购买方'
+        r')\s*[：:]?\s*$',
+        re.IGNORECASE,
+    )
+
     def templatize_html(self, html: str) -> str:
         """Strip variable data from extracted HTML to produce a blank template.
 
@@ -436,12 +457,13 @@ class HTMLPostprocessor(IHTMLTransformer):
           - Footer / legalese
 
         Clears:
-          - Customer / payer field values
+          - Customer / payer field values (name, address, contact)
           - Line-item table body data (quantities, descriptions, amounts)
           - Totals / amount values (keeps the label)
         """
         soup = BeautifulSoup(html, "html.parser")
         self._blank_labeled_field_values(soup)
+        self._blank_customer_fields(soup)
         self._blank_data_table_rows(soup)
         return str(soup)
 
@@ -468,6 +490,65 @@ class HTMLPostprocessor(IHTMLTransformer):
                 if name in ('br', 'strong', 'p', 'div', 'table', 'td', 'th'):
                     break
                 sibling = sibling.next_sibling
+
+    def _blank_customer_fields(self, soup: BeautifulSoup) -> None:
+        """Blank customer name, address, and contact values in all structures.
+
+        Handles three common patterns that LlamaIndex produces:
+
+        1. **Layout-table cells** — label in one ``<td>``, value in the next:
+           ``<td>Customer Name:</td><td>Emma Zhang</td>``
+
+        2. **Plain-text "Label: value"** without ``<strong>`` wrapping:
+           ``<p>Customer Name: Emma Zhang<br/>Address: 123 Main St</p>``
+
+        3. **``<strong>`` labels already handled** by ``_blank_labeled_field_values``
+           are skipped here to avoid double-processing.
+        """
+        # --- Pattern 1: label-td / value-td in layout tables ---
+        for td in soup.find_all("td"):
+            cell_text = td.get_text(strip=True)
+            if not cell_text:
+                continue
+            # Check if this cell's text is a customer/address label
+            if self._CUSTOMER_FIELD_RE.search(cell_text):
+                # Blank the next sibling <td> (the value cell)
+                next_td = td.find_next_sibling("td")
+                if next_td:
+                    next_td.clear()
+
+        # --- Pattern 2: plain-text "Label: value" in <p> / block elements ---
+        for tag in soup.find_all(["p", "div"]):
+            # Skip if this tag only contains <strong>-based labels (already handled)
+            strongs = tag.find_all("strong")
+            direct_text = tag.find(string=True, recursive=False)
+
+            if not direct_text:
+                continue
+
+            text = str(direct_text)
+            # Look for "Customer Name: value" or "Address: value" as plain text
+            for line in text.split('\n'):
+                stripped = line.strip()
+                if not stripped:
+                    continue
+                # Split on first colon
+                colon_pos = max(stripped.find(':'), stripped.find('：'))
+                if colon_pos < 0:
+                    continue
+                label_part = stripped[:colon_pos + 1].strip()
+                if self._CUSTOMER_FIELD_RE.search(label_part):
+                    # Replace the value portion (after colon) with empty
+                    new_text = text.replace(
+                        stripped,
+                        stripped[:colon_pos + 1] + ' '
+                    )
+                    direct_text.replace_with(new_text)
+                    # Re-fetch since we mutated
+                    direct_text = tag.find(string=True, recursive=False)
+                    if not direct_text:
+                        break
+                    text = str(direct_text)
 
     def _blank_data_table_rows(self, soup: BeautifulSoup) -> None:
         """Clear body rows in line-item tables (those with ``<thead>``).
