@@ -44,3 +44,7 @@ backend/.venv/
 # Python venv
 .venv/
 backend/.venv/
+
+/timson_tests
+**/timson_tests/
+timson_tests/
