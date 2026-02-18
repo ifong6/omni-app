@@ -67,3 +67,26 @@ def download_template_html(object_path: str) -> str:
         raise RuntimeError(f"Template HTML not found at path: {object_path}")
     
     return response.decode("utf-8")
+
+
+def delete_template_html(object_path: str) -> None:
+    """
+    Delete HTML template from Supabase Storage.
+    
+    Args:
+        object_path: Path to the HTML file in storage (e.g., "templates/{user_id}/{template_id}.html")
+    
+    Raises:
+        RuntimeError: If storage is not configured
+    """
+    supabase = _get_supabase_client()
+    try:
+        supabase.storage.from_(TEMPLATE_BUCKET).remove([object_path])
+    except Exception as e:
+        # Log but don't fail if file doesn't exist or is already deleted
+        import logging
+        logger = logging.getLogger(__name__)
+        logger.warning(f"Failed to delete template HTML from storage at {object_path}: {e}")
+        # Re-raise if it's a configuration error, but ignore file-not-found errors
+        if "not configured" in str(e).lower():
+            raise

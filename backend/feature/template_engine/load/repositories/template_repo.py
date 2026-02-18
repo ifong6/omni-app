@@ -158,6 +158,33 @@ class SupabaseTemplateRepository(ITemplateRepository):
         return result[0] if result else None
 
     def delete(self, template_id: str) -> bool:
+        """
+        Delete template from database and its HTML file from Supabase Storage.
+        
+        Args:
+            template_id: UUID of the template to delete
+            
+        Returns:
+            True if deletion succeeded
+            
+        Note:
+            If storage deletion fails, the database record is still deleted.
+            This ensures templates can be removed even if storage is temporarily unavailable.
+        """
+        # Fetch template first to get layout_html_path before deletion
+        template = self.get(template_id)
+        
+        # Delete HTML file from storage if it exists
+        if template and template.get("layout_html_path"):
+            try:
+                from shared.supabase_storage import delete_template_html
+                delete_template_html(template["layout_html_path"])
+            except Exception as e:
+                # Log warning but continue with database deletion
+                logger = logging.getLogger(__name__)
+                logger.warning(f"Failed to delete template HTML from storage for template {template_id}: {e}")
+        
+        # Delete template record from database
         self._execute_query("delete", "templates", filters={"id": template_id})
         return True
 
