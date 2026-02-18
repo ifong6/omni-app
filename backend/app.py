@@ -6,8 +6,7 @@ Provides REST endpoints for template management, quotation processing, and healt
 """
 from pathlib import Path
 
-from flask import Flask
-from flask_cors import CORS
+from flask import Flask, request, jsonify
 from dotenv import load_dotenv
 
 from api import template_bp, quotation_bp, health_bp
@@ -30,7 +29,31 @@ def create_app() -> Flask:
     load_dotenv(dotenv_path=backend_dir / ".env.local", override=True)
 
     app = Flask(__name__)
-    CORS(app)
+    # Enable CORS for frontend dev server - using manual handlers for Safari compatibility
+    # Explicit CORS headers - handles preflight and actual requests
+    @app.before_request
+    def handle_preflight():
+        if request.method == "OPTIONS":
+            response = Flask.response_class()
+            response.headers["Access-Control-Allow-Origin"] = "http://localhost:5173"
+            response.headers["Access-Control-Allow-Headers"] = "Content-Type, Authorization, X-Requested-With, Accept"
+            response.headers["Access-Control-Allow-Methods"] = "GET, POST, PUT, DELETE, OPTIONS, PATCH"
+            response.headers["Access-Control-Allow-Credentials"] = "false"
+            response.headers["Access-Control-Max-Age"] = "3600"
+            return response
+    
+    @app.after_request
+    def after_request(response):
+        origin = request.headers.get('Origin', '')
+        # Always set CORS headers for development (localhost:5173)
+        # This ensures Safari and other browsers get the headers
+        if 'localhost:5173' in origin or not origin:
+            response.headers['Access-Control-Allow-Origin'] = 'http://localhost:5173'
+            response.headers['Access-Control-Allow-Headers'] = 'Content-Type, Authorization, X-Requested-With, Accept'
+            response.headers['Access-Control-Allow-Methods'] = 'GET, POST, PUT, DELETE, OPTIONS, PATCH'
+            response.headers['Access-Control-Allow-Credentials'] = 'false'
+            response.headers['Access-Control-Max-Age'] = '3600'
+        return response
 
     # Register API blueprints
     app.register_blueprint(quotation_bp)
@@ -42,4 +65,8 @@ def create_app() -> Flask:
 
 if __name__ == "__main__":
     app = create_app()
-    app.run(debug=True, port=5000)
+    # Use port 5001 to avoid macOS AirPlay Receiver conflict on port 5000
+    import os
+    port = int(os.environ.get('PORT', 5001))
+    print(f"Starting Flask server on http://127.0.0.1:{port}")
+    app.run(debug=True, port=port, host='127.0.0.1')

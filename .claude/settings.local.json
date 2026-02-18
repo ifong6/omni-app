@@ -4,7 +4,17 @@
       "Bash(npm install:*)",
       "mcp__ide__getDiagnostics",
       "Bash(cat:*)",
-      "Bash(npm run dev:*)"
+      "Bash(npm run dev:*)",
+      "Bash(git stash drop:*)",
+      "Bash(git checkout:*)",
+      "Bash(python3:*)",
+      "Bash(/Users/keven/Desktop/omni-app/.venv/bin/pip install:*)",
+      "Bash(docker run:*)",
+      "Bash(/Users/keven/Desktop/omni-app/.venv/bin/python:*)",
+      "Bash(python:*)",
+      "Bash(python -c:*)",
+      "Bash(test:*)",
+      "Bash(ls:*)"
     ]
   }
 }

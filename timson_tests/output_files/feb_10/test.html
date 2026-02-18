@@ -1,0 +1,234 @@
+<!DOCTYPE html>
+<html><head><meta charset="utf-8"/><meta content="width=device-width, initial-scale=1" name="viewport"/><style data-omnigence="base">
+:root {
+    --doc-bg: #F3F4F6;
+    --paper-bg: #FFFFFF;
+    --text-main: #111827;
+    --text-muted: #6B7280;
+    --border-color: #D1D5DB;
+}
+
+body { 
+    font-family: 'Inter', -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Noto Sans SC", "Microsoft YaHei", sans-serif; 
+    background-color: var(--doc-bg); 
+    background-image: radial-gradient(#D1D5DB 0.5px, transparent 0.5px);
+    background-size: 15px 15px;
+    margin: 0; padding: 20px 10px;
+    display: flex; flex-direction: column; align-items: center;
+    color: var(--text-main);
+}
+
+.document-page {
+    background: var(--paper-bg);
+    width: 100%; max-width: 850px; min-height: 1100px;
+    padding: 36px 40px; box-shadow: 0 10px 30px rgba(0,0,0,0.12);
+    box-sizing: border-box; margin-bottom: 20px;
+    position: relative; display: flex; flex-direction: column;
+}
+
+/* ── Document title (采购订单) ── */
+h1 { font-size: 22px; font-weight: 900; margin: 0 0 8px 0; }
+h2, h3 { margin: 0 0 4px 0; font-size: 13px; }
+
+/* ── Layout Tables (address/header grids — no <th>) ── */
+table { 
+    border-collapse: collapse; width: 100%; 
+    margin: 4px 0; font-size: 12px;
+}
+table:not(:has(th)) { border: none; margin-bottom: 4px; }
+table:not(:has(th)) td { border: none; padding: 2px 6px; vertical-align: top; line-height: 1.5; }
+
+/* ── Data Tables (payment terms, line items — has <th>) ── */
+th { 
+    background: #F9FAFB; color: var(--text-main); font-weight: 600; 
+    font-size: 11px; letter-spacing: 0.02em; 
+    border: 1px solid var(--border-color); padding: 5px 8px;
+}
+td { border: 1px solid var(--border-color); padding: 5px 8px; vertical-align: middle; }
+
+/* ── Footer (SAP codes, page numbers) ── */
+.doc-footer-text {
+    margin-top: auto; 
+    padding-top: 16px;
+    font-size: 9px;
+    color: var(--text-muted);
+    display: flex;
+    justify-content: space-between;
+    width: 100%;
+}
+
+.doc-header-text { margin-bottom: 8px; font-weight: bold; font-size: 20px; letter-spacing: -0.01em; }
+p { margin: 0 0 4px 0; font-size: 12px; line-height: 1.5; }
+
+/* ── Ordered & Unordered Lists ── */
+ol, ul {
+    margin: 2px 0 6px 0;
+    padding-left: 22px;
+    font-size: 12px;
+    line-height: 1.6;
+}
+li {
+    margin-bottom: 1px;
+}
+li > p { margin: 0; }
+ol ol, ul ul, ol ul, ul ol {
+    margin: 1px 0;
+    padding-left: 18px;
+    font-size: 11.5px;
+}
+
+/* ── Bold Section Headers ── */
+strong { font-weight: 700; }
+
+/* ── Dense Text / Terms Blocks ── */
+.terms-block {
+    font-size: 11px;
+    line-height: 1.5;
+    text-align: justify;
+    margin: 4px 0;
+}
+
+/* ── Signature Grid ── */
+.signature-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 10px 32px;
+    margin-top: 12px;
+    font-size: 12px;
+}
+.signature-grid .sig-row {
+    display: flex;
+    align-items: baseline;
+    gap: 6px;
+    padding: 3px 0;
+}
+.signature-grid .sig-label {
+    font-weight: 700;
+    white-space: nowrap;
+}
+.signature-grid .sig-value {
+    flex: 1;
+    border-bottom: 1px solid var(--border-color);
+    min-width: 100px;
+    min-height: 18px;
+}
+</style></head><body><div class="document-page"><h1>采购订单</h1>
+<table style="width: 100%; border: none;">
+<tr>
+<td style="width: 50%; vertical-align: top; border: none;">
+订单号: ZADM4500607043<br/>
+订单时间: 2024-12-27<br/>
+运输方式:<br/>
+供应商报价单号:<br/>
+联系人: 毛颖慧
+</td>
+<td style="width: 50%; vertical-align: top; text-align: right; border: none;">
+Polygroup®<br/>
+东莞保利树塑胶制品有限公司<br/>
+中国广东省东莞市常平镇桥沥南门村<br/>
+电话: (+86) 769 8398 9198<br/>
+传真: (+86) 769 8398 8308
+</td>
+</tr>
+</table>
+<table style="width: 100%; border: none;">
+<tr>
+<td style="width: 50%; vertical-align: top; border: none;">
+**供应商:**<br/>
+103613惠州市罗丰实业有限公司<br/>
+惠州市惠阳区淡水石桥中路一号富丽达花园5幢24层06号房<br/>
+电话: 0752-7160718<br/>
+传真: 0752-7160718<br/>
+联系人: 罗先生
+</td>
+<td style="width: 50%; vertical-align: top; border: none;">
+**交货地址:**<br/>
+东莞保利树塑胶制品有限公司<br/>
+广东省东莞市常平镇桥沥村<br/>
+电话: 0769-8391 5520<br/>
+传真: 0769 8398 8308<br/>
+联系人: 毛颖慧
+</td>
+</tr>
+</table>
+<table>
+<thead>
+<tr>
+<th style="text-align: center;">付款方式</th>
+<th style="text-align: center;">国际贸易条款</th>
+<th style="text-align: center;">币别</th>
+<th style="text-align: center;">税</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;">月结30天</td>
+<td style="text-align: center;"></td>
+<td style="text-align: center;">CNY</td>
+<td style="text-align: center;">13%增值税专用税票</td>
+</tr>
+</tbody>
+</table>
+<table>
+<thead>
+<tr>
+<th style="text-align: center;">物料代码</th>
+<th style="text-align: left;">物料名称/规格</th>
+<th style="text-align: center;">备注</th>
+<th style="text-align: center;">到货时间</th>
+<th style="text-align: center;">数量</th>
+<th style="text-align: center;">单位</th>
+<th style="text-align: center;">单价</th>
+<th style="text-align: center;">总计</th>
+</tr>
+</thead>
+<tbody>
+<tr>
+<td style="text-align: center;">9170990376</td>
+<td style="text-align: left;">客制_扶手连大身模_H62黄铜_99.5*80.5*25mm</td>
+<td style="text-align: center;">货送仙塘模房孙主任</td>
+<td style="text-align: center;">2025-01-07</td>
+<td style="text-align: center;">2</td>
+<td style="text-align: center;">PC</td>
+<td style="text-align: center;">200.000000</td>
+<td style="text-align: center;">400.00</td>
+</tr>
+<tr>
+<td colspan="7" style="text-align: right;">总计:</td>
+<td style="text-align: left;">400.00</td>
+</tr>
+<tr>
+<td colspan="7" style="text-align: right;">税金:</td>
+<td style="text-align: left;">52.00</td>
+</tr>
+<tr>
+<td colspan="7" style="text-align: right;">汇总:</td>
+<td style="text-align: left;">452.00</td>
+</tr>
+</tbody>
+</table>
+<p><strong>包装要求:</strong><br/>
+<strong>品质要求:</strong></p>
+<p><strong>备注:</strong></p>
+<ol>
+<li>送货单(名称、规格、订单号)及发票(名称、规格、单价)需与我司订单一致，交货时需附加盖公章的送货单（一式六联）</li>
+<li>所有正厂产品，必须为原装正厂，假一赔十。</li>
+<li>若订单更改在采购周期之外，贵司需全力配合，不得延误；若订单更改在采购周期之内，则需与我司讨论需要什么协助来达成更改要求</li>
+</ol>
+<p><strong>交易条款:</strong></p>
+<ol>
+<li>需要在外包装或产品上贴含:供应商名称、送货日期、保修期的标签，否则拒收（贵重物品如电子、电器类产品，标签需贴在产品上）。</li>
+<li>化工品、环保料、油漆等相关产品，外包装桶上必须有产品的生产批号，送货单上要同时显示。</li>
+<li>订单承诺：1）自订单接收之日起，需于3个工作日内确认送货日期；2）订单一经确认，不得延误（我司在采购周期内修改订单除外）；3）一旦订单延误，则导致订单延误的一方有义务采取一切办法来缩短延误时间（包括升级运输方式）</li>
+<li>交期:供应商须遵守本订购之交期或本公司之采购部电话及书面通知调整之交期，若有延误，每逾期一日扣除该批款总额的0.5%。</li>
+<li>品质：5.1.检验方法:按MIL-STD-105E L-II级抽样检验,AQL=Crit:(0,1) Maj=1.0 Min=2.5；5.2. [ ]按工程图纸要求 [ ]按样板 [ ]标准要求 [ ]采购要求；5.3.品质保证期限为10个月；5.4.对于以非重量为单位物料，来料重量需不低于样板，否则依比例扣款</li>
+<li>不良品处理：6.1.检验后如发现品质不良或供应损坏时供应商接获通知3日内应该将该退货部分取回，并尽快补回，逾期本公司概不负责；6.2.若急用需挑选使用，所需人工费由供应商负责。</li>
+<li>其它：7.1.供应商送货时应多附<strong><em></em></strong>%SPARE(备品)；7.2.附产品图纸<strong><em></em></strong>张，检验标准<em>_</em>份；7.3.供方在收到此订单后需在24小时内落实后，盖章后回传本公司。</li>
+<li>送货时不可带有非本厂货物进入厂区。送货前请同我司预约送货日期/时间，以便及时收货，周六下午、周日一概不安排收货。</li>
+<li>买卖双方要互相保密采购合约规定之条款！</li>
+<li>对本公司员工不能作任何金钱上或物质上的贿赂、宴请等不正当商业行为。一经发现本公司将终止所有业务，其货款会被即时扣住，等待事件调查清楚后再执行付款流程！</li>
+</ol>
+<p>以下至签名为空白区，如有内容视为无效。</p>
+<div class="signature-grid"><div class="sig-row"><span class="sig-label">制单人:</span><span class="sig-value">毛颖慧</span></div><div class="sig-row"><span class="sig-label">审核:</span><span class="sig-value">Sean (已签章)</span></div><div class="sig-row"><span class="sig-label">审批:</span><span class="sig-value">Sean (已签章)</span></div><div class="sig-row"><span class="sig-label">厂商核实:</span><span class="sig-value">__</span></div></div>
+<div class="doc-footer-text">SAP-MM-0005* 页码:1 of 1</div>
+</div></body></html>
