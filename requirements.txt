@@ -24,8 +24,7 @@ supabase>=2.0.0
 weasyprint==63.1
 
 # PDF extraction (optional - for template extraction from PDFs)
-# pip install llama-cloud
-# llama-cloud>=1.0
+llama-cloud>=1.0.0
 
 # Environment & Configuration
 python-dotenv==1.0.1

@@ -29,6 +29,8 @@ from feature.template_engine.models.template_models import FormField
 from feature.template_engine.validation.validation_service import ValidationService
 from shared.constants import DEFAULT_DOC_TYPE
 
+from shared.supabase_storage import upload_template_html
+
 logger = logging.getLogger(__name__)
 
 
@@ -111,14 +113,31 @@ class TemplateService:
             if validation_error:
                 return validation_error, status
 
-            # 4. Load - Persist the template definition
+            # 4. Load - Persist template definition first to get template_id, then upload HTML to storage
+            # Save template without HTML (we'll add the path after upload)
             template_id = self.template_repo.save_template_definition(
                 user_id=user_id,
-                html=optimized_html,
+                html="",  # Not stored in DB anymore
                 fields=validated_fields,
                 name=template_name,
                 doc_type=doc_type,
+                layout_html_path=None,  # Will be set after upload
             )
+
+            # Upload HTML to Supabase Storage (required)
+            try:
+                object_path = upload_template_html(
+                    user_id=user_id,
+                    template_id=template_id,
+                    html=optimized_html,
+                )
+                # Update template with storage path
+                self.template_repo.update(template_id, layout_html_path=object_path)
+            except Exception as e:
+                logger.error(f"Failed to upload template HTML to storage: {e}")
+                # Template is created but without HTML - this is a critical error
+                # You may want to delete the template or mark it as incomplete
+                raise RuntimeError(f"Template created but HTML upload failed: {e}") from e
 
             # 5. Return - Fetch and return the created template
             new_template = self.template_repo.fetch_template(template_id)

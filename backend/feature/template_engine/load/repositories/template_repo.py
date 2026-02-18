@@ -1,5 +1,6 @@
 from datetime import datetime
 from typing import List, Dict, Optional, Union, Any
+import logging
 
 from feature.template_engine.interfaces.base_interfaces import ITemplateRepository
 from feature.template_engine.models.template_models import FormField
@@ -24,17 +25,24 @@ class SupabaseTemplateRepository(ITemplateRepository):
     def __init__(self, db: SupabaseDB):
         self.db = db
 
-    def save_template_definition(self, user_id: str, html: str, fields: List[FormField], name: Optional[str] = None, doc_type: str = DEFAULT_DOC_TYPE) -> str:
-        """Persists the Master Template and returns a unique ID."""
+    def save_template_definition(self, user_id: str, html: str, fields: List[FormField], name: Optional[str] = None, doc_type: str = DEFAULT_DOC_TYPE, layout_html_path: Optional[str] = None) -> str:
+        """
+        Persists the Master Template and returns a unique ID.
+        
+        Note: HTML is stored in Supabase Storage, not in the database.
+        Only the storage path (layout_html_path) is stored in PostgreSQL.
+        """
         if not name:
             doc_label = DOC_TYPE_TITLES.get(doc_type, doc_type.replace("-", " ").title())
             name = doc_label
         
-        
+        # Store only the path as real content, but keep layout_html as an
+        # empty string to satisfy the NOT NULL constraint in the database.
         template_data = {
             "user_id": user_id,
             "name": name,
-            "layout_html": html,
+            "layout_html": "",  # placeholder to satisfy NOT NULL, no HTML stored
+            "layout_html_path": layout_html_path,  # Store path instead of HTML
             "doc_type": doc_type,
             "domain": DEFAULT_DOMAIN
         }
@@ -77,6 +85,19 @@ class SupabaseTemplateRepository(ITemplateRepository):
             template["fields"] = [self._transform_field_out(f) for f in fields_rows]
         else:
             template["fields"] = []
+        
+        # Load HTML from storage if layout_html_path exists and layout_html is not already present
+        if template.get("layout_html_path") and not template.get("layout_html"):
+            try:
+                from shared.supabase_storage import download_template_html
+                template["layout_html"] = download_template_html(template["layout_html_path"])
+            except Exception as e:
+                # If download fails, log warning but don't fail the request
+                # This allows templates to be fetched even if storage is temporarily unavailable
+                logger = logging.getLogger(__name__)
+                logger.warning(f"Failed to load HTML from storage for template {template.get('id')}: {e}")
+                template["layout_html"] = ""  # Set empty string as fallback
+        
         return template
 
     @staticmethod
@@ -127,10 +148,12 @@ class SupabaseTemplateRepository(ITemplateRepository):
 
     def update(self, template_id: str, **kwargs) -> Optional[Dict]:
         update_data = {"updated_at": datetime.utcnow().isoformat()}
-        allowed_updates = {"name", "layout_html"}
+        allowed_updates = {"name", "layout_html", "layout_html_path"}
         for key, value in kwargs.items():
-            if key not in allowed_updates: continue
-            if value is not None: update_data[key] = value
+            if key not in allowed_updates: 
+                continue
+            if value is not None: 
+                update_data[key] = value
         result = self._execute_query("update", "templates", data=update_data, filters={"id": template_id})
         return result[0] if result else None
 
