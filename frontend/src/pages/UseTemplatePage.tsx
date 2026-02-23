@@ -3,6 +3,7 @@ import { useParams, useNavigate, useLocation } from 'react-router-dom'
 import { HiArrowLeft, HiDocumentText, HiDownload, HiRefresh, HiPencil, HiEye, HiSave, HiCheck } from 'react-icons/hi'
 import { saveDocument } from '../utils/documentStorage'
 import { useAuth } from '../auth/AuthContext'
+import DocumentFullViewModal from '../components/DocumentFullViewModal/DocumentFullViewModal'
 
 interface TemplateField {
   id: string
@@ -65,6 +66,7 @@ export default function UseTemplatePage() {
   const [lineItems, setLineItems] = useState<LineItem[]>([])
   const [isSaving, setIsSaving] = useState(false)
   const [isSaved, setIsSaved] = useState(false)
+  const [fullViewOpen, setFullViewOpen] = useState(false)
 
   const dragCounter = useRef(0)
   const fileInputRef = useRef<HTMLInputElement>(null)
@@ -80,7 +82,7 @@ export default function UseTemplatePage() {
 
       try {
         setIsLoadingTemplate(true)
-        const response = await fetch(`http://localhost:5000/api/templates/${templateId}`)
+        const response = await fetch(`http://localhost:5001/api/templates/${templateId}`)
         
         if (!response.ok) {
           throw new Error('Template not found')
@@ -194,7 +196,7 @@ export default function UseTemplatePage() {
 
       setProcessingStatus('Extracting data from PDF...')
       
-      const response = await fetch('http://localhost:5000/api/autofill', {
+      const response = await fetch('http://localhost:5001/api/autofill', {
         method: 'POST',
         body: formData,
       })
@@ -608,17 +610,30 @@ export default function UseTemplatePage() {
               {resultTab === 'preview' && (
                 <div className="p-6">
                   {filledHtml ? (
-                    <div className="bg-gray-50 rounded-xl p-6">
-                      <div className="bg-white shadow-lg rounded-lg border border-gray-200 overflow-hidden max-w-4xl mx-auto">
-                        <iframe
-                          srcDoc={filledHtml}
-                          className="w-full border-0"
-                          style={{ minHeight: '800px', height: 'auto', display: 'block' }}
-                          title="Filled Template Preview"
-                          sandbox="allow-same-origin"
-                        />
+                    <>
+                      <div className="flex items-center justify-end mb-3">
+                        <button
+                          onClick={() => setFullViewOpen(true)}
+                          className="flex items-center gap-2 px-3 py-1.5 text-sm font-medium text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors"
+                        >
+                          <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4" />
+                          </svg>
+                          Full View
+                        </button>
                       </div>
-                    </div>
+                      <div className="bg-gray-50 rounded-xl p-6">
+                        <div className="bg-white shadow-lg rounded-lg border border-gray-200 overflow-hidden max-w-4xl mx-auto">
+                          <iframe
+                            srcDoc={filledHtml}
+                            className="w-full border-0"
+                            style={{ minHeight: '800px', height: 'auto', display: 'block' }}
+                            title="Filled Template Preview"
+                            sandbox="allow-same-origin allow-scripts"
+                          />
+                        </div>
+                      </div>
+                    </>
                   ) : (
                     <div className="text-center py-12">
                       <HiDocumentText className="text-6xl text-gray-300 mx-auto mb-4" />
@@ -804,6 +819,15 @@ export default function UseTemplatePage() {
           </div>
         )}
       </main>
+
+      {filledHtml && (
+        <DocumentFullViewModal
+          html={filledHtml}
+          title={template?.name || 'Filled Template'}
+          isOpen={fullViewOpen}
+          onClose={() => setFullViewOpen(false)}
+        />
+      )}
     </div>
   )
 }

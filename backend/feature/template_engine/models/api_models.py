@@ -1,5 +1,6 @@
 from pydantic import BaseModel
 from typing import List, Optional
+from shared.constants import DEFAULT_DOC_TYPE
 
 
 class TemplateField(BaseModel):
@@ -25,7 +26,7 @@ class Template(BaseModel):
 class ExtractCreateRequest(BaseModel):
     pdf_path: str
     user_id: str
-    doc_type: str = "quotation"
+    doc_type: str = DEFAULT_DOC_TYPE
     template_name: Optional[str] = None
 
 

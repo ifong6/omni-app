@@ -1,9 +1,18 @@
 from datetime import datetime
 from typing import List, Dict, Optional, Union, Any
+import logging
 
 from feature.template_engine.interfaces.base_interfaces import ITemplateRepository
 from feature.template_engine.models.template_models import FormField
-from core.constants import VALID_DOMAINS, VALID_DOC_TYPES, VALID_FIELD_TYPES
+from shared.constants import (
+    VALID_DOMAINS,
+    VALID_DOC_TYPES,
+    VALID_FIELD_TYPES,
+    DOC_TYPE_TITLES,
+    DEFAULT_DOC_TYPE,
+    DEFAULT_DOMAIN,
+    DEFAULT_FIELD_TYPE,
+)
 from .repo_client import SupabaseDB
 from .exceptions import TemplateRepositoryError, ValidationError
 from .dtos import TemplateFieldDTO
@@ -16,18 +25,26 @@ class SupabaseTemplateRepository(ITemplateRepository):
     def __init__(self, db: SupabaseDB):
         self.db = db
 
-    def save_template_definition(self, user_id: str, html: str, fields: List[FormField], name: Optional[str] = None, doc_type: str = "quotation") -> str:
-        """Persists the Master Template and returns a unique ID."""
+    def save_template_definition(self, user_id: str, html: str, fields: List[FormField], name: Optional[str] = None, doc_type: str = DEFAULT_DOC_TYPE, layout_html_path: Optional[str] = None) -> str:
+        """
+        Persists the Master Template and returns a unique ID.
+        
+        Note: HTML is stored in Supabase Storage, not in the database.
+        Only the storage path (layout_html_path) is stored in PostgreSQL.
+        """
         if not name:
-            name = f"{doc_type.title()} Template"
+            doc_label = DOC_TYPE_TITLES.get(doc_type, doc_type.replace("-", " ").title())
+            name = doc_label
         
-        
+        # Store only the path as real content, but keep layout_html as an
+        # empty string to satisfy the NOT NULL constraint in the database.
         template_data = {
             "user_id": user_id,
             "name": name,
-            "layout_html": html,
+            "layout_html": "",  # placeholder to satisfy NOT NULL, no HTML stored
+            "layout_html_path": layout_html_path,  # Store path instead of HTML
             "doc_type": doc_type,
-            "domain": "engineering_finance" # default
+            "domain": DEFAULT_DOMAIN
         }
         
         created_template = self._execute_query("insert", "templates", data=template_data)
@@ -68,6 +85,19 @@ class SupabaseTemplateRepository(ITemplateRepository):
             template["fields"] = [self._transform_field_out(f) for f in fields_rows]
         else:
             template["fields"] = []
+        
+        # Load HTML from storage if layout_html_path exists and layout_html is not already present
+        if template.get("layout_html_path") and not template.get("layout_html"):
+            try:
+                from shared.supabase_storage import download_template_html
+                template["layout_html"] = download_template_html(template["layout_html_path"])
+            except Exception as e:
+                # If download fails, log warning but don't fail the request
+                # This allows templates to be fetched even if storage is temporarily unavailable
+                logger = logging.getLogger(__name__)
+                logger.warning(f"Failed to load HTML from storage for template {template.get('id')}: {e}")
+                template["layout_html"] = ""  # Set empty string as fallback
+        
         return template
 
     @staticmethod
@@ -84,7 +114,7 @@ class SupabaseTemplateRepository(ITemplateRepository):
         if value not in valid_set:
             raise ValidationError(f"Invalid {name} '{value}'. Valid values: {valid_set}")
     
-    def create(self, user_id: str, name: str, layout_html: str, domain: str = "engineering_finance", doc_type: str = "quotation") -> Dict:
+    def create(self, user_id: str, name: str, layout_html: str, domain: str = DEFAULT_DOMAIN, doc_type: str = DEFAULT_DOC_TYPE) -> Dict:
         self._validate_enum(domain, VALID_DOMAINS, "domain")
         self._validate_enum(doc_type, VALID_DOC_TYPES, "doc_type")
         
@@ -104,7 +134,7 @@ class SupabaseTemplateRepository(ITemplateRepository):
         template = self.get(template_id)
         return self._enrich_template(template) if template else None
     
-    def get_by_user(self, user_id: str, doc_type: Optional[str] = None, domain: str = "engineering_finance") -> List[Dict]:
+    def get_by_user(self, user_id: str, doc_type: Optional[str] = None, domain: str = DEFAULT_DOMAIN) -> List[Dict]:
         filters = {"user_id": user_id, "domain": domain}
         if doc_type:
             self._validate_enum(doc_type, VALID_DOC_TYPES, "doc_type")
@@ -118,14 +148,43 @@ class SupabaseTemplateRepository(ITemplateRepository):
 
     def update(self, template_id: str, **kwargs) -> Optional[Dict]:
         update_data = {"updated_at": datetime.utcnow().isoformat()}
-        allowed_updates = {"name", "layout_html"}
+        allowed_updates = {"name", "layout_html", "layout_html_path"}
         for key, value in kwargs.items():
-            if key not in allowed_updates: continue
-            if value is not None: update_data[key] = value
+            if key not in allowed_updates: 
+                continue
+            if value is not None: 
+                update_data[key] = value
         result = self._execute_query("update", "templates", data=update_data, filters={"id": template_id})
         return result[0] if result else None
 
     def delete(self, template_id: str) -> bool:
+        """
+        Delete template from database and its HTML file from Supabase Storage.
+        
+        Args:
+            template_id: UUID of the template to delete
+            
+        Returns:
+            True if deletion succeeded
+            
+        Note:
+            If storage deletion fails, the database record is still deleted.
+            This ensures templates can be removed even if storage is temporarily unavailable.
+        """
+        # Fetch template first to get layout_html_path before deletion
+        template = self.get(template_id)
+        
+        # Delete HTML file from storage if it exists
+        if template and template.get("layout_html_path"):
+            try:
+                from shared.supabase_storage import delete_template_html
+                delete_template_html(template["layout_html_path"])
+            except Exception as e:
+                # Log warning but continue with database deletion
+                logger = logging.getLogger(__name__)
+                logger.warning(f"Failed to delete template HTML from storage for template {template_id}: {e}")
+        
+        # Delete template record from database
         self._execute_query("delete", "templates", filters={"id": template_id})
         return True
 
@@ -134,7 +193,7 @@ class SupabaseTemplateRepository(ITemplateRepository):
         results = []
         for idx, item in enumerate(fields):
             if isinstance(item, dict):
-                field_type = item.get("field_type", "text")
+                field_type = item.get("field_type", DEFAULT_FIELD_TYPE)
                 self._validate_enum(field_type, VALID_FIELD_TYPES, "field_type")
                 
                 metadata = item.get("metadata", {}).copy()
@@ -157,10 +216,10 @@ class SupabaseTemplateRepository(ITemplateRepository):
         return results
 
     def create_from_structure(self, user_id: str, structure: Dict, name: Optional[str] = None) -> Dict:
-        doc_type = structure.get("doc_type", "quotation")
-        if doc_type not in VALID_DOC_TYPES: doc_type = "quotation"
-        doc_label = doc_type.replace("-", " ").title()
-        final_name = f"{doc_label} Template - {name}" if name else f"{doc_label} Template"
+        doc_type = structure.get("doc_type", DEFAULT_DOC_TYPE)
+        if doc_type not in VALID_DOC_TYPES: doc_type = DEFAULT_DOC_TYPE
+        doc_label = DOC_TYPE_TITLES.get(doc_type, doc_type.replace("-", " ").title())
+        final_name = f"{doc_label} - {name}" if name else doc_label
         
         template = self.create(user_id=user_id, name=final_name, layout_html=structure.get("layout_html", ""), doc_type=doc_type)
         try:
@@ -171,7 +230,7 @@ class SupabaseTemplateRepository(ITemplateRepository):
             self.delete(template["id"])
             raise TemplateRepositoryError(f"Failed to process structure. Rolled back template creation. Error: {str(e)}") from e
 
-    def find_matching(self, user_id: str, doc_type: str = "quotation", domain: str = "engineering_finance") -> Optional[Dict]:
+    def find_matching(self, user_id: str, doc_type: str = DEFAULT_DOC_TYPE, domain: str = DEFAULT_DOMAIN) -> Optional[Dict]:
         templates = self.get_by_user(user_id=user_id, doc_type=doc_type, domain=domain)
         return templates[0] if templates else None
 
@@ -186,17 +245,19 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
+_DEFAULT_TPL_SCHEMA = "user_template_quotation"
+
 def _get_default_repo() -> SupabaseTemplateRepository:
     """Get a default repository instance."""
-    schema = os.getenv("TPL_SCHEMA", "user_template_quotation").strip()
+    schema = os.getenv("TPL_SCHEMA", _DEFAULT_TPL_SCHEMA).strip()
     if not schema:
-        schema = "user_template_quotation"
+        schema = _DEFAULT_TPL_SCHEMA
     db = SupabaseDB(schema=schema)
     return SupabaseTemplateRepository(db)
 
 
 def create_template(user_id: str, name: str, layout_html: str, 
-                    domain: str = "engineering_finance", doc_type: str = "quotation") -> Dict:
+                    domain: str = DEFAULT_DOMAIN, doc_type: str = DEFAULT_DOC_TYPE) -> Dict:
     return _get_default_repo().create(user_id, name, layout_html, domain, doc_type)
 
 
@@ -213,7 +274,7 @@ def get_template_with_fields(template_id: str) -> Optional[Dict]:
 
 
 def get_templates_by_user(user_id: str, doc_type: Optional[str] = None, 
-                           domain: str = "engineering_finance") -> List[Dict]:
+                           domain: str = DEFAULT_DOMAIN) -> List[Dict]:
     return _get_default_repo().get_by_user(user_id, doc_type, domain)
 
 
@@ -237,5 +298,5 @@ def create_template_from_structure(user_id: str, structure: Dict,
 
 
 def find_matching_template(user_id: str, 
-                           doc_type: str = "quotation", domain: str = "engineering_finance") -> Optional[Dict]:
+                           doc_type: str = DEFAULT_DOC_TYPE, domain: str = DEFAULT_DOMAIN) -> Optional[Dict]:
     return _get_default_repo().find_matching(user_id, doc_type, domain)

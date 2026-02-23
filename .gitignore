@@ -46,3 +46,6 @@ backend/.venv/
 
 # test files
 tests/
+/timson_tests
+**/timson_tests/
+timson_tests/

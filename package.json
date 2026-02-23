@@ -1,6 +1,7 @@
 {
   "dependencies": {
     "docxtemplater": "^3.67.6",
+    "markdown2": "^0.0.1",
     "pizzip": "^3.2.0"
   }
 }

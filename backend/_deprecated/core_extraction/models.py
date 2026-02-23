@@ -92,7 +92,7 @@ class TemplateStructure(BaseModel):
         metadata: Additional metadata (page count, dimensions, etc.)
     """
     doc_type: str = Field(
-        description="Document type: quotation, invoice, receipt, contract, purchase-order"
+        description="Document type: quotation, invoice, receipt, purchase"
     )
     fields: List[TemplateField] = Field(
         description="List of fields/headers found in the document"

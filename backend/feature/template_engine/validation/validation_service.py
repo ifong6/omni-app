@@ -1,9 +1,12 @@
 from typing import Optional, Tuple, Dict, Any, List
-try:
-    from feature.template_engine.core.constants import VALID_DOC_TYPES
-except ImportError:
-    # Fallback for localized testing
-    VALID_DOC_TYPES = ["quotation", "purchase_order", "invoice"]
+
+from shared.constants import (
+    VALID_DOC_TYPES,
+    DEFAULT_DOC_TYPE,
+    HTML_CHAR_LIMIT,
+    TOKEN_ESTIMATE_DIVISOR,
+    TOKEN_LIMIT_THRESHOLD,
+)
 
 import re
 from bs4 import BeautifulSoup
@@ -23,7 +26,7 @@ class ValidationService:
         self,
         layout_html: str,
         fields: list,
-        doc_type: str = "quotation"
+        doc_type: str = DEFAULT_DOC_TYPE
     ) -> Tuple[Optional[Dict[str, Any]], int]:
         """
         Modified for High-Fidelity Templates:
@@ -34,8 +37,7 @@ class ValidationService:
         errors = []
         
         # 1. Character count check
-        # High-fidelity templates with modern design usually fall between 20k-50k
-        CHAR_LIMIT = 60000 
+        CHAR_LIMIT = HTML_CHAR_LIMIT
         if len(layout_html) > CHAR_LIMIT:
             errors.append(f"Layout HTML exceeds {CHAR_LIMIT} character limit: {len(layout_html)}")
         
@@ -94,12 +96,9 @@ class ValidationService:
         text_content = str(extract_payload)
         char_count = len(text_content)
         
-        # Estimate: 1 token approx 4 chars
-        estimated_tokens = char_count / 4
+        estimated_tokens = char_count / TOKEN_ESTIMATE_DIVISOR
         
-        LIMIT_THRESHOLD = 50000 # Increased for higher accuracy extraction
-        
-        if estimated_tokens > LIMIT_THRESHOLD:
+        if estimated_tokens > TOKEN_LIMIT_THRESHOLD:
             return {
                 "error": "Document content too large for AI context limits",
                 "estimated_tokens": estimated_tokens

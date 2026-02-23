@@ -1,9 +1,8 @@
-import sqlite3
 import uuid
 from typing import cast
 
 from langchain_core.runnables import RunnableConfig
-from langgraph.checkpoint.sqlite import SqliteSaver
+from langgraph.checkpoint.memory import MemorySaver
 from langgraph.graph import StateGraph
 from langgraph.types import Command
 
@@ -13,10 +12,9 @@ from .utils.Request.UserRequest import UserRequest, HumanFeedbackRequest
 from .utils.Exception.InterrutpException import InterruptException
 
 # -------------------------
-# Checkpointer
+# Checkpointer (in-memory)
 # -------------------------
-conn = sqlite3.connect("./main_flow_checkpoints.sqlite", check_same_thread=False)
-memory = SqliteSaver(conn)
+memory = MemorySaver()
 
 # -------------------------
 # Build graph

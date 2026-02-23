@@ -1,7 +1,14 @@
+"""
+Template Engine Service
+
+Orchestrates the template processing pipeline (Extract → Transform → Load)
+by delegating to specialized components.
+"""
 from typing import Optional, Tuple, Dict, Any, List
 from pathlib import Path
 from datetime import datetime
-import logging, json
+import logging
+import re
 
 from feature.template_engine.interfaces.base_interfaces import (
     IPDFParser,
@@ -19,9 +26,13 @@ from feature.template_engine.load.repositories.exceptions import (
     ValidationError,
 )
 from feature.template_engine.models.template_models import FormField
-from feature.template_engine.core.validation_service import ValidationService
+from feature.template_engine.validation.validation_service import ValidationService
+from shared.constants import DEFAULT_DOC_TYPE
+
+from shared.supabase_storage import upload_template_html
 
 logger = logging.getLogger(__name__)
+
 
 class TemplateService:
     """
@@ -43,58 +54,57 @@ class TemplateService:
         self.document_hydrator = document_hydrator
         self.validation_service = validation_service
 
-    def _log_debug(self, location: str, message: str, data: Dict[str, Any]):
-        """Helper to maintain your specific debug logging format."""
-        try:
-            with open('/Users/keven/Desktop/omni-app/.cursor/debug.log', 'a') as f:
-                log_entry = {
-                    "sessionId": "debug-session",
-                    "runId": "run1",
-                    "hypothesisId": "C",
-                    "location": location,
-                    "message": message,
-                    "data": data
-                }
-                f.write(json.dumps(log_entry) + '\n')
-        except Exception as e:
-            logger.error(f"Failed to write to debug log: {e}")
-
     def create_template_from_pdf(
         self,
         pdf_path: Path,
         user_id: str,
-        doc_type: str = "quotation",
+        doc_type: str = DEFAULT_DOC_TYPE,
         template_name: Optional[str] = None,
     ) -> Tuple[Dict[str, Any], int]:
-        
-        self._log_debug("TemplateService.py:create_template_from_pdf:entry", "create_template_from_pdf called", {
-            "pdf_path": str(pdf_path), "user_id": user_id, "doc_type": doc_type, "template_name": template_name
-        })
-
-        # Input Validation
-        validation_error, status = self.validation_service.validate_doc_type(doc_type)
-        if validation_error:
-            return validation_error, status
-
+        """
+        Orchestrates the template creation workflow following the E-T-L pattern:
+            1. Validates inputs.
+            2. Extract: Extracts structure from PDF using the IPDFParser.
+            3. Transform: Optimizes HTML and maps data.
+            4. Validate: Runs comprehensive validation on structure before load.
+            5. Load: Persists the new template definition.
+        """
         try:
-            self._log_debug("TemplateService.py:create_template_from_pdf:pdf_path_before_analyze", "PDF path before analyze_pdf_vision", {
-                "pdf_path": str(pdf_path)
-            })
-
-            # 1. Phase 1: Extract - Get raw structure from PDF per ETL plan
-            raw_structure = self.pdf_parser.analyze_pdf_vision(pdf_path)
+            # 1. Extract - Get raw structure from PDF (pass doc_type for tailored prompt)
+            raw_structure = self.pdf_parser.analyze_pdf_vision(pdf_path, doc_type=doc_type)
             raw_html = raw_structure.get("layout_html", "")
             raw_fields = raw_structure.get("fields", [])
 
-            self._log_debug("TemplateService.py:create_template_from_pdf:raw_html_before_optimize", "Raw HTML before optimize_to_grid", {
-                "raw_html_length": len(raw_html)
-            })
+            # Use the doc_type detected by the extractor (keyword-based classification
+            # on the PDF heading).  The caller's value is only a fallback.
+            detected_doc_type = raw_structure.get("doc_type", doc_type)
+            logger.info(f"Using detected doc_type: {detected_doc_type} (caller passed: {doc_type})")
+            doc_type = detected_doc_type
 
-            # 2. Phase 2: Transform - Optimize HTML (Now high-fidelity ready)
+            # Validate the detected doc_type
+            validation_error, status = self.validation_service.validate_doc_type(doc_type)
+            if validation_error:
+                return validation_error, status
+
+            # 2. Transform - Optimize HTML
             optimized_html = self.html_transformer.optimize_to_grid(raw_html)
+
+            # 2b. Templatize — strip variable data (customer values, line-item
+            #     content, amounts) so the saved template is a blank skeleton.
+            optimized_html = self.html_transformer.templatize_html(optimized_html)
+
+            # If extractor returned no fields, derive from HTML
+            if not raw_fields and hasattr(self.html_transformer, "extract_fields_from_html"):
+                raw_fields = self.html_transformer.extract_fields_from_html(optimized_html)
             validated_fields = self.html_transformer.map_to_pydantic(raw_fields)
 
-            # 3. Phase 3: Validate - Comprehensive validation before persisting 
+            # Logo Injection — temporarily disabled for pitching / generic demos.
+            # logo_data_uri = raw_structure.get("logo_data_uri")
+            # if logo_data_uri and hasattr(self.html_transformer, "inject_logo"):
+            #     optimized_html = self.html_transformer.inject_logo(optimized_html, logo_data_uri)
+            #     logger.info("Company logo injected into template HTML.")
+
+            # 3. Validate - Comprehensive validation before persisting
             validation_error, status = self.validation_service.validate_template_structure(
                 layout_html=optimized_html,
                 fields=validated_fields,
@@ -103,26 +113,35 @@ class TemplateService:
             if validation_error:
                 return validation_error, status
 
-            self._log_debug("TemplateService.py:create_template_from_pdf:before_save_template_definition", "Before saving template definition", {
-                "user_id": user_id, "optimized_html_length": len(optimized_html), "validated_fields_count": len(validated_fields)
-            })
-
-            # 4. Phase 4: Load - Persist the template definition
+            # 4. Load - Persist template definition first to get template_id, then upload HTML to storage
+            # Save template without HTML (we'll add the path after upload)
             template_id = self.template_repo.save_template_definition(
                 user_id=user_id,
-                html=optimized_html,
+                html="",  # Not stored in DB anymore
                 fields=validated_fields,
                 name=template_name,
                 doc_type=doc_type,
+                layout_html_path=None,  # Will be set after upload
             )
+
+            # Upload HTML to Supabase Storage (required)
+            try:
+                object_path = upload_template_html(
+                    user_id=user_id,
+                    template_id=template_id,
+                    html=optimized_html,
+                )
+                # Update template with storage path
+                self.template_repo.update(template_id, layout_html_path=object_path)
+            except Exception as e:
+                logger.error(f"Failed to upload template HTML to storage: {e}")
+                # Template is created but without HTML - this is a critical error
+                # You may want to delete the template or mark it as incomplete
+                raise RuntimeError(f"Template created but HTML upload failed: {e}") from e
 
             # 5. Return - Fetch and return the created template
             new_template = self.template_repo.fetch_template(template_id)
 
-            self._log_debug("TemplateService.py:create_template_from_pdf:exit", "create_template_from_pdf returning", {
-                "new_template_id": new_template.get("id"), "success": True
-            })
-            
             return {"success": True, "template": new_template}, 201
 
         except FileNotFoundError as e:
@@ -156,7 +175,7 @@ class TemplateService:
             validation_error, status = self.validation_service.validate_template_structure(
                 layout_html=template.get("layout_html", ""),
                 fields=template.get("fields", []),
-                doc_type=template.get("doc_type", "quotation")
+                doc_type=template.get("doc_type", DEFAULT_DOC_TYPE)
             )
             if validation_error:
                 return validation_error, status
@@ -168,6 +187,9 @@ class TemplateService:
 
             strategy = AutofillStrategy(self.pdf_parser)
             extracted_data = strategy.extract(pdf_path, schema=schema)
+
+            # 2b. Second pass cleanup - strip and normalize customer name and address
+            extracted_data = self._cleanup_extracted_data(extracted_data)
 
             # 3. Transform extracted data for Hydrator
             hydrator_data = {"fields": []}
@@ -208,6 +230,63 @@ class TemplateService:
             logger.exception("Autofill process failed.")
             return {"error": f"An unexpected error occurred: {str(e)}"}, 500
 
+    def _cleanup_extracted_data(self, extracted_data: Dict[str, Any]) -> Dict[str, Any]:
+        """
+        Second pass cleanup: strip and normalize extracted values, especially
+        customer name and address fields.
+        
+        This addresses common extraction issues:
+        - Extra whitespace/newlines
+        - Inconsistent formatting
+        - Partial or merged field values
+        """
+        cleaned = {}
+        
+        for key, value in extracted_data.items():
+            if value is None:
+                cleaned[key] = None
+                continue
+                
+            # Handle string values
+            if isinstance(value, str):
+                cleaned_value = value.strip()
+                # Normalize whitespace (multiple spaces/newlines -> single space)
+                cleaned_value = ' '.join(cleaned_value.split())
+                
+                # Special handling for customer name and address fields
+                if 'customer_name' in key.lower() or 'client_name' in key.lower():
+                    # Remove common prefixes/suffixes that might get extracted
+                    cleaned_value = cleaned_value.replace('Customer Name:', '').replace('客戶名稱:', '')
+                    cleaned_value = cleaned_value.replace('Client Name:', '').replace('客戶:', '')
+                    cleaned_value = cleaned_value.strip()
+                
+                elif 'address' in key.lower():
+                    # Normalize address formatting (remove extra commas, normalize line breaks)
+                    cleaned_value = cleaned_value.replace('\n', ', ').replace('\r', '')
+                    # Remove duplicate commas
+                    cleaned_value = re.sub(r',\s*,', ',', cleaned_value)
+                    cleaned_value = cleaned_value.strip(', ')
+                
+                cleaned[key] = cleaned_value if cleaned_value else None
+                
+            # Handle lists (e.g., line_items)
+            elif isinstance(value, list):
+                cleaned[key] = value  # Keep lists as-is for now
+                
+            # Handle dicts
+            elif isinstance(value, dict):
+                cleaned[key] = value  # Keep dicts as-is for now
+                
+            # Handle other types (numbers, etc.)
+            else:
+                cleaned[key] = value
+                
+        return cleaned
+
+
+# ─────────────────────────────────────────────────────────────────────────────
+# Use-case functions (thin wrappers for route handlers)
+# ─────────────────────────────────────────────────────────────────────────────
 
 def _get_template_service(
     template_repo: Optional[ITemplateRepository] = None,
@@ -224,7 +303,7 @@ def _get_template_service(
 def extract_template_usecase(
     pdf_path: Path,
     user_id: str,
-    doc_type: str = "quotation",
+    doc_type: str = DEFAULT_DOC_TYPE,
     template_name: Optional[str] = None,
 ) -> Tuple[Dict[str, Any], int]:
     service = _get_template_service()
@@ -286,7 +365,7 @@ def delete_template_usecase(template_id: str) -> Tuple[Dict[str, Any], int]:
 def autofill_usecase(
     pdf_path: Path,
     user_id: str,
-    doc_type: str = "quotation",
+    doc_type: str = DEFAULT_DOC_TYPE,
     template_id: Optional[str] = None,
 ) -> Tuple[Dict[str, Any], int]:
     try:
