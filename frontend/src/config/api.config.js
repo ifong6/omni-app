@@ -8,7 +8,7 @@ const getEnvConfig = () => ({
   // 后端API配置（Main Flow）
   // 支持从环境变量读取，如果没有则使用默认值
   BACKEND_API_URL: import.meta.env.VITE_BACKEND_API_URL || 'http://127.0.0.1:8000',
-  
+
   // 其他API配置
   TIMEOUT: 999999999, // 无超时限制 (仅用于调试!)
 })
@@ -19,10 +19,11 @@ export const apiConfig = {
   backend: {
     baseURL: getEnvConfig().BACKEND_API_URL,
     timeout: getEnvConfig().TIMEOUT,
-    
+
     // API端点
     endpoints: {
-      callMainFlow: '/call-main-flow',        // 主工作流
+      callMainFlow: '/agent/main-flow',        // 主工作流
+      callBankbookAgent: '/agent/bankbook',    // 银行账本代理
       // ----- NEW CODE: Resume Flow Endpoint -----
       resumeFlow: '/resume-flow',             // 恢复中断的流程（提供人工反馈）
       // ----- END NEW CODE -----
@@ -32,7 +33,7 @@ export const apiConfig = {
       delete: '/quotations/delete',
     }
   },
-  
+
   // 请求头配置
   headers: {
     'Content-Type': 'application/json',

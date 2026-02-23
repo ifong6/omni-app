@@ -4,14 +4,12 @@ import {
   HiOutlineDocumentText,
   HiOutlineClipboardList,
   HiOutlineLightBulb,
-  HiPaperAirplane,
-  HiOutlinePaperClip,
-  HiOutlineGlobe,
   HiOutlineCurrencyDollar,
   HiOutlineTrendingUp,
   HiArrowUp,
   HiArrowDown
 } from 'react-icons/hi'
+import { ReconcileChatBar } from '../features/finance-checker/components/reconcile-chat/ReconcileChatBar'
 
 // Quick action suggestions
 const quickActions = [
@@ -118,7 +116,6 @@ const SummaryCard = ({ data }) => {
 }
 
 const Home = () => {
-  const [inputValue, setInputValue] = useState('')
   const [greeting, setGreeting] = useState('Good morning')
   const [isTransitioning, setIsTransitioning] = useState(false)
   const [pendingMessage, setPendingMessage] = useState(null)
@@ -145,13 +142,6 @@ const Home = () => {
     }
   }, [])
 
-  const handleSubmit = (e) => {
-    e.preventDefault()
-    if (!inputValue.trim()) return
-    setPendingMessage(inputValue)
-    setIsTransitioning(true)
-  }
-
   const handleQuickAction = (actionLabel) => {
     setPendingMessage(actionLabel)
     setIsTransitioning(true)
@@ -173,70 +163,31 @@ const Home = () => {
           <p className="text-lg text-gray-500">How can I help you?</p>
         </div>
 
-        {/* Chat Input Box */}
-        <form onSubmit={handleSubmit} className="w-full max-w-3xl mb-6">
-          <div className="bg-white rounded-2xl transition-all duration-350 ease-apple shadow-sm border border-gray-200">
-            <div className="p-4">
-              <input
-                type="text"
-                value={inputValue}
-                onChange={(e) => setInputValue(e.target.value)}
-                placeholder="Ask Omnigence AI..."
-                className="w-full text-lg bg-transparent border-0 text-gray-800 placeholder-gray-500 focus:outline-none"
-              />
-            </div>
-            <div className="flex items-center justify-end px-4 pb-4">
-              <div className="flex items-center gap-2">
-                <button
-                  type="button"
-                  className="p-2 rounded-lg text-gray-500 hover:text-gray-700 hover:bg-black/5 transition-all duration-200"
-                  title="Attach file"
-                >
-                  <HiOutlinePaperClip className="text-xl" />
-                </button>
-                <button
-                  type="button"
-                  className="p-2 rounded-lg text-gray-500 hover:text-gray-700 hover:bg-black/5 transition-all duration-200"
-                  title="Web search"
-                >
-                  <HiOutlineGlobe className="text-xl" />
-                </button>
-                <button
-                  type="submit"
-                  disabled={!inputValue.trim()}
-                  className={`p-2.5 rounded-xl transition-all duration-300 ease-apple ${
-                    inputValue.trim()
-                      ? 'bg-[#E3E8F8] hover:bg-[#D4DBF0] text-gray-700'
-                      : 'bg-gray-100 text-gray-300 cursor-not-allowed'
-                  }`}
-                >
-                  <HiPaperAirplane className="text-lg rotate-90" />
-                </button>
-              </div>
-            </div>
-          </div>
-        </form>
-
-        {/* Quick Actions */}
-        <div className="flex flex-wrap justify-center gap-3 mb-10 max-w-3xl">
-          {quickActions.map((action) => (
-            <button
-              key={action.label}
-              onClick={() => handleQuickAction(action.label)}
-              className="flex items-center gap-2 px-5 py-2.5 rounded-full text-sm bg-white hover:bg-gray-50 text-gray-700 border border-gray-200 shadow-sm transition-all duration-300 ease-apple hover:shadow"
-            >
-              <action.icon className="text-lg text-[#C5D82E]" />
-              <span>{action.label}</span>
-            </button>
-          ))}
-        </div>
-
         {/* Summary Cards Grid */}
         <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4 mb-10 w-full max-w-5xl">
           <SummaryCard data={summaryData.jobs} />
           <SummaryCard data={summaryData.quotations} />
           <SummaryCard data={summaryData.invoices} />
           <SummaryCard data={summaryData.revenue} />
+        </div>
+
+        {/* Chat Input */}
+        <div className="w-full max-w-3xl mb-6">
+          <ReconcileChatBar placeholder="How can I help you today?" variant="home" />
+        </div>
+
+        {/* Quick Actions */}
+        <div className="flex flex-wrap justify-center gap-2 mb-10 max-w-3xl">
+          {quickActions.map((action) => (
+            <button
+              key={action.label}
+              onClick={() => handleQuickAction(action.label)}
+              className="flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs bg-white hover:bg-gray-50 text-gray-700 border border-gray-200 shadow-sm transition-all duration-300 ease-apple hover:shadow"
+            >
+              <action.icon className="text-sm text-[#C5D82E]" />
+              <span>{action.label}</span>
+            </button>
+          ))}
         </div>
 
       </div>

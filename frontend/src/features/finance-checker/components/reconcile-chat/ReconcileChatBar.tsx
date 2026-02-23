@@ -1,0 +1,120 @@
+import { useState, useRef, useCallback } from "react";
+import { ArrowUp, Paperclip } from "lucide-react";
+import { useReconcileChatStore } from "../../state/reconcileChatSlice";
+
+interface ReconcileChatBarProps {
+  placeholder?: string;
+  variant?: "default" | "home";
+}
+
+export function ReconcileChatBar({
+  placeholder = "Ask Omnigence agent...",
+  variant = "default",
+}: ReconcileChatBarProps) {
+  const [input, setInput] = useState("");
+  const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const { sendMessage, loading, toggleExpand, isExpanded, messages } =
+    useReconcileChatStore();
+
+  const canSend = input.trim().length > 0 && !loading;
+
+  const autoResize = useCallback(() => {
+    const el = textareaRef.current;
+    if (!el) return;
+    el.style.height = "auto";
+    el.style.height = `${Math.min(el.scrollHeight, 200)}px`;
+  }, []);
+
+  const handleSend = () => {
+    if (!canSend) return;
+    sendMessage(input.trim());
+    setInput("");
+    requestAnimationFrame(() => {
+      if (textareaRef.current) {
+        textareaRef.current.style.height = "auto";
+      }
+    });
+  };
+
+  const handleKeyDown = (e: React.KeyboardEvent) => {
+    if (e.key === "Enter" && !e.shiftKey) {
+      e.preventDefault();
+      handleSend();
+    }
+  };
+
+  const isHome = variant === "home";
+
+  return (
+    <div className={`px-6 pt-2 ${isHome ? "pb-4 bg-transparent" : "pb-16 bg-[#F5F5F7]"}`}>
+      <div className="mx-auto max-w-3xl">
+        <div className={`flex flex-col rounded-2xl border border-gray-200 bg-white shadow-sm ${isHome ? "px-5 pt-4 pb-3" : "px-4 pt-3 pb-2.5"}`}>
+          {/* Textarea */}
+          <textarea
+            ref={textareaRef}
+            value={input}
+            onChange={(e) => {
+              setInput(e.target.value);
+              autoResize();
+            }}
+            onKeyDown={handleKeyDown}
+            disabled={loading}
+            rows={isHome ? 2 : 1}
+            placeholder={placeholder}
+            className={`w-full resize-none bg-transparent text-gray-900 outline-none placeholder:text-gray-400 disabled:cursor-not-allowed disabled:opacity-50 ${isHome ? "text-base min-h-[56px]" : "text-sm min-h-[24px]"}`}
+          />
+
+          {/* Bottom toolbar */}
+          <div className="flex items-center justify-between mt-2">
+            <div className="flex items-center gap-1">
+              <button
+                type="button"
+                className="flex items-center gap-1.5 rounded-lg px-2 py-1 text-gray-400 hover:bg-gray-100 hover:text-gray-600 transition-colors"
+                title="Add photos & files"
+              >
+                <Paperclip className="h-4 w-4" />
+                <span className="text-xs text-gray-400">Add photos & files</span>
+              </button>
+              {!isHome && messages.length > 0 && (
+                <button
+                  type="button"
+                  onClick={toggleExpand}
+                  className="flex h-7 w-7 items-center justify-center rounded-lg text-gray-400 hover:bg-gray-100 hover:text-gray-600 transition-colors"
+                  aria-label={isExpanded ? "Collapse chat" : "Expand chat"}
+                >
+                  <svg
+                    className={`h-4 w-4 transition-transform ${isExpanded ? "rotate-180" : ""}`}
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    strokeWidth={2}
+                  >
+                    <path d="M18 15l-6-6-6 6" />
+                  </svg>
+                </button>
+              )}
+            </div>
+
+            <div className="flex items-center gap-1.5">
+              <button
+                type="button"
+                onClick={handleSend}
+                disabled={!canSend}
+                className={`flex items-center justify-center rounded-full shadow-sm transition-colors ${
+                  isHome ? "h-10 w-10" : "h-9 w-9"
+                } ${
+                  canSend
+                    ? "bg-gray-200 text-gray-600 hover:bg-gray-300"
+                    : "bg-gray-100 text-gray-400 cursor-not-allowed"
+                }`}
+                aria-label="Send message"
+              >
+                <ArrowUp className={isHome ? "h-5 w-5" : "h-4 w-4"} strokeWidth={2.5} />
+              </button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+}

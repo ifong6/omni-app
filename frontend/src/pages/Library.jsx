@@ -253,7 +253,7 @@ const Library = () => {
                     <p className="text-gray-600">Loading templates...</p>
                   </div>
                 ) : templates.length === 0 ? (
-                  <div className="mt-6 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+                  <div className="mt-6 grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3">
                     {[1, 2, 3].map((i) => {
                       const isSelected = isTemplateSelected(activeTemplate, i)
                       return (
@@ -273,23 +273,23 @@ const Library = () => {
                           )}
                           {/* Thumbnail placeholder with hover preview */}
                           <div 
-                            className="relative h-32 bg-gradient-to-br from-gray-100 to-gray-50 flex items-center justify-center cursor-pointer"
+                            className="relative h-20 bg-gradient-to-br from-gray-100 to-gray-50 flex items-center justify-center cursor-pointer"
                             onClick={() => handlePreviewClick(`${templateTabs.find(t => t.id === activeTemplate)?.label} Template #${i}`, false, i, activeTemplate)}
                           >
-                            <HiDocumentText className="text-4xl text-gray-300" />
+                            <HiDocumentText className="text-2xl text-gray-300" />
                             {/* Preview text on hover */}
                             <span className="absolute top-2 right-2 px-2 py-1 text-xs font-medium rounded-md bg-black/70 text-white opacity-0 group-hover:opacity-100 transition-opacity duration-200">
                               Preview
                             </span>
                           </div>
-                          <div className="p-4">
-                            <p className="text-sm font-medium text-gray-900">
+                          <div className="p-3">
+                            <p className="text-xs font-medium text-gray-900">
                               {templateTabs.find(t => t.id === activeTemplate)?.label} Template #{i}
                             </p>
                             <p className="text-xs text-gray-500 mt-1">
                               Description placeholder • Updated recently
                             </p>
-                            <div className="mt-4 flex items-center gap-2">
+                            <div className="mt-2 flex items-center gap-2">
                             <button
                               type="button"
                               disabled={isSelected}
@@ -321,7 +321,7 @@ const Library = () => {
                     })}
                   </div>
                 ) : (
-                  <div className="mt-6 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+                  <div className="mt-6 grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3">
                     {templates.map((template) => {
                       const isSelected = isTemplateSelected(activeTemplate, template.id)
                       return (
@@ -341,12 +341,12 @@ const Library = () => {
                           )}
                           {/* Thumbnail placeholder with hover preview */}
                           <div 
-                            className="relative h-32 bg-gradient-to-br from-gray-100 to-gray-50 flex items-center justify-center cursor-pointer"
+                            className="relative h-20 bg-gradient-to-br from-gray-100 to-gray-50 flex items-center justify-center cursor-pointer"
                             onClick={() => handlePreviewClick(template.name, false, template.id, activeTemplate)}
                           >
                             {/* Always show document icon for thumbnail - full HTML preview is shown in modal */}
                             <div className="flex flex-col items-center gap-2">
-                              <HiDocumentText className="text-4xl text-purple-400" />
+                              <HiDocumentText className="text-2xl text-purple-400" />
                               {template.layout_html && (
                                 <span className="text-xs text-purple-500 font-medium">HTML Template</span>
                               )}
@@ -356,14 +356,14 @@ const Library = () => {
                               Preview
                             </span>
                           </div>
-                          <div className="p-4">
-                            <p className="text-sm font-medium text-gray-900">
+                          <div className="p-3">
+                            <p className="text-xs font-medium text-gray-900">
                               {template.name}
                             </p>
                             <p className="text-xs text-gray-500 mt-1">
                               {template.fields?.length || 0} fields • Updated {new Date(template.created_at).toLocaleDateString()}
                             </p>
-                            <div className="mt-4 flex items-center gap-2">
+                            <div className="mt-2 flex items-center gap-2">
                               <button
                                 type="button"
                                 disabled={isSelected}
@@ -425,7 +425,7 @@ const Library = () => {
                   Pre-built templates from Omnigence AI will be available here.
                 </p>
 
-                <div className="mt-6 grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4">
+                <div className="mt-6 grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3">
                   {[1, 2, 3].map((i) => (
                     <div 
                       key={i} 
@@ -433,23 +433,23 @@ const Library = () => {
                     >
                       {/* Thumbnail placeholder with hover preview */}
                       <div 
-                        className="relative h-32 bg-gradient-to-br from-purple-50 to-indigo-50 flex items-center justify-center cursor-pointer"
+                        className="relative h-20 bg-gradient-to-br from-purple-50 to-indigo-50 flex items-center justify-center cursor-pointer"
                         onClick={() => handlePreviewClick(`Omni ${templateTabs.find(t => t.id === activeOmniTemplate)?.label} Template #${i}`, true, i, `omni-${activeOmniTemplate}`)}
                       >
-                        <HiDocumentText className="text-4xl text-purple-200" />
+                        <HiDocumentText className="text-2xl text-purple-200" />
                         {/* Preview text on hover */}
                         <span className="absolute top-2 right-2 px-2 py-1 text-xs font-medium rounded-md bg-black/70 text-white opacity-0 group-hover:opacity-100 transition-opacity duration-200">
                           Preview
                         </span>
                       </div>
-                      <div className="p-4">
-                        <p className="text-sm font-medium text-gray-900">
+                      <div className="p-3">
+                        <p className="text-xs font-medium text-gray-900">
                           Omni {templateTabs.find(t => t.id === activeOmniTemplate)?.label} Template #{i}
                         </p>
                         <p className="text-xs text-gray-500 mt-1">
                           Official template • Recommended by Omnigence AI
                         </p>
-                        <div className="mt-4 flex items-center gap-2">
+                        <div className="mt-2 flex items-center gap-2">
                           <button
                             type="button"
                             className="px-3 py-1.5 text-xs font-medium rounded-lg bg-[#F5F4F9] text-[#8B5CF6] border border-[#C4B5FD] hover:bg-[#EBE9F5] transition-colors"

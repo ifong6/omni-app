@@ -16,7 +16,7 @@ const mainMenuItems = [
   { path: '/dashboard', label: 'Dashboard', icon: HiViewGrid },
   { path: '/chat', label: 'Chat', icon: HiChat },
   { path: '/library', label: 'Library', icon: HiBookOpen },
-  { path: '/saved-documents', label: 'Documents', icon: HiFolder },
+  { path: '/finance', label: 'My Documents', icon: HiFolder },
 ]
 
 const Sidebar = ({ isExpanded, setIsExpanded }) => {
