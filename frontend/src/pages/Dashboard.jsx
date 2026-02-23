@@ -12,7 +12,9 @@ import {
   HiDownload,
   HiChat,
   HiX,
-  HiMinus
+  HiMinus,
+  HiShoppingCart,
+  HiTruck
 } from 'react-icons/hi'
 
 // Tab configuration with custom colors
@@ -21,6 +23,8 @@ const tabColors = {
   quotations: { icon: '#143109', underline: '#143109' },
   invoices: { icon: '#AAAE7F', underline: '#AAAE7F' },
   receipts: { icon: '#81559B', underline: '#81559B' },
+  purchases: { icon: '#2563EB', underline: '#2563EB' },
+  deliveries: { icon: '#059669', underline: '#059669' },
 }
 
 const tabs = [
@@ -28,6 +32,8 @@ const tabs = [
   { id: 'quotations', label: 'Quotations', icon: HiDocumentText },
   { id: 'invoices', label: 'Invoices', icon: HiCurrencyDollar },
   { id: 'receipts', label: 'Receipts', icon: HiReceiptRefund },
+  { id: 'purchases', label: 'Purchases', icon: HiShoppingCart },
+  { id: 'deliveries', label: 'Deliveries', icon: HiTruck },
 ]
 
 // Status configurations (Light theme - Apple style)
@@ -67,6 +73,16 @@ const placeholderData = {
     { id: 'REC-001', client: 'ABC Construction', amount: 'MOP 150,000', method: 'Bank Transfer', date: '2024-01-25' },
     { id: 'REC-002', client: 'Global Inc', amount: 'MOP 45,000', method: 'Cheque', date: '2024-01-20' },
   ],
+  purchases: [
+    { id: 'PO-001', supplier: 'Steel Supply Co', item: 'Steel Beams (50 units)', amount: 'MOP 85,000', status: 'accepted', ordered: '2024-01-12', expected: '2024-02-01' },
+    { id: 'PO-002', supplier: 'Macau Electric Ltd', item: 'Cable & Wiring Kit', amount: 'MOP 32,000', status: 'pending', ordered: '2024-01-18', expected: '2024-02-10' },
+    { id: 'PO-003', supplier: 'Concrete Plus', item: 'Ready-Mix Concrete (20m³)', amount: 'MOP 48,000', status: 'sent', ordered: '2024-01-22', expected: '2024-02-15' },
+  ],
+  deliveries: [
+    { id: 'DEL-001', supplier: 'Steel Supply Co', item: 'Steel Beams (50 units)', status: 'completed', dispatched: '2024-01-28', delivered: '2024-01-30' },
+    { id: 'DEL-002', supplier: 'Macau Electric Ltd', item: 'Cable & Wiring Kit', status: 'in_progress', dispatched: '2024-02-05', delivered: '--' },
+    { id: 'DEL-003', supplier: 'Timber World', item: 'Plywood Sheets (200 pcs)', status: 'pending', dispatched: '--', delivered: '--' },
+  ],
 }
 
 const summaryStats = {
@@ -74,13 +90,15 @@ const summaryStats = {
   quotations: { total: 3, accepted: 1, pending: 2, value: 'MOP 525,000' },
   invoices: { total: 3, paid: 1, pending: 1, overdue: 1 },
   receipts: { total: 2, thisMonth: 2, value: 'MOP 195,000' },
+  purchases: { total: 3, accepted: 1, pending: 2, value: 'MOP 165,000' },
+  deliveries: { total: 3, delivered: 1, inTransit: 1, pending: 1 },
 }
 
 // Components
 const StatusBadge = ({ status }) => {
   const config = statusConfig[status] || statusConfig['draft']
   return (
-    <span className={`inline-flex items-center gap-1.5 px-2.5 py-1 rounded-full text-xs font-medium ${config.bg} ${config.text}`}>
+    <span className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium ${config.bg} ${config.text}`}>
       <span className={`w-1.5 h-1.5 rounded-full ${config.dot}`}></span>
       {config.label}
     </span>
@@ -107,10 +125,10 @@ const ActionMenu = () => (
 )
 
 const SummaryCard = ({ label, value, subtext }) => (
-  <div className="bg-gray-50/80 rounded-xl p-4">
-    <p className="text-sm text-gray-500">{label}</p>
-    <p className="text-2xl font-semibold text-gray-900 mt-1">{value}</p>
-    {subtext && <p className="text-xs text-red-500 mt-1">{subtext}</p>}
+  <div className="bg-gray-50/80 rounded-lg p-3">
+    <p className="text-xs text-gray-500">{label}</p>
+    <p className="text-lg font-semibold text-gray-900 mt-0.5">{value}</p>
+    {subtext && <p className="text-xs text-red-500 mt-0.5">{subtext}</p>}
   </div>
 )
 
@@ -119,25 +137,25 @@ const JobsTable = ({ data }) => (
   <table className="w-full">
     <thead>
       <tr className="border-b border-gray-100">
-        <th className="text-left py-4 px-4 text-xs font-medium text-gray-500 uppercase tracking-wider">Job No.</th>
-        <th className="text-left py-4 px-4 text-xs font-medium text-gray-500 uppercase tracking-wider">Client</th>
-        <th className="text-left py-4 px-4 text-xs font-medium text-gray-500 uppercase tracking-wider">Project</th>
-        <th className="text-left py-4 px-4 text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
-        <th className="text-left py-4 px-4 text-xs font-medium text-gray-500 uppercase tracking-wider">Quote</th>
-        <th className="text-left py-4 px-4 text-xs font-medium text-gray-500 uppercase tracking-wider">Created</th>
-        <th className="text-right py-4 px-4"></th>
+        <th className="text-left py-2 px-3 text-[11px] font-medium text-gray-500 uppercase tracking-wider">Job No.</th>
+        <th className="text-left py-2 px-3 text-[11px] font-medium text-gray-500 uppercase tracking-wider">Client</th>
+        <th className="text-left py-2 px-3 text-[11px] font-medium text-gray-500 uppercase tracking-wider">Project</th>
+        <th className="text-left py-2 px-3 text-[11px] font-medium text-gray-500 uppercase tracking-wider">Status</th>
+        <th className="text-left py-2 px-3 text-[11px] font-medium text-gray-500 uppercase tracking-wider">Quote</th>
+        <th className="text-left py-2 px-3 text-[11px] font-medium text-gray-500 uppercase tracking-wider">Created</th>
+        <th className="text-right py-2.5 px-3"></th>
       </tr>
     </thead>
     <tbody className="divide-y divide-gray-50">
       {data.map((row) => (
         <tr key={row.id} className="hover:bg-gray-50 transition-colors duration-200">
-          <td className="py-4 px-4 font-medium text-gray-900">{row.id}</td>
-          <td className="py-4 px-4 text-gray-600">{row.client}</td>
-          <td className="py-4 px-4 text-gray-600">{row.project}</td>
-          <td className="py-4 px-4"><StatusBadge status={row.status} /></td>
-          <td className="py-4 px-4"><StatusBadge status={row.quoteStatus} /></td>
-          <td className="py-4 px-4 text-gray-400 text-sm">{row.created}</td>
-          <td className="py-4 px-4 text-right"><ActionMenu /></td>
+          <td className="py-2 px-3 text-xs font-medium text-gray-900">{row.id}</td>
+          <td className="py-2 px-3 text-xs text-gray-600">{row.client}</td>
+          <td className="py-2 px-3 text-xs text-gray-600">{row.project}</td>
+          <td className="py-2 px-3"><StatusBadge status={row.status} /></td>
+          <td className="py-2 px-3"><StatusBadge status={row.quoteStatus} /></td>
+          <td className="py-2 px-3 text-gray-400 text-xs">{row.created}</td>
+          <td className="py-2.5 px-3 text-right"><ActionMenu /></td>
         </tr>
       ))}
     </tbody>
@@ -148,25 +166,25 @@ const QuotationsTable = ({ data }) => (
   <table className="w-full">
     <thead>
       <tr className="border-b border-gray-100">
-        <th className="text-left py-4 px-4 text-xs font-medium text-gray-500 uppercase tracking-wider">Quote No.</th>
-        <th className="text-left py-4 px-4 text-xs font-medium text-gray-500 uppercase tracking-wider">Client</th>
-        <th className="text-left py-4 px-4 text-xs font-medium text-gray-500 uppercase tracking-wider">Project</th>
-        <th className="text-right py-4 px-4 text-xs font-medium text-gray-500 uppercase tracking-wider">Amount</th>
-        <th className="text-left py-4 px-4 text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
-        <th className="text-left py-4 px-4 text-xs font-medium text-gray-500 uppercase tracking-wider">Expiry</th>
-        <th className="text-right py-4 px-4"></th>
+        <th className="text-left py-2 px-3 text-[11px] font-medium text-gray-500 uppercase tracking-wider">Quote No.</th>
+        <th className="text-left py-2 px-3 text-[11px] font-medium text-gray-500 uppercase tracking-wider">Client</th>
+        <th className="text-left py-2 px-3 text-[11px] font-medium text-gray-500 uppercase tracking-wider">Project</th>
+        <th className="text-right py-2 px-3 text-[11px] font-medium text-gray-500 uppercase tracking-wider">Amount</th>
+        <th className="text-left py-2 px-3 text-[11px] font-medium text-gray-500 uppercase tracking-wider">Status</th>
+        <th className="text-left py-2 px-3 text-[11px] font-medium text-gray-500 uppercase tracking-wider">Expiry</th>
+        <th className="text-right py-2.5 px-3"></th>
       </tr>
     </thead>
     <tbody className="divide-y divide-gray-50">
       {data.map((row) => (
         <tr key={row.id} className="hover:bg-gray-50 transition-colors duration-200">
-          <td className="py-4 px-4 font-medium text-gray-900">{row.id}</td>
-          <td className="py-4 px-4 text-gray-600">{row.client}</td>
-          <td className="py-4 px-4 text-gray-600">{row.project}</td>
-          <td className="py-4 px-4 text-right font-medium text-gray-900">{row.amount}</td>
-          <td className="py-4 px-4"><StatusBadge status={row.status} /></td>
-          <td className="py-4 px-4 text-gray-400 text-sm">{row.expiry}</td>
-          <td className="py-4 px-4 text-right"><ActionMenu /></td>
+          <td className="py-2 px-3 text-xs font-medium text-gray-900">{row.id}</td>
+          <td className="py-2 px-3 text-xs text-gray-600">{row.client}</td>
+          <td className="py-2 px-3 text-xs text-gray-600">{row.project}</td>
+          <td className="py-2 px-3 text-right text-xs font-medium text-gray-900">{row.amount}</td>
+          <td className="py-2 px-3"><StatusBadge status={row.status} /></td>
+          <td className="py-2 px-3 text-gray-400 text-xs">{row.expiry}</td>
+          <td className="py-2.5 px-3 text-right"><ActionMenu /></td>
         </tr>
       ))}
     </tbody>
@@ -177,23 +195,23 @@ const InvoicesTable = ({ data }) => (
   <table className="w-full">
     <thead>
       <tr className="border-b border-gray-100">
-        <th className="text-left py-4 px-4 text-xs font-medium text-gray-500 uppercase tracking-wider">Invoice No.</th>
-        <th className="text-left py-4 px-4 text-xs font-medium text-gray-500 uppercase tracking-wider">Client</th>
-        <th className="text-right py-4 px-4 text-xs font-medium text-gray-500 uppercase tracking-wider">Amount</th>
-        <th className="text-left py-4 px-4 text-xs font-medium text-gray-500 uppercase tracking-wider">Status</th>
-        <th className="text-left py-4 px-4 text-xs font-medium text-gray-500 uppercase tracking-wider">Due Date</th>
-        <th className="text-right py-4 px-4"></th>
+        <th className="text-left py-2 px-3 text-[11px] font-medium text-gray-500 uppercase tracking-wider">Invoice No.</th>
+        <th className="text-left py-2 px-3 text-[11px] font-medium text-gray-500 uppercase tracking-wider">Client</th>
+        <th className="text-right py-2 px-3 text-[11px] font-medium text-gray-500 uppercase tracking-wider">Amount</th>
+        <th className="text-left py-2 px-3 text-[11px] font-medium text-gray-500 uppercase tracking-wider">Status</th>
+        <th className="text-left py-2 px-3 text-[11px] font-medium text-gray-500 uppercase tracking-wider">Due Date</th>
+        <th className="text-right py-2.5 px-3"></th>
       </tr>
     </thead>
     <tbody className="divide-y divide-gray-50">
       {data.map((row) => (
         <tr key={row.id} className="hover:bg-gray-50 transition-colors duration-200">
-          <td className="py-4 px-4 font-medium text-gray-900">{row.id}</td>
-          <td className="py-4 px-4 text-gray-600">{row.client}</td>
-          <td className="py-4 px-4 text-right font-medium text-gray-900">{row.amount}</td>
-          <td className="py-4 px-4"><StatusBadge status={row.status} /></td>
-          <td className="py-4 px-4 text-gray-400 text-sm">{row.due}</td>
-          <td className="py-4 px-4 text-right"><ActionMenu /></td>
+          <td className="py-2 px-3 text-xs font-medium text-gray-900">{row.id}</td>
+          <td className="py-2 px-3 text-xs text-gray-600">{row.client}</td>
+          <td className="py-2 px-3 text-right text-xs font-medium text-gray-900">{row.amount}</td>
+          <td className="py-2 px-3"><StatusBadge status={row.status} /></td>
+          <td className="py-2 px-3 text-gray-400 text-xs">{row.due}</td>
+          <td className="py-2.5 px-3 text-right"><ActionMenu /></td>
         </tr>
       ))}
     </tbody>
@@ -204,23 +222,81 @@ const ReceiptsTable = ({ data }) => (
   <table className="w-full">
     <thead>
       <tr className="border-b border-gray-100">
-        <th className="text-left py-4 px-4 text-xs font-medium text-gray-500 uppercase tracking-wider">Receipt No.</th>
-        <th className="text-left py-4 px-4 text-xs font-medium text-gray-500 uppercase tracking-wider">Client</th>
-        <th className="text-right py-4 px-4 text-xs font-medium text-gray-500 uppercase tracking-wider">Amount</th>
-        <th className="text-left py-4 px-4 text-xs font-medium text-gray-500 uppercase tracking-wider">Method</th>
-        <th className="text-left py-4 px-4 text-xs font-medium text-gray-500 uppercase tracking-wider">Date</th>
-        <th className="text-right py-4 px-4"></th>
+        <th className="text-left py-2 px-3 text-[11px] font-medium text-gray-500 uppercase tracking-wider">Receipt No.</th>
+        <th className="text-left py-2 px-3 text-[11px] font-medium text-gray-500 uppercase tracking-wider">Client</th>
+        <th className="text-right py-2 px-3 text-[11px] font-medium text-gray-500 uppercase tracking-wider">Amount</th>
+        <th className="text-left py-2 px-3 text-[11px] font-medium text-gray-500 uppercase tracking-wider">Method</th>
+        <th className="text-left py-2 px-3 text-[11px] font-medium text-gray-500 uppercase tracking-wider">Date</th>
+        <th className="text-right py-2.5 px-3"></th>
       </tr>
     </thead>
     <tbody className="divide-y divide-gray-50">
       {data.map((row) => (
         <tr key={row.id} className="hover:bg-gray-50 transition-colors duration-200">
-          <td className="py-4 px-4 font-medium text-gray-900">{row.id}</td>
-          <td className="py-4 px-4 text-gray-600">{row.client}</td>
-          <td className="py-4 px-4 text-right font-medium text-gray-900">{row.amount}</td>
-          <td className="py-4 px-4 text-gray-600">{row.method}</td>
-          <td className="py-4 px-4 text-gray-400 text-sm">{row.date}</td>
-          <td className="py-4 px-4 text-right"><ActionMenu /></td>
+          <td className="py-2 px-3 text-xs font-medium text-gray-900">{row.id}</td>
+          <td className="py-2 px-3 text-xs text-gray-600">{row.client}</td>
+          <td className="py-2 px-3 text-right text-xs font-medium text-gray-900">{row.amount}</td>
+          <td className="py-2 px-3 text-xs text-gray-600">{row.method}</td>
+          <td className="py-2 px-3 text-gray-400 text-xs">{row.date}</td>
+          <td className="py-2.5 px-3 text-right"><ActionMenu /></td>
+        </tr>
+      ))}
+    </tbody>
+  </table>
+)
+
+const PurchasesTable = ({ data }) => (
+  <table className="w-full">
+    <thead>
+      <tr className="border-b border-gray-100">
+        <th className="text-left py-2 px-3 text-[11px] font-medium text-gray-500 uppercase tracking-wider">PO No.</th>
+        <th className="text-left py-2 px-3 text-[11px] font-medium text-gray-500 uppercase tracking-wider">Supplier</th>
+        <th className="text-left py-2 px-3 text-[11px] font-medium text-gray-500 uppercase tracking-wider">Item</th>
+        <th className="text-right py-2 px-3 text-[11px] font-medium text-gray-500 uppercase tracking-wider">Amount</th>
+        <th className="text-left py-2 px-3 text-[11px] font-medium text-gray-500 uppercase tracking-wider">Status</th>
+        <th className="text-left py-2 px-3 text-[11px] font-medium text-gray-500 uppercase tracking-wider">Expected</th>
+        <th className="text-right py-2 px-3"></th>
+      </tr>
+    </thead>
+    <tbody className="divide-y divide-gray-50">
+      {data.map((row) => (
+        <tr key={row.id} className="hover:bg-gray-50 transition-colors duration-200">
+          <td className="py-2 px-3 text-xs font-medium text-gray-900">{row.id}</td>
+          <td className="py-2 px-3 text-xs text-gray-600">{row.supplier}</td>
+          <td className="py-2 px-3 text-xs text-gray-600">{row.item}</td>
+          <td className="py-2 px-3 text-right text-xs font-medium text-gray-900">{row.amount}</td>
+          <td className="py-2 px-3"><StatusBadge status={row.status} /></td>
+          <td className="py-2 px-3 text-gray-400 text-xs">{row.expected}</td>
+          <td className="py-2 px-3 text-right"><ActionMenu /></td>
+        </tr>
+      ))}
+    </tbody>
+  </table>
+)
+
+const DeliveriesTable = ({ data }) => (
+  <table className="w-full">
+    <thead>
+      <tr className="border-b border-gray-100">
+        <th className="text-left py-2 px-3 text-[11px] font-medium text-gray-500 uppercase tracking-wider">Delivery No.</th>
+        <th className="text-left py-2 px-3 text-[11px] font-medium text-gray-500 uppercase tracking-wider">Supplier</th>
+        <th className="text-left py-2 px-3 text-[11px] font-medium text-gray-500 uppercase tracking-wider">Item</th>
+        <th className="text-left py-2 px-3 text-[11px] font-medium text-gray-500 uppercase tracking-wider">Status</th>
+        <th className="text-left py-2 px-3 text-[11px] font-medium text-gray-500 uppercase tracking-wider">Dispatched</th>
+        <th className="text-left py-2 px-3 text-[11px] font-medium text-gray-500 uppercase tracking-wider">Delivered</th>
+        <th className="text-right py-2 px-3"></th>
+      </tr>
+    </thead>
+    <tbody className="divide-y divide-gray-50">
+      {data.map((row) => (
+        <tr key={row.id} className="hover:bg-gray-50 transition-colors duration-200">
+          <td className="py-2 px-3 text-xs font-medium text-gray-900">{row.id}</td>
+          <td className="py-2 px-3 text-xs text-gray-600">{row.supplier}</td>
+          <td className="py-2 px-3 text-xs text-gray-600">{row.item}</td>
+          <td className="py-2 px-3"><StatusBadge status={row.status} /></td>
+          <td className="py-2 px-3 text-gray-400 text-xs">{row.dispatched}</td>
+          <td className="py-2 px-3 text-gray-400 text-xs">{row.delivered}</td>
+          <td className="py-2 px-3 text-right"><ActionMenu /></td>
         </tr>
       ))}
     </tbody>
@@ -423,6 +499,24 @@ const Dashboard = () => {
             <SummaryCard label="Total Received" value={stats.value} />
           </>
         )
+      case 'purchases':
+        return (
+          <>
+            <SummaryCard label="Total POs" value={stats.total} />
+            <SummaryCard label="Accepted" value={stats.accepted} />
+            <SummaryCard label="Pending" value={stats.pending} />
+            <SummaryCard label="Total Value" value={stats.value} />
+          </>
+        )
+      case 'deliveries':
+        return (
+          <>
+            <SummaryCard label="Total Deliveries" value={stats.total} />
+            <SummaryCard label="Delivered" value={stats.delivered} />
+            <SummaryCard label="In Transit" value={stats.inTransit} />
+            <SummaryCard label="Pending" value={stats.pending} />
+          </>
+        )
       default:
         return null
     }
@@ -435,6 +529,8 @@ const Dashboard = () => {
       case 'quotations': return <QuotationsTable data={data} />
       case 'invoices': return <InvoicesTable data={data} />
       case 'receipts': return <ReceiptsTable data={data} />
+      case 'purchases': return <PurchasesTable data={data} />
+      case 'deliveries': return <DeliveriesTable data={data} />
       default: return null
     }
   }
@@ -447,19 +543,19 @@ const Dashboard = () => {
         style={{ marginRight: isChatOpen ? `${chatWidth}px` : 0 }}
       >
         {/* Header */}
-        <div className="mb-8">
-          <h1 className="text-2xl font-semibold text-gray-900 tracking-tight">Dashboard</h1>
-          <p className="text-gray-500 mt-1">Manage and track your business data</p>
+        <div className="mb-6 max-w-5xl mx-auto">
+          <h1 className="text-xl font-semibold text-gray-900 tracking-tight">Dashboard</h1>
+          <p className="text-gray-500 mt-1 text-xs">Manage and track your business data</p>
         </div>
 
       {/* Tabs */}
-      <div className="bg-white rounded-2xl mb-6 overflow-hidden shadow-sm border border-gray-100">
+      <div className="bg-white rounded-2xl mb-6 overflow-hidden shadow-sm border border-gray-100 max-w-5xl mx-auto">
         <div className="flex border-b border-gray-100 overflow-x-auto">
           {tabs.map((tab) => (
             <button
               key={tab.id}
               onClick={() => setActiveTab(tab.id)}
-              className={`flex items-center gap-2 px-6 py-4 text-sm font-medium transition-all duration-300 ease-apple relative whitespace-nowrap ${
+              className={`flex items-center gap-1.5 px-3 py-2.5 text-xs font-medium transition-all duration-300 ease-apple relative whitespace-nowrap ${
                 activeTab === tab.id
                   ? 'text-gray-900'
                   : 'text-gray-400 hover:text-gray-600'
@@ -481,7 +577,7 @@ const Dashboard = () => {
         </div>
 
         {/* Search & Filter Bar */}
-        <div className="p-4 flex flex-wrap items-center gap-4 border-b border-gray-100">
+        <div className="p-3 flex flex-wrap items-center gap-3 border-b border-gray-100">
           <div className="flex-1 min-w-[200px] relative">
             <HiSearch className="absolute left-3 top-1/2 -translate-y-1/2 text-gray-400" />
             <input
@@ -489,17 +585,17 @@ const Dashboard = () => {
               placeholder={`Search ${activeTab}...`}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="input-light w-full pl-10 pr-4 py-2.5 rounded-xl text-sm"
+              className="input-light w-full pl-9 pr-3 py-1.5 rounded-lg text-xs"
             />
           </div>
-          <button className="btn-light flex items-center gap-2 px-4 py-2.5 text-sm rounded-xl flex-shrink-0">
+          <button className="btn-light flex items-center gap-1.5 px-2.5 py-1.5 text-xs rounded-lg flex-shrink-0">
             <HiFilter />
             Filters
           </button>
         </div>
 
         {/* Summary Stats */}
-        <div className="p-4 grid grid-cols-2 lg:grid-cols-4 gap-4 border-b border-gray-100">
+        <div className="p-3 grid grid-cols-2 lg:grid-cols-4 gap-3 border-b border-gray-100">
           {renderSummary()}
         </div>
 
@@ -509,18 +605,18 @@ const Dashboard = () => {
         </div>
 
         {/* Pagination */}
-        <div className="p-4 flex flex-wrap items-center justify-between gap-4 border-t border-gray-100">
-          <p className="text-sm text-gray-500 whitespace-nowrap">
+        <div className="p-3 flex flex-wrap items-center justify-between gap-3 border-t border-gray-100">
+          <p className="text-xs text-gray-500 whitespace-nowrap">
             Showing {placeholderData[activeTab].length} of {placeholderData[activeTab].length} results
           </p>
           <div className="flex items-center gap-2">
-            <button className="btn-light px-3 py-1.5 text-sm rounded-lg disabled:opacity-50" disabled>
+            <button className="btn-light px-2.5 py-1 text-xs rounded-lg disabled:opacity-50" disabled>
               Previous
             </button>
-            <button className="px-3 py-1.5 text-sm rounded-lg bg-[#F5F4F9] text-[#8B5CF6] border border-[#C4B5FD]">
+            <button className="px-2.5 py-1 text-xs rounded-lg bg-[#F5F4F9] text-[#8B5CF6] border border-[#C4B5FD]">
               1
             </button>
-            <button className="btn-light px-3 py-1.5 text-sm rounded-lg disabled:opacity-50" disabled>
+            <button className="btn-light px-2.5 py-1 text-xs rounded-lg disabled:opacity-50" disabled>
               Next
             </button>
           </div>
@@ -528,13 +624,6 @@ const Dashboard = () => {
         </div>
       </div>
 
-      {/* Floating Chat Widget */}
-      <FloatingChat
-        isOpen={isChatOpen}
-        setIsOpen={setIsChatOpen}
-        width={chatWidth}
-        setWidth={setChatWidth}
-      />
     </div>
   )
 }

@@ -134,7 +134,7 @@ const ChatBox = ({
           result = await sendHumanFeedback(userMessage.content)
         } else {
           // 🆕 NORMAL MODE: Starting new flow or continuing normal conversation
-          console.log('🆕 NORMAL MODE: Calling /call-main-flow')
+          console.log('🆕 NORMAL MODE: Calling /agent/main-flow')
           console.log('📝 Session ID:', sessionId)
           console.log('💬 用户消息:', userMessage.content)
 
