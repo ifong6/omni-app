@@ -84,6 +84,12 @@ class TemplateService:
             optimized_html = self.html_transformer.optimize_to_grid(raw_html)
             validated_fields = self.html_transformer.map_to_pydantic(raw_fields)
 
+            # PHASE 2b. Logo Injection — embed extracted logo into HTML layout
+            logo_data_uri = raw_structure.get("logo_data_uri")
+            if logo_data_uri and hasattr(self.html_transformer, "inject_logo"):
+                optimized_html = self.html_transformer.inject_logo(optimized_html, logo_data_uri)
+                logger.info("Company logo injected into template HTML.")
+
             # ======================================================================
             # FUTURE LONG-TERM GOAL: AI VISUAL POLISHER AGENT
             # ======================================================================

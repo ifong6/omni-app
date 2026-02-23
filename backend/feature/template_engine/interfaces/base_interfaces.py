@@ -2,13 +2,21 @@ from abc import ABC, abstractmethod
 from pathlib import Path
 from typing import Dict, Any, List, Optional
 from ..models.template_models import TemplateStructure, FormField
+from shared.constants import DEFAULT_DOC_TYPE
 
 class IPDFParser(ABC):
     """Interface for the Extraction Layer"""
     
     @abstractmethod
-    def analyze_pdf_vision(self, pdf_path: Path, custom_prompt: Optional[str] = None) -> Dict[str, Any]:
-        """Extracts both layout_html and raw field data using Vision models."""
+    def analyze_pdf_vision(self, pdf_path: Path, custom_prompt: Optional[str] = None, doc_type: str = DEFAULT_DOC_TYPE) -> Dict[str, Any]:
+        """Extracts both layout_html and raw field data using Vision models.
+        
+        Args:
+            pdf_path: Path to the PDF file.
+            custom_prompt: Optional override for the extraction prompt.
+            doc_type: Document type hint (quotation, invoice, purchase, receipt)
+                      used to select a tailored extraction prompt.
+        """
         pass
 
     @abstractmethod
@@ -28,6 +36,15 @@ class IHTMLTransformer(ABC):
     def map_to_pydantic(self, raw_fields: List[Dict]) -> List[FormField]:
         """Normalizes and validates raw field data into Pydantic models."""
         pass
+
+    def templatize_html(self, html: str) -> str:
+        """Strip variable data (customer values, line-item content, amounts)
+        from extracted HTML, leaving a blank template skeleton. Default: no-op."""
+        return html
+
+    def inject_logo(self, html: str, logo_data_uri: str) -> str:
+        """Inject a company logo into the HTML document. Default: no-op."""
+        return html
 
 class ITemplateRepository(ABC):
     """Interface for the Loading Layer (Persistence)"""

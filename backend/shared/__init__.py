@@ -1,10 +1,8 @@
 """
-Core module - shared utilities, models, and business logic.
+Shared module - cross-feature constants, enums, and utilities.
 
-This module contains:
-- constants: Shared enums and configuration values
-- extraction: PDF data and template extraction
-- html: HTML generation and manipulation
+This module contains code that is genuinely shared across multiple features
+(e.g., database enum values). Feature-specific logic belongs in feature/.
 """
 from .constants import (
     VALID_DOMAINS,

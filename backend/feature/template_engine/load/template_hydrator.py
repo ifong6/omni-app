@@ -3,6 +3,12 @@ from bs4 import BeautifulSoup
 import re
 
 from feature.template_engine.interfaces.base_interfaces import IDocumentHydrator
+from shared.constants import (
+    DEFAULT_FIELD_TYPE,
+    DEFAULT_CURRENCY_CODE,
+    DEFAULT_CURRENCY_SYMBOL,
+    DEFAULT_CURRENCY_DECIMALS,
+)
 
 
 class TemplateHydrator(IDocumentHydrator):
@@ -55,7 +61,7 @@ class TemplateHydrator(IDocumentHydrator):
                         self._inject_value(element, field_value)
                         
                         # If the field has more complex attributes like field_type, we can customize the injection
-                        field_type = field.get("field_type", "text")
+                        field_type = field.get("field_type", DEFAULT_FIELD_TYPE)
                         self._enhance_element_with_type(element, field_type, field_value)
 
         # Additional validation post-injection
@@ -117,11 +123,11 @@ class TemplateHydrator(IDocumentHydrator):
             if element.name in ['div', 'span', 'p']:
                 element.string = str(value)
         elif element and field_type == "currency":
-            # Currency formatting
+            # Currency formatting — uses centralized currency config
             if element.name in ['div', 'span', 'p']:
                 try:
-                    # Try to format as currency if it's a number  
-                    formatted_value = f"MOP ${float(value):,.2f}"
+                    fmt = f"{{:,.{DEFAULT_CURRENCY_DECIMALS}f}}"
+                    formatted_value = f"{DEFAULT_CURRENCY_CODE} {DEFAULT_CURRENCY_SYMBOL}{fmt.format(float(value))}"
                     element.string = formatted_value
                 except (ValueError, TypeError):
                     element.string = str(value)
