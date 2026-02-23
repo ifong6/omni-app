@@ -1,5 +1,5 @@
 import uvicorn
-from fastapi import FastAPI, HTTPException
+from fastapi import APIRouter, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from langgraph.errors import GraphInterrupt
 
@@ -11,6 +11,7 @@ from feature.main_agent.utils.Request.UserRequest import UserRequest, HumanFeedb
 
 # Create FastAPI app
 app = FastAPI(title="Main Flow", version="1.0.0")
+router = APIRouter(prefix="/agent")
 
 app.add_middleware(
     CORSMiddleware,
@@ -54,7 +55,7 @@ def extract_response(response):
     return "success", str(response) if response else "No response"
 
 
-@app.post("/call-main-flow")
+@router.post("/main-flow")
 def call_main_flow(user_request: UserRequest):
     print(f"[API] New Request: {user_request.session_id} | {user_request.message}\n")
 
@@ -100,31 +101,12 @@ def call_main_flow(user_request: UserRequest):
             "result": str(e)
         }
 
-#
-# @app.post("/resume-flow")
-# def resume_flow(human_feedback: HumanFeedbackRequest):
-#     print(f"[API] Resume Request: {human_feedback.session_id} | {human_feedback.message}\n")
-#
-#     try:
-#         result = resume_main_flow(human_feedback)
-#
-#         # Handle Interrupts or Errors
-#         if isinstance(result, dict) and result.get("status") in ["interrupt", "error", "fail"]:
-#             return result
-#
-#         # Handle Success
-#         status, message = extract_response(result)
-#         return {
-#             "status": status,
-#             "result": message
-#         }
-#
-#     except Exception as e:
-#         print(f"[API ERROR] resume-flow: {str(e)}")
-#         return {
-#             "status": "fail",
-#             "result": f"Internal Server Error: {str(e)}"
-#         }
+
+@router.post("/bankbook")
+def call_bankbook_agent(request: Bankbook):
+    pass
+
+app.include_router(router)
 
 
 @app.get("/health")

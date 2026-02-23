@@ -1,7 +1,6 @@
 from ..config.MainFlowState import MainFlowState
 from ..prompts.aggregation_prompt_template import AGGREGATION_PROMPT_TEMPLATE, AggregationOutput
-# TODO: implement invoke_openai_llm in utils or create llm module
-# from app.llm.invoke_openai_llm import invoke_openai_llm
+from ..utils.llm import invoke_openai_llm
 from ..utils.response_normalizer import normalize_response
 from ..utils.agent_response import ResponseStatus
 

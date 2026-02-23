@@ -3,8 +3,7 @@ from ..prompts.pre_orchestrator_logger_prompt import (
     PRE_ORCHESTRATOR_LOGGER_PROMPT,
     PreOrchestratorLoggerOutput
 )
-# TODO: implement invoke_openai_llm in utils or create llm module
-# from app.llm.invoke_openai_llm import invoke_openai_llm
+from ..utils.llm import invoke_openai_llm
 # TODO: implement FlowRepo and FlowCreate - these are external dependencies
 # from app.finance_agent.repository.flow_repo import FlowRepo
 # from app.finance_agent.models.flow import FlowCreate
