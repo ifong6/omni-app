@@ -1,7 +1,6 @@
 from ..config.MainFlowState import MainFlowState
 from ..prompts.agent_classifier_prompt_template import CLASSIFIER_SYSTEM_PROMPT, AgentClassifierOutput
-# TODO: implement invoke_openai_llm in utils or create llm module
-# from app.llm.invoke_openai_llm import invoke_openai_llm
+from ..utils.llm import invoke_openai_llm
 
 def agent_classifier_node(state: MainFlowState):
     print("[MAIN FLOW_INVOKE][agent_classifier_node]")

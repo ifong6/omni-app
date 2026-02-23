@@ -1,7 +1,6 @@
 from ..config.MainFlowState import MainFlowState
 from ..prompts.intent_analyzer_prompt_template import INTENT_ANALYZER_PROMPT_TEMPLATE, IntentClassifierOutput
-# TODO: implement invoke_openai_llm in utils or create llm module
-# from app.llm.invoke_openai_llm import invoke_openai_llm
+from ..utils.llm import invoke_openai_llm
 
 
 def intent_analyzer_node(state: MainFlowState):
