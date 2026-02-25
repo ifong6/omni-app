@@ -11,6 +11,8 @@ from dotenv import load_dotenv
 
 from api import template_bp, quotation_bp, health_bp, oauth_bp
 
+import os
+
 
 def create_app() -> Flask:
     """
