@@ -8,6 +8,8 @@ from feature.main_agent.utils.Exception.InterrutpException import InterruptExcep
 # We don't need to import InterruptException here anymore,
 # because main_flow catches it and returns a dict.
 from feature.main_agent.utils.Request.UserRequest import UserRequest, HumanFeedbackRequest
+from feature.reconcile_engine.core.ReconcileServer import reconcile_router
+from feature.reconcile_engine.core.reconcile_api import reconciliation_dashboard_router
 
 # Create FastAPI app
 app = FastAPI(title="Main Flow", version="1.0.0")
@@ -107,6 +109,8 @@ def call_bankbook_agent(request: Bankbook):
     pass
 
 app.include_router(router)
+app.include_router(reconcile_router)
+app.include_router(reconciliation_dashboard_router)
 
 
 @app.get("/health")

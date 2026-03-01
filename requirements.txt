@@ -7,6 +7,7 @@ streamlit==1.41.1
 
 # LangChain & AI/ML (compatible with langgraph 0.2.63)
 langgraph==0.2.63
+langgraph-checkpoint-sqlite>=2.0.0
 langchain-core>=0.2.40,<0.3.0
 langchain-google-genai>=1.0.0,<2.0.0
 google-generativeai>=0.7.0,<0.8.0
@@ -22,6 +23,7 @@ supabase>=2.0.0
 
 # PDF Generation
 weasyprint==63.1
+python-pptx==1.0.2
 
 # PDF extraction (optional - for template extraction from PDFs)
 llama-cloud>=1.0.0
