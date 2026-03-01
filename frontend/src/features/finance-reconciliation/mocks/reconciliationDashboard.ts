@@ -1,0 +1,147 @@
+import type {
+  DashboardSummary,
+  TodoItem,
+  ExceptionItem,
+  DiffRow,
+  AuditLogEntry,
+} from "../types/reconciliationDashboard";
+
+export const MOCK_RUN_ID = "run-2026-02-001";
+
+export const MOCK_SUMMARY: DashboardSummary = {
+  run_id: MOCK_RUN_ID,
+  total_records: 1247,
+  matched_count: 1183,
+  amount_diff_count: 18,
+  unmatched_count: 46,
+  match_rate: 0.9487,
+  total_exceptions: 64,
+  open_exceptions: 41,
+  resolved_exceptions: 23,
+  resolution_rate: 0.3594,
+  ai_fixable_count: 27,
+  issue_breakdown: {
+    FEE_OR_ROUNDING: 18,
+    DELAYED_ENTRY: 12,
+    MISSING_IN_EXCEL: 14,
+    MISSING_IN_BANK: 8,
+    DUPLICATE_RECORD: 5,
+    DESCRIPTION_MISMATCH: 7,
+  },
+};
+
+export const MOCK_TODOS: TodoItem[] = [
+  { exception_id: "exc-001", issue_type: "FEE_OR_ROUNDING", description: "Bank fee of 35 THB not recorded in ledger", ai_fixable: true, transaction_date: "2026-01-15", transaction_amount: 35.0 },
+  { exception_id: "exc-002", issue_type: "MISSING_IN_EXCEL", description: "Wire transfer not in accounting spreadsheet", ai_fixable: false, transaction_date: "2026-01-18", transaction_amount: 150000.0 },
+  { exception_id: "exc-003", issue_type: "DELAYED_ENTRY", description: "Payment posted 3 days late in bank statement", ai_fixable: true, transaction_date: "2026-01-20", transaction_amount: 8500.0 },
+];
+
+export const MOCK_EXCEPTIONS: ExceptionItem[] = [
+  {
+    id: "exc-001",
+    status: "OPEN",
+    ai_fixable: true,
+    issue_type: "FEE_OR_ROUNDING",
+    explanation: "Bank service fee of 35 THB appears in bank statement but not in the accounting ledger.",
+    suggested_action: "Auto-create fee entry in ledger",
+    audit_action: "",
+    audit_reasoning: "",
+    audited_by: "",
+    audited_at: "",
+    match_result_id: "mr-001",
+    transaction: { date: "2026-01-15", amount: 35.0, description: "Bank Service Fee", source: "bank" },
+  },
+  {
+    id: "exc-002",
+    status: "OPEN",
+    ai_fixable: false,
+    issue_type: "MISSING_IN_EXCEL",
+    explanation: "Wire transfer of 150,000 THB to supplier not found in accounting spreadsheet.",
+    suggested_action: "Verify with accounting team and add manual entry",
+    audit_action: "",
+    audit_reasoning: "",
+    audited_by: "",
+    audited_at: "",
+    match_result_id: "mr-002",
+    transaction: { date: "2026-01-18", amount: 150000.0, description: "Wire TFR - ABC Supplies", source: "bank" },
+  },
+  {
+    id: "exc-003",
+    status: "OPEN",
+    ai_fixable: true,
+    issue_type: "DELAYED_ENTRY",
+    explanation: "Payment recorded on Jan 17 in ledger but posted Jan 20 in bank statement.",
+    suggested_action: "Adjust posting date in ledger to match bank",
+    audit_action: "",
+    audit_reasoning: "",
+    audited_by: "",
+    audited_at: "",
+    match_result_id: "mr-003",
+    transaction: { date: "2026-01-20", amount: 8500.0, description: "Supplier Payment #4521", source: "bank" },
+  },
+  {
+    id: "exc-004",
+    status: "APPROVED",
+    ai_fixable: true,
+    issue_type: "FEE_OR_ROUNDING",
+    explanation: "Rounding difference of 0.50 THB on invoice #7821.",
+    suggested_action: "Auto-adjust rounding entry",
+    audit_action: "APPROVE",
+    audit_reasoning: "Rounding within tolerance",
+    audited_by: "user",
+    audited_at: "2026-01-22T10:30:00Z",
+    match_result_id: "mr-004",
+    transaction: { date: "2026-01-12", amount: 0.5, description: "Rounding adj inv#7821", source: "excel" },
+  },
+  {
+    id: "exc-005",
+    status: "ESCALATED",
+    ai_fixable: false,
+    issue_type: "MISSING_IN_BANK",
+    explanation: "Check #3392 for 45,000 THB issued but not yet cleared in bank.",
+    suggested_action: "Escalate to treasury for follow-up",
+    audit_action: "ESCALATE",
+    audit_reasoning: "Outstanding check over 30 days",
+    audited_by: "user",
+    audited_at: "2026-01-25T14:00:00Z",
+    match_result_id: "mr-005",
+    transaction: { date: "2026-01-05", amount: 45000.0, description: "Check #3392 - Rent", source: "excel" },
+  },
+];
+
+export const MOCK_DIFF: DiffRow = {
+  exception_id: "exc-001",
+  match_result_id: "mr-001",
+  fields: [
+    { field_name: "date", bank_value: "2026-01-15", excel_value: "2026-01-15", status: "MATCH", note: "" },
+    { field_name: "amount", bank_value: "35.00", excel_value: "", status: "MISSING", note: "No corresponding entry in ledger" },
+    { field_name: "description", bank_value: "Bank Service Fee", excel_value: "", status: "MISSING", note: "" },
+    { field_name: "reference", bank_value: "FEE-202601", excel_value: "", status: "MISSING", note: "" },
+  ],
+  overall_status: "MISSING",
+};
+
+export const MOCK_AUDIT_LOGS: AuditLogEntry[] = [
+  {
+    id: "log-001",
+    exception_id: "exc-004",
+    action: "APPROVE",
+    from_status: "OPEN",
+    to_status: "APPROVED",
+    performed_by: "user",
+    performed_at: "2026-01-22T10:30:00Z",
+    reasoning: "Rounding within tolerance",
+    metadata: {},
+  },
+  {
+    id: "log-002",
+    exception_id: "exc-005",
+    action: "ESCALATE",
+    from_status: "OPEN",
+    to_status: "ESCALATED",
+    performed_by: "user",
+    performed_at: "2026-01-25T14:00:00Z",
+    reasoning: "Outstanding check over 30 days",
+    metadata: {},
+  },
+];
