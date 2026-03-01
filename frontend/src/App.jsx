@@ -3,20 +3,21 @@ import { Suspense, lazy } from 'react'
 import MainLayout from './layouts/MainLayout'
 import Home from './pages/Home'
 import Dashboard from './pages/Dashboard'
-import Chat from './pages/Chat'
 import Library from './pages/Library'
 import Settings from './pages/Settings'
 import UseTemplatePage from './pages/UseTemplatePage'
 import Login from './pages/Login'
 import Signup from './pages/Signup'
 import Profile from './pages/Profile'
+// import ChatPage from './pages/ChatPage' // Chat page temporarily hidden
 import RequireAuth from './auth/RequireAuth'
 
-// Finance Checker feature pages (lazy loaded)
-const FinanceWorkspace = lazy(() => import('./features/finance-checker/pages/FinanceWorkspace'))
-const ReconcilePage = lazy(() => import('./features/finance-checker/pages/ReconcilePage'))
-const CloudStoragePage = lazy(() => import('./features/finance-checker/pages/CloudStoragePage'))
-const OAuthCallbackPage = lazy(() => import('./features/finance-checker/pages/OAuthCallbackPage'))
+// Finance Reconciliation feature pages (lazy loaded)
+const FinanceWorkspace = lazy(() => import('./features/finance-reconciliation/pages/FinanceWorkspace'))
+const ReconcilePage = lazy(() => import('./features/finance-reconciliation/pages/ReconcilePage'))
+const CloudStoragePage = lazy(() => import('./features/finance-reconciliation/pages/CloudStoragePage'))
+const OAuthCallbackPage = lazy(() => import('./features/finance-reconciliation/pages/OAuthCallbackPage'))
+const ReconciliationDashboardPage = lazy(() => import('./features/finance-reconciliation/pages/ReconciliationDashboardPage'))
 
 function App() {
   return (
@@ -42,10 +43,10 @@ function App() {
       >
         <Route path="/" element={<Home />} />
         <Route path="/dashboard" element={<Dashboard />} />
-        <Route path="/chat" element={<Chat />} />
         <Route path="/library" element={<Library />} />
         <Route path="/settings" element={<Settings />} />
         <Route path="/profile" element={<Profile />} />
+        {/* <Route path="/chat" element={<ChatPage />} /> */}
 
         {/* Finance Checker feature routes */}
         <Route
@@ -69,6 +70,14 @@ function App() {
           element={
             <Suspense fallback={<div className="min-h-screen bg-[#F5F5F7] flex items-center justify-center"><div className="text-center"><div className="inline-block animate-spin rounded-full h-12 w-12 border-b-2 border-purple-600 mb-4"></div><p className="text-gray-600">Connecting...</p></div></div>}>
               <OAuthCallbackPage />
+            </Suspense>
+          }
+        />
+        <Route
+          path="/finance/reconciliationDashboard"
+          element={
+            <Suspense fallback={<div className="min-h-screen bg-[#F5F5F7] flex items-center justify-center"><div className="text-center"><div className="inline-block animate-spin rounded-full h-12 w-12 border-b-2 border-purple-600 mb-4"></div><p className="text-gray-600">Loading...</p></div></div>}>
+              <ReconciliationDashboardPage />
             </Suspense>
           }
         />

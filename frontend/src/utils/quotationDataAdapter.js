@@ -98,12 +98,12 @@ export const adaptQuotationData = (backendData) => {
 }
 
 /**
- * 从Main Flow响应中提取报价单数据
- * @param {Object} mainFlowResponse - Main Flow的响应对象
+ * 从 Agent Orchestrator 响应中提取报价单数据
+ * @param {Object} orchestratorResponse - Agent Orchestrator 的响应对象
  * @returns {Object|null} 转换后的报价单数据，如果没有则返回null
  */
-export const extractQuotationFromMainFlow = (mainFlowResponse) => {
-  if (!mainFlowResponse) {
+export const extractQuotationFromAgentOrchestrator = (orchestratorResponse) => {
+  if (!orchestratorResponse) {
     return null
   }
 
@@ -111,17 +111,17 @@ export const extractQuotationFromMainFlow = (mainFlowResponse) => {
   let quotationData = null
 
   // 路径1: result.quotation_data (如果聚合器在顶层提取了数据)
-  if (mainFlowResponse.quotation_data) {
-    quotationData = mainFlowResponse.quotation_data
+  if (orchestratorResponse.quotation_data) {
+    quotationData = orchestratorResponse.quotation_data
   }
   // 路径2: agent_responses.finance_agent.quotation_response.quotation_data (主要路径)
-  // 根据后端main_flow结构，final_response包含agent_responses，其中finance_agent返回quotation_response
-  else if (mainFlowResponse.agent_responses?.finance_agent?.quotation_response?.quotation_data) {
-    quotationData = mainFlowResponse.agent_responses.finance_agent.quotation_response.quotation_data
+  // 根据后端 orchestrator 结构，final_response包含agent_responses，其中finance_agent返回quotation_response
+  else if (orchestratorResponse.agent_responses?.finance_agent?.quotation_response?.quotation_data) {
+    quotationData = orchestratorResponse.agent_responses.finance_agent.quotation_response.quotation_data
   }
   // 路径3: 备用路径 - 直接检查finance_agent响应
-  else if (mainFlowResponse.agent_responses?.finance_agent) {
-    const financeAgentResponse = mainFlowResponse.agent_responses.finance_agent
+  else if (orchestratorResponse.agent_responses?.finance_agent) {
+    const financeAgentResponse = orchestratorResponse.agent_responses.finance_agent
     // 检查quotation_response结构
     if (financeAgentResponse.quotation_response?.quotation_data) {
       quotationData = financeAgentResponse.quotation_response.quotation_data
@@ -138,6 +138,5 @@ export const extractQuotationFromMainFlow = (mainFlowResponse) => {
 
 export default {
   adaptQuotationData,
-  extractQuotationFromMainFlow
+  extractQuotationFromAgentOrchestrator
 }
-

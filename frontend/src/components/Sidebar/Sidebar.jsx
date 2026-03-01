@@ -3,7 +3,7 @@ import { useAuth } from '../../auth/AuthContext'
 import {
   HiHome,
   HiViewGrid,
-  HiChat,
+  // HiChat,
   HiBookOpen,
   HiChevronLeft,
   HiChevronRight,
@@ -14,7 +14,7 @@ import {
 const mainMenuItems = [
   { path: '/', label: 'Home', icon: HiHome },
   { path: '/dashboard', label: 'Dashboard', icon: HiViewGrid },
-  { path: '/chat', label: 'Chat', icon: HiChat },
+  // { path: '/chat', label: 'Chat', icon: HiChat }, // Chat page temporarily hidden
   { path: '/library', label: 'Library', icon: HiBookOpen },
   { path: '/finance', label: 'My Documents', icon: HiFolder },
 ]
@@ -24,8 +24,8 @@ const Sidebar = ({ isExpanded, setIsExpanded }) => {
   const { user } = useAuth()
 
   const handleNewChat = () => {
-    navigate('/chat')
-    window.location.href = '/chat'
+    // Chat page temporarily hidden
+    navigate('/')
   }
 
   // Mini sidebar (icon-only)
@@ -98,14 +98,15 @@ const Sidebar = ({ isExpanded, setIsExpanded }) => {
         </button>
       </div>
 
-      {/* New Chat Button */}
+      {/* New Chat Button (disabled while chat page is hidden) */}
       <div className="px-3 mb-2">
         <button
           onClick={handleNewChat}
-          className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gray-200 hover:bg-gray-300 text-gray-700 transition-all duration-300 ease-apple"
+          className="w-full flex items-center justify-center gap-2 px-4 py-2.5 rounded-xl bg-gray-100 text-gray-400 cursor-not-allowed"
+          disabled
         >
           <HiOutlineChatAlt2 className="text-lg" />
-          <span className="text-sm font-medium">New Chat</span>
+          <span className="text-sm font-medium">Chat (hidden)</span>
         </button>
       </div>
 
