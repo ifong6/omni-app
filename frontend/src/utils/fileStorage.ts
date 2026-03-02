@@ -8,7 +8,7 @@ interface StoredFileMetadata {
   name: string
   size: number
   type: string
-  fileType: 'pdf' | 'word' | 'powerpoint' | 'image' | 'unknown'
+  fileType: 'pdf' | 'word' | 'powerpoint' | 'unknown'
   uploadedAt: number
 }
 
@@ -84,7 +84,7 @@ function arrayBufferToFile(
 export async function saveFile(
   id: string,
   file: File,
-  fileType: 'pdf' | 'word' | 'powerpoint' | 'image' | 'unknown'
+  fileType: 'pdf' | 'word' | 'powerpoint' | 'unknown'
 ): Promise<void> {
   const database = await initDB()
   const buffer = await fileToArrayBuffer(file)
@@ -119,7 +119,7 @@ export async function saveFile(
  * Load all files from IndexedDB
  */
 export async function loadAllFiles(): Promise<
-  Array<{ id: string; file: File; type: 'pdf' | 'word' | 'powerpoint' | 'image' | 'unknown'; conversions?: Record<string, ConversionResult> }>
+  Array<{ id: string; file: File; type: 'pdf' | 'word' | 'powerpoint' | 'unknown'; conversions?: Record<string, ConversionResult> }>
 > {
   const database = await initDB()
 

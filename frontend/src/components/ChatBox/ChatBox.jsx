@@ -1,13 +1,13 @@
 import { useState, useRef, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
-import { callMainFlow, resetSession, getSessionId, checkBackendHealth } from '../../services/mainFlowService'
+import { callAgentOrchestrator, sendHumanFeedback, resetSession, getSessionId, checkBackendHealth } from '../../services/agentOrchestratorService'
 import { HiPaperAirplane, HiMicrophone, HiPaperClip, HiCog } from 'react-icons/hi'
-import { extractQuotationFromMainFlow } from '../../utils/quotationDataAdapter'
+import { extractQuotationFromAgentOrchestrator } from '../../utils/quotationDataAdapter'
 
-// 🔧 配置开关：仅使用 Main Flow
-const USE_MAIN_FLOW = true
+// 🔧 配置开关：仅使用 Agent Orchestrator
+const USE_AGENT_ORCHESTRATOR = true
 
-// 仅使用 Main Flow，不再内置直接 AI Prompt
+// 仅使用 Agent Orchestrator，不再内置直接 AI Prompt
 
 const ChatBox = ({
   // ----- NEW CODE: Generic Form Handler -----
@@ -20,7 +20,7 @@ const ChatBox = ({
   const [messages, setMessages] = useState([])
   const [inputValue, setInputValue] = useState('')
   const [isLoading, setIsLoading] = useState(false)
-  const [sessionId] = useState(getSessionId())  // Main Flow session ID
+  const [sessionId] = useState(getSessionId())  // Agent Orchestrator session ID
 
   // ----- NEW CODE: Interrupt State Tracking (Step 1) -----
   const [isWaitingForFeedback, setIsWaitingForFeedback] = useState(false)  // Track if waiting for user feedback to resume
@@ -50,7 +50,7 @@ const ChatBox = ({
     let normalizedData = rawData
     if (formType === 'quotation') {
       // Use existing quotation adapter if needed
-      normalizedData = extractQuotationFromMainFlow(rawData) || rawData
+      normalizedData = extractQuotationFromAgentOrchestrator(rawData) || rawData
     }
     // Future: Add normalizers for invoice and receipt
     // if (formType === 'invoice') {
@@ -62,7 +62,7 @@ const ChatBox = ({
       type: formType,        // 'quotation' | 'invoice' | 'receipt'
       data: normalizedData,
       timestamp: new Date(),
-      source: 'main_flow'
+      source: 'agent_orchestrator'
     })
   }
   // ----- END NEW CODE -----
@@ -119,8 +119,8 @@ const ChatBox = ({
   const processMessage = async (userMessage) => {
 
     try {
-      if (USE_MAIN_FLOW) {
-        // ⭐ 使用 Main Flow（Multi-Agent 系统）
+      if (USE_AGENT_ORCHESTRATOR) {
+        // ⭐ 使用 Agent Orchestrator（Multi-Agent 系统）
 
         // ----- NEW CODE: API Routing Logic (Step 2) -----
         // 🔀 Routing Logic: Decide which API to call
@@ -134,15 +134,15 @@ const ChatBox = ({
           result = await sendHumanFeedback(userMessage.content)
         } else {
           // 🆕 NORMAL MODE: Starting new flow or continuing normal conversation
-          console.log('🆕 NORMAL MODE: Calling /agent/main-flow')
+          console.log('🆕 NORMAL MODE: Calling /agent/agent-orchestrator')
           console.log('📝 Session ID:', sessionId)
           console.log('💬 用户消息:', userMessage.content)
 
-          result = await callMainFlow(userMessage.content)
+          result = await callAgentOrchestrator(userMessage.content)
         }
         // ----- END NEW CODE -----
 
-        console.log('✅ Main Flow 响应:', result)
+        console.log('✅ Agent Orchestrator 响应:', result)
 
         const aiResponse = {
           id: Date.now() + 1,
@@ -183,7 +183,7 @@ const ChatBox = ({
           handleFormGeneration('receipt', result.receiptData)
         } else if (result.data) {
           // 尝试从data中提取报价单数据（向后兼容）
-          const extractedQuotation = extractQuotationFromMainFlow(result.data)
+          const extractedQuotation = extractQuotationFromAgentOrchestrator(result.data)
           if (extractedQuotation) {
             console.log('📄 从响应数据中提取报价单', extractedQuotation)
             // if (onQuotationGenerated) {
@@ -205,7 +205,7 @@ const ChatBox = ({
           setInterruptContext({
             timestamp: new Date(),
             lastMessage: result.message,
-            source: 'main_flow'
+            source: 'agent_orchestrator'
           })
         } else {
           // Flow completed or no feedback needed - exit waiting mode
@@ -220,7 +220,7 @@ const ChatBox = ({
       console.error('❌ 调用失败:', error)
       
       // 格式化错误消息，支持多行显示
-      let errorContent = `❌ 抱歉，Main Flow 出现错误：\n\n${error.message}\n\n`
+      let errorContent = `❌ 抱歉，Agent Orchestrator 出现错误：\n\n${error.message}\n\n`
       
       if (error.message.includes('Connection error') || error.message.includes('Worker Agent')) {
         errorContent += `🔧 解决方案：\n`
@@ -253,7 +253,7 @@ const ChatBox = ({
     }
   }
 
-  // 报价单生成与信息提取已由 Main Flow 后端处理
+  // 报价单生成与信息提取已由 Agent Orchestrator 后端处理
 
   const handleKeyPress = (e) => {
     if (e.key === 'Enter' && !e.shiftKey) {
@@ -381,4 +381,3 @@ const ChatBox = ({
 }
 
 export default ChatBox
-

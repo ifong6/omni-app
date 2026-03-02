@@ -10,7 +10,7 @@ from feature.template_engine.load.repositories.repo_client import SupabaseDB
 
 document_bp = Blueprint("document", __name__, url_prefix="/api")
 
-_DEFAULT_SCHEMA = os.getenv("TPL_SCHEMA", "user_template_quotation")
+_DEFAULT_SCHEMA = os.getenv("TPL_SCHEMA", "user_template")
 _table_ensured = False
 
 

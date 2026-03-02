@@ -5,7 +5,7 @@
 
 // 从环境变量读取配置（Vite使用import.meta.env）
 const getEnvConfig = () => ({
-  // 后端API配置（Main Flow）
+  // 后端API配置（Agent Orchestrator）
   // 支持从环境变量读取，如果没有则使用默认值
   BACKEND_API_URL: import.meta.env.VITE_BACKEND_API_URL || 'http://127.0.0.1:8000',
 
@@ -22,10 +22,10 @@ export const apiConfig = {
 
     // API端点
     endpoints: {
-      callMainFlow: '/agent/main-flow',        // 主工作流
-      callBankbookAgent: '/agent/bankbook',    // 银行账本代理
+      callAgentOrchestrator: '/agent/agent-orchestrator', // 主工作流
+      callReconciliation: '/agent/reconciliation',        // 对账引擎
       // ----- NEW CODE: Resume Flow Endpoint -----
-      resumeFlow: '/resume-flow',             // 恢复中断的流程（提供人工反馈）
+      resumeAgentOrchestrator: '/agent/agent-orchestrator', // 恢复中断的流程（复用同一路由）
       // ----- END NEW CODE -----
       quotations: '/quotations',
       search: '/quotations/search',
@@ -41,4 +41,3 @@ export const apiConfig = {
 }
 
 export default apiConfig
-

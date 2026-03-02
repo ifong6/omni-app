@@ -1,4 +1,4 @@
-import { useMemo, useState, useEffect, useRef } from 'react'
+import { useMemo, useState, useEffect } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   HiBookOpen,
@@ -10,36 +10,6 @@ import {
 } from 'react-icons/hi'
 import Uploader from '../components/Uploader/Uploader'
 import { useAuth } from '../auth/AuthContext'
-import DocumentFullViewModal from '../components/DocumentFullViewModal/DocumentFullViewModal'
-
-// Component to safely render HTML in iframe using blob URL (avoids sandbox security warning)
-const TemplatePreviewIframe = ({ html }) => {
-  const [blobUrl, setBlobUrl] = useState(null)
-
-  useEffect(() => {
-    if (html) {
-      const blob = new Blob([html], { type: 'text/html' })
-      const url = URL.createObjectURL(blob)
-      setBlobUrl(url)
-      
-      return () => {
-        URL.revokeObjectURL(url)
-      }
-    }
-  }, [html])
-
-  if (!blobUrl) return null
-
-  return (
-    <iframe
-      src={blobUrl}
-      className="w-full border-0"
-      style={{ minHeight: '800px', height: 'auto', display: 'block' }}
-      title="Template Preview"
-      sandbox="allow-scripts allow-forms allow-popups"
-    />
-  )
-}
 const colorStyles = {
   blue: { icon: 'text-[#7B52AE]', underline: 'bg-[#7B52AE]' },
   purple: { icon: 'text-[#143109]', underline: 'bg-[#143109]' },
@@ -83,7 +53,6 @@ const Library = () => {
   const [previewTemplateData, setPreviewTemplateData] = useState(null)
   const [isLoadingPreview, setIsLoadingPreview] = useState(false)
   const [isUploaderOpen, setIsUploaderOpen] = useState(false)
-  const [fullViewOpen, setFullViewOpen] = useState(false)
 
   
   // Track selected template per category (e.g., { quotation: 1, invoice: 2 })
@@ -107,7 +76,7 @@ const Library = () => {
         return
       }
       const response = await fetch(
-        `http://localhost:5001/api/templates?user_id=${encodeURIComponent(
+        `http://localhost:5000/api/templates?user_id=${encodeURIComponent(
           user.id
         )}&doc_type=${encodeURIComponent(activeTemplate)}`
       )
@@ -134,7 +103,7 @@ const Library = () => {
     if (!confirm('Are you sure you want to remove this template?')) return
 
     try {
-      const response = await fetch(`http://localhost:5001/api/templates/${templateId}`, {
+      const response = await fetch(`http://localhost:5000/api/templates/${templateId}`, {
         method: 'DELETE'
       })
       if (response.ok) {
@@ -166,9 +135,7 @@ const Library = () => {
     if (!isOmni && templateId) {
       setIsLoadingPreview(true)
       try {
-        const url = `http://localhost:5001/api/templates/${templateId}`
-        console.log('Fetching template from:', url) // Debug log
-        const response = await fetch(url)
+        const response = await fetch(`http://localhost:5000/api/templates/${templateId}`)
         if (response.ok) {
           const data = await response.json()
           setPreviewTemplateData(data.template)
@@ -184,7 +151,6 @@ const Library = () => {
   const handlePreviewClose = () => {
     setPreviewModal({ open: false, templateName: '', isOmni: false, isSelected: false, templateId: null, category: '' })
     setPreviewTemplateData(null)
-    setFullViewOpen(false)
   }
 
   const handleRemoveClick = (templateId, templateName) => {
@@ -287,72 +253,9 @@ const Library = () => {
                     <p className="text-gray-600">Loading templates...</p>
                   </div>
                 ) : templates.length === 0 ? (
-                  <div className="mt-6 grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3">
-                    {[1, 2, 3].map((i) => {
-                      const isSelected = isTemplateSelected(activeTemplate, i)
-                      return (
-                        <div 
-                          key={i} 
-                          className={`group relative bg-white rounded-xl shadow-sm hover:shadow-md transition-all duration-300 overflow-hidden ${
-                            isSelected 
-                              ? 'border-2 border-[#8B5CF6] ring-2 ring-[#8B5CF6]/20' 
-                              : 'border border-gray-100'
-                          }`}
-                        >
-                          {/* Selected badge */}
-                          {isSelected && (
-                            <div className="absolute top-2 left-2 z-10 px-2 py-0.5 text-xs font-medium rounded-md bg-[#8B5CF6] text-white">
-                              In Use
-                            </div>
-                          )}
-                          {/* Thumbnail placeholder with hover preview */}
-                          <div 
-                            className="relative h-20 bg-gradient-to-br from-gray-100 to-gray-50 flex items-center justify-center cursor-pointer"
-                            onClick={() => handlePreviewClick(`${templateTabs.find(t => t.id === activeTemplate)?.label} Template #${i}`, false, i, activeTemplate)}
-                          >
-                            <HiDocumentText className="text-2xl text-gray-300" />
-                            {/* Preview text on hover */}
-                            <span className="absolute top-2 right-2 px-2 py-1 text-xs font-medium rounded-md bg-black/70 text-white opacity-0 group-hover:opacity-100 transition-opacity duration-200">
-                              Preview
-                            </span>
-                          </div>
-                          <div className="p-3">
-                            <p className="text-xs font-medium text-gray-900">
-                              {templateTabs.find(t => t.id === activeTemplate)?.label} Template #{i}
-                            </p>
-                            <p className="text-xs text-gray-500 mt-1">
-                              Description placeholder • Updated recently
-                            </p>
-                            <div className="mt-2 flex items-center gap-2">
-                            <button
-                              type="button"
-                              disabled={isSelected}
-                              onClick={() => !isSelected && handleSelectTemplate(activeTemplate, i)}
-                              className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-colors ${
-                                isSelected
-                                  ? 'bg-gray-100 text-gray-400 border border-gray-200 cursor-not-allowed'
-                                  : 'bg-[#F5F4F9] text-[#8B5CF6] border border-[#C4B5FD] hover:bg-[#EBE9F5]'
-                              }`}
-                            >
-                              {isSelected ? 'In Use' : 'Use'}
-                            </button>
-                              <button
-                                type="button"
-                                disabled={isSelected}
-                                onClick={() => !isSelected && handleRemoveClick(i, `${templateTabs.find(t => t.id === activeTemplate)?.label} Template #${i}`)}
-                                className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-colors ${
-                                  isSelected
-                                    ? 'bg-gray-100 text-gray-300 border border-gray-200 cursor-not-allowed'
-                                    : 'bg-gray-100 text-[#6E6B9E] border border-[#D4D3E0] hover:bg-gray-200'
-                                }`}
-                              >
-                                Remove
-                              </button>
-                            </div>
-                          </div>
-                        </div>
-                      )
-                    })}
+                  <div className="mt-6 text-center py-12">
+                    <HiDocumentText className="mx-auto text-4xl text-gray-300 mb-3" />
+                    <p className="text-sm text-gray-500">No templates yet. Click "Create Template" to get started.</p>
                   </div>
                 ) : (
                   <div className="mt-6 grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3">
@@ -554,23 +457,18 @@ const Library = () => {
                       <p className="text-sm text-gray-500">Loading preview...</p>
                     </div>
                   </div>
-                ) : previewTemplateData?.layout_html && !previewTemplateData.layout_html.includes('LlamaCloud SDK not found') ? (
+                ) : previewTemplateData?.layout_html ? (
                   <div className="h-[600px] sm:h-[700px] overflow-auto bg-white">
-                    <div className="px-6 sm:px-8 pt-4 flex justify-end">
-                      <button
-                        onClick={() => setFullViewOpen(true)}
-                        className="flex items-center gap-2 px-3 py-1.5 text-sm font-medium text-gray-700 bg-gray-100 hover:bg-gray-200 rounded-lg transition-colors"
-                      >
-                        <svg className="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24">
-                          <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M4 8V4m0 0h4M4 4l5 5m11-1V4m0 0h-4m4 0l-5 5M4 16v4m0 0h4m-4 0l5-5m11 5l-5-5m5 5v-4m0 4h-4" />
-                        </svg>
-                        Full View
-                      </button>
-                    </div>
-                    <div className="px-6 sm:px-8 pb-6 sm:pb-8">
+                    <div className="p-6 sm:p-8">
                       <div className="bg-white shadow-xl rounded-lg border-2 border-gray-200 overflow-hidden max-w-4xl mx-auto">
                         <div className="p-6 sm:p-8 md:p-12 bg-white">
-                          <TemplatePreviewIframe html={previewTemplateData.layout_html} />
+                          <iframe
+                            srcDoc={previewTemplateData.layout_html}
+                            className="w-full border-0"
+                            style={{ minHeight: '800px', height: 'auto', display: 'block' }}
+                            title="Template Preview"
+                            sandbox="allow-same-origin"
+                          />
                         </div>
                       </div>
                     </div>
@@ -639,13 +537,9 @@ const Library = () => {
                         previewModal.isOmni ? 'text-purple-300' : 'text-gray-300'
                       }`} />
                       <p className="text-sm text-gray-400 mb-2">Template Preview</p>
-                      {previewTemplateData && (
-                        <p className="text-xs text-gray-400 mt-2 max-w-sm mx-auto">
-                          {previewTemplateData.layout_html?.includes('LlamaCloud SDK not found')
-                            ? 'Preview unavailable: this template was created when the LlamaCloud SDK was not installed. Re-create the template after installing the SDK to get a proper preview.'
-                            : !previewTemplateData.layout_html
-                              ? 'No preview available for this template'
-                              : null}
+                      {previewTemplateData && !previewTemplateData.layout_html && (
+                        <p className="text-xs text-gray-400 mt-2">
+                          No preview available for this template
                         </p>
                       )}
                     </div>
@@ -728,15 +622,6 @@ const Library = () => {
             </div>
           </div>
         </div>
-      )}
-
-      {previewTemplateData?.layout_html && !previewTemplateData.layout_html.includes('LlamaCloud SDK not found') && (
-        <DocumentFullViewModal
-          html={previewTemplateData.layout_html}
-          title={previewModal.templateName}
-          isOpen={fullViewOpen}
-          onClose={() => setFullViewOpen(false)}
-        />
       )}
 
       {/* Remove Confirmation Modal */}

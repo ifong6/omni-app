@@ -47,7 +47,7 @@ class SupabaseTemplateRepository(ITemplateRepository):
             "domain": DEFAULT_DOMAIN
         }
         
-        created_template = self._execute_query("insert", "templates", data=template_data)
+        created_template = self._execute_query("insert", "quo_templates", data=template_data)
         if not created_template:
             raise TemplateRepositoryError("Failed to create template.")
             
@@ -122,12 +122,12 @@ class SupabaseTemplateRepository(ITemplateRepository):
             "user_id": user_id, "domain": domain,
             "doc_type": doc_type, "name": name, "layout_html": layout_html,
         }
-        result = self._execute_query("insert", "templates", data=data)
+        result = self._execute_query("insert", "quo_templates", data=data)
         if not result: raise TemplateRepositoryError("Created template but no data returned.")
         return result[0]
     
     def get(self, template_id: str) -> Optional[Dict]:
-        result = self._execute_query("select", "templates", filters={"id": template_id})
+        result = self._execute_query("select", "quo_templates", filters={"id": template_id})
         return result[0] if result else None
     
     def get_with_fields(self, template_id: str) -> Optional[Dict]:
@@ -140,7 +140,7 @@ class SupabaseTemplateRepository(ITemplateRepository):
             self._validate_enum(doc_type, VALID_DOC_TYPES, "doc_type")
             filters["doc_type"] = doc_type
             
-        templates = self._execute_query("select", "templates", filters=filters)
+        templates = self._execute_query("select", "quo_templates", filters=filters)
         if templates:
             templates.sort(key=lambda x: x['created_at'], reverse=True)
             for t in templates: self._enrich_template(t)
@@ -154,7 +154,7 @@ class SupabaseTemplateRepository(ITemplateRepository):
                 continue
             if value is not None: 
                 update_data[key] = value
-        result = self._execute_query("update", "templates", data=update_data, filters={"id": template_id})
+        result = self._execute_query("update", "quo_templates", data=update_data, filters={"id": template_id})
         return result[0] if result else None
 
     def delete(self, template_id: str) -> bool:
@@ -185,7 +185,7 @@ class SupabaseTemplateRepository(ITemplateRepository):
                 logger.warning(f"Failed to delete template HTML from storage for template {template_id}: {e}")
         
         # Delete template record from database
-        self._execute_query("delete", "templates", filters={"id": template_id})
+        self._execute_query("delete", "quo_templates", filters={"id": template_id})
         return True
 
     def add_fields(self, template_id: str, fields: List[Union[Dict, TemplateFieldDTO]]) -> List[Dict]:
@@ -245,7 +245,7 @@ from dotenv import load_dotenv
 
 load_dotenv()
 
-_DEFAULT_TPL_SCHEMA = "user_template_quotation"
+_DEFAULT_TPL_SCHEMA = "user_template"
 
 def _get_default_repo() -> SupabaseTemplateRepository:
     """Get a default repository instance."""
