@@ -53,6 +53,14 @@ class AgentOrchestratorState(BaseModel):
     interrupted_agent: Optional[str] = None  # Tracks which agent was interrupted (for resume)
 
     # =========================
+    # HTML / document metadata extraction
+    # =========================
+    document_html: Optional[str] = None
+    agent1_metadata: Optional[dict[str, Any]] = None
+    metadata_sanitized: Optional[dict[str, Any]] = None
+    metadata_critique: Optional[dict[str, Any]] = None
+
+    # =========================
     # Final response
     # =========================
     final_response: Optional[Any] = None

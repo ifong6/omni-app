@@ -6,6 +6,11 @@ from ..nodes.planning_agent import planning_agent_node
 from ..nodes.response_generator import response_generator_node
 from ..nodes.validator import validator_node
 from ..nodes.knowledge_agent import knowledge_agent_node
+from ..nodes.html_metadata_pipeline import (
+    html_metadata_extract_node,
+    html_metadata_clean_customer_node,
+    html_metadata_critique_node,
+)
 
 AGENT_NODES = {
     "intent_analyzer": intent_analyzer_node,
@@ -13,6 +18,14 @@ AGENT_NODES = {
 
     #---------- Agent Nodes ----------
     "knowledge_agent": knowledge_agent_node,
+
+    #---------- HTML Metadata Pipeline (Priority 1) ----------
+    # AGENT 1: extract information / format (includes customer data)
+    "html_metadata_extract": html_metadata_extract_node,
+    # Step 2: clean customer data (anything relating to the customer is cleared)
+    "html_metadata_clean_customer": html_metadata_clean_customer_node,
+    # LLM Node 2: compare & critique (including metadata completeness)
+    "html_metadata_critique": html_metadata_critique_node,
 
     #---------- New Modules ----------
     "planning_agent": planning_agent_node,
