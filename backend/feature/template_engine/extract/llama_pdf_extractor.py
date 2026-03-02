@@ -25,7 +25,7 @@ logger = logging.getLogger(__name__)
 IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".svg"}
 
 try:
-    from llama_cloud.client import LlamaCloud
+    from llama_cloud import LlamaCloud
     LLAMACLOUD_AVAILABLE = True
 except ImportError:
     LlamaCloud = None
