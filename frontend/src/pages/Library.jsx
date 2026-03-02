@@ -287,72 +287,9 @@ const Library = () => {
                     <p className="text-gray-600">Loading templates...</p>
                   </div>
                 ) : templates.length === 0 ? (
-                  <div className="mt-6 grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3">
-                    {[1, 2, 3].map((i) => {
-                      const isSelected = isTemplateSelected(activeTemplate, i)
-                      return (
-                        <div 
-                          key={i} 
-                          className={`group relative bg-white rounded-xl shadow-sm hover:shadow-md transition-all duration-300 overflow-hidden ${
-                            isSelected 
-                              ? 'border-2 border-[#8B5CF6] ring-2 ring-[#8B5CF6]/20' 
-                              : 'border border-gray-100'
-                          }`}
-                        >
-                          {/* Selected badge */}
-                          {isSelected && (
-                            <div className="absolute top-2 left-2 z-10 px-2 py-0.5 text-xs font-medium rounded-md bg-[#8B5CF6] text-white">
-                              In Use
-                            </div>
-                          )}
-                          {/* Thumbnail placeholder with hover preview */}
-                          <div 
-                            className="relative h-20 bg-gradient-to-br from-gray-100 to-gray-50 flex items-center justify-center cursor-pointer"
-                            onClick={() => handlePreviewClick(`${templateTabs.find(t => t.id === activeTemplate)?.label} Template #${i}`, false, i, activeTemplate)}
-                          >
-                            <HiDocumentText className="text-2xl text-gray-300" />
-                            {/* Preview text on hover */}
-                            <span className="absolute top-2 right-2 px-2 py-1 text-xs font-medium rounded-md bg-black/70 text-white opacity-0 group-hover:opacity-100 transition-opacity duration-200">
-                              Preview
-                            </span>
-                          </div>
-                          <div className="p-3">
-                            <p className="text-xs font-medium text-gray-900">
-                              {templateTabs.find(t => t.id === activeTemplate)?.label} Template #{i}
-                            </p>
-                            <p className="text-xs text-gray-500 mt-1">
-                              Description placeholder • Updated recently
-                            </p>
-                            <div className="mt-2 flex items-center gap-2">
-                            <button
-                              type="button"
-                              disabled={isSelected}
-                              onClick={() => !isSelected && handleSelectTemplate(activeTemplate, i)}
-                              className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-colors ${
-                                isSelected
-                                  ? 'bg-gray-100 text-gray-400 border border-gray-200 cursor-not-allowed'
-                                  : 'bg-[#F5F4F9] text-[#8B5CF6] border border-[#C4B5FD] hover:bg-[#EBE9F5]'
-                              }`}
-                            >
-                              {isSelected ? 'In Use' : 'Use'}
-                            </button>
-                              <button
-                                type="button"
-                                disabled={isSelected}
-                                onClick={() => !isSelected && handleRemoveClick(i, `${templateTabs.find(t => t.id === activeTemplate)?.label} Template #${i}`)}
-                                className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-colors ${
-                                  isSelected
-                                    ? 'bg-gray-100 text-gray-300 border border-gray-200 cursor-not-allowed'
-                                    : 'bg-gray-100 text-[#6E6B9E] border border-[#D4D3E0] hover:bg-gray-200'
-                                }`}
-                              >
-                                Remove
-                              </button>
-                            </div>
-                          </div>
-                        </div>
-                      )
-                    })}
+                  <div className="mt-6 text-center py-12">
+                    <HiDocumentText className="mx-auto text-4xl text-gray-300 mb-3" />
+                    <p className="text-sm text-gray-500">No templates yet. Click "Create Template" to get started.</p>
                   </div>
                 ) : (
                   <div className="mt-6 grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3">
