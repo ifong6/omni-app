@@ -9,7 +9,7 @@ from pathlib import Path
 from flask import Flask, request, jsonify
 from dotenv import load_dotenv
 
-from api import template_bp, quotation_bp, health_bp, oauth_bp
+from api import template_bp, quotation_bp, health_bp, oauth_bp, finance_user_bp
 
 import os
 
@@ -65,6 +65,7 @@ def create_app() -> Flask:
     app.register_blueprint(template_bp)
     app.register_blueprint(health_bp)
     app.register_blueprint(oauth_bp)
+    app.register_blueprint(finance_user_bp)
 
     return app
 
