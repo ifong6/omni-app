@@ -3,7 +3,7 @@ from ..prompts.pre_orchestrator_logger_prompt import (
     PRE_ORCHESTRATOR_LOGGER_PROMPT,
     PreOrchestratorLoggerOutput
 )
-from ..services.llm_wrapper import invoke_llm
+from util_services.llm_wrapper import invoke_llm
 # TODO: implement FlowRepo and FlowCreate - these are external dependencies
 # from app.finance_agent.repository.flow_repo import FlowRepo
 # from app.finance_agent.models.flow import FlowCreate

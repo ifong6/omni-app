@@ -1,15 +1,14 @@
 import uvicorn
 from fastapi import APIRouter, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
-from langgraph.errors import GraphInterrupt
-
-from feature.main_agent.main_flow import main_flow, resume_main_flow
-from feature.main_agent.utils.Exception.InterrutpException import InterruptException
-# We don't need to import InterruptException here anymore,
-# because main_flow catches it and returns a dict.
-from feature.main_agent.utils.Request.UserRequest import UserRequest, HumanFeedbackRequest
-from feature.reconcile_engine.core.ReconcileServer import reconcile_router
-from feature.reconcile_engine.core.reconcile_api import reconciliation_dashboard_router
+from core.graph.agent_orchestrator_builder import agent_orchestrator, resume_agent_orchestrator
+from core.utils.exceptions import InterruptException
+from core.api_contract.request_models import UserRequest, HumanFeedbackRequest
+try:
+    from feature.reconcile_engine.core.reconcile_api import reconciliation_dashboard_router
+except ImportError as _e:
+    print(f"[WARN] reconcile_engine not available: {_e}")
+    reconciliation_dashboard_router = None
 
 # Create FastAPI app
 app = FastAPI(title="Main Flow", version="1.0.0")
@@ -63,7 +62,7 @@ def call_main_flow(user_request: UserRequest):
 
     try:
         # 1. EXECUTE THE FLOW
-        result = main_flow(user_request)
+        result = agent_orchestrator(user_request)
 
         # 2. Check if main_flow returned an interrupt dict
         if isinstance(result, dict) and result.get("status") == "interrupt":
@@ -74,18 +73,6 @@ def call_main_flow(user_request: UserRequest):
         return {
             "status": status,
             "result": message
-        }
-
-    # 3. HANDLE INTERRUPT (The missing link!)
-    except GraphInterrupt as e:
-        print(f"[API] ⏸️ Flow Interrupted (Native)")
-        # Extract the interrupt value passed from orchestrator
-        # e.args[0] contains the dict with needsHumanFeedback=True
-        interrupt_value = e.args[0] if e.args else {}
-
-        return {
-            "status": "interrupt",  # Matches frontend check
-            "result": interrupt_value
         }
 
     except InterruptException as e:
@@ -104,13 +91,9 @@ def call_main_flow(user_request: UserRequest):
         }
 
 
-@router.post("/bankbook")
-def call_bankbook_agent(request: Bankbook):
-    pass
-
 app.include_router(router)
-app.include_router(reconcile_router)
-app.include_router(reconciliation_dashboard_router)
+if reconciliation_dashboard_router:
+    app.include_router(reconciliation_dashboard_router)
 
 
 @app.get("/health")

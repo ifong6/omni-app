@@ -1,6 +1,6 @@
 from pydantic import BaseModel, Field
 from ..state.agent_orchestrator_state import AgentOrchestratorState
-from ..services.llm_wrapper import invoke_llm
+from util_services.llm_wrapper import invoke_llm
 from ..services.language import get_response_language, get_knowledge_language_instruction
 
 class ResponseGeneratorOutput(BaseModel):

@@ -1,6 +1,6 @@
 from ..state.agent_orchestrator_state import AgentOrchestratorState
 from ..prompts.aggregation_prompt_template import AGGREGATION_PROMPT_TEMPLATE, AggregationOutput
-from ..services.llm_wrapper import invoke_llm
+from util_services.llm_wrapper import invoke_llm
 from ..services.response_normalizer import normalize_response
 from ..services.agent_response import ResponseStatus
 

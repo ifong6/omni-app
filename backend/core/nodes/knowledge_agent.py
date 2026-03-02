@@ -1,7 +1,5 @@
 from ..state.agent_orchestrator_state import AgentOrchestratorState
 from ..services.language import get_response_language
-from feature.knowledge_engine import knowledge_graph
-from feature.knowledge_engine.state import KnowledgeState
 
 
 def knowledge_agent_node(state: AgentOrchestratorState) -> dict:
@@ -15,6 +13,10 @@ def knowledge_agent_node(state: AgentOrchestratorState) -> dict:
     """
     print("[AGENT ORCHESTRATOR_INVOKE][knowledge_agent_node]")
     print(f"  [DEBUG] User query: {state.user_input}")
+
+    # Lazy import — knowledge_engine may not be available yet
+    from feature.knowledge_engine import knowledge_graph
+    from feature.knowledge_engine.state import KnowledgeState
 
     # Prepare input for knowledge subgraph
     response_language = get_response_language(state.user_input)

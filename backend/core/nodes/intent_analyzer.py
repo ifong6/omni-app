@@ -1,6 +1,6 @@
 from ..state.agent_orchestrator_state import AgentOrchestratorState
 from ..prompts.intent_analyzer_prompt_template import INTENT_ANALYZER_PROMPT_TEMPLATE, IntentClassifierOutput
-from ..services.llm_wrapper import invoke_llm
+from util_services.llm_wrapper import invoke_llm
 
 
 def intent_analyzer_node(state: AgentOrchestratorState):
