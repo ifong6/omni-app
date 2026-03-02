@@ -76,7 +76,7 @@ const Library = () => {
         return
       }
       const response = await fetch(
-        `http://localhost:5000/api/templates?user_id=${encodeURIComponent(
+        `http://localhost:5001/api/templates?user_id=${encodeURIComponent(
           user.id
         )}&doc_type=${encodeURIComponent(activeTemplate)}`
       )
@@ -103,7 +103,7 @@ const Library = () => {
     if (!confirm('Are you sure you want to remove this template?')) return
 
     try {
-      const response = await fetch(`http://localhost:5000/api/templates/${templateId}`, {
+      const response = await fetch(`http://localhost:5001/api/templates/${templateId}`, {
         method: 'DELETE'
       })
       if (response.ok) {
@@ -135,7 +135,7 @@ const Library = () => {
     if (!isOmni && templateId) {
       setIsLoadingPreview(true)
       try {
-        const response = await fetch(`http://localhost:5000/api/templates/${templateId}`)
+        const response = await fetch(`http://localhost:5001/api/templates/${templateId}`)
         if (response.ok) {
           const data = await response.json()
           setPreviewTemplateData(data.template)

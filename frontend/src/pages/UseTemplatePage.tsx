@@ -80,7 +80,7 @@ export default function UseTemplatePage() {
 
       try {
         setIsLoadingTemplate(true)
-        const response = await fetch(`http://localhost:5000/api/templates/${templateId}`)
+        const response = await fetch(`http://localhost:5001/api/templates/${templateId}`)
         
         if (!response.ok) {
           throw new Error('Template not found')
@@ -194,7 +194,7 @@ export default function UseTemplatePage() {
 
       setProcessingStatus('Extracting data from PDF...')
       
-      const response = await fetch('http://localhost:5000/api/autofill', {
+      const response = await fetch('http://localhost:5001/api/autofill', {
         method: 'POST',
         body: formData,
       })

@@ -204,7 +204,7 @@ export default function Uploader(props: UploaderProps) {
       formData.append('service_line', serviceLine)
       formData.append('template_name', `${docType} Template - ${file.file.name}`)
 
-      const response = await fetch('http://localhost:5000/api/extract/template', {
+      const response = await fetch('http://localhost:5001/api/extract/template', {
         method: 'POST',
         body: formData,
       })
@@ -249,7 +249,7 @@ export default function Uploader(props: UploaderProps) {
         formData.append('template_id', templateId)
       }
 
-      const response = await fetch('http://localhost:5000/api/autofill', {
+      const response = await fetch('http://localhost:5001/api/autofill', {
         method: 'POST',
         body: formData,
       })
@@ -315,7 +315,7 @@ export default function Uploader(props: UploaderProps) {
         const formData = new FormData()
         formData.append('file', file.file)
 
-        const response = await fetch('http://localhost:5000/api/convert/quotation', {
+        const response = await fetch('http://localhost:5001/api/convert/quotation', {
           method: 'POST',
           body: formData,
         })
