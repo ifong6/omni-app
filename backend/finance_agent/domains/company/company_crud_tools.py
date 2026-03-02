@@ -1,10 +1,10 @@
 from langchain_core.tools import Tool
-from app.finance_agent.company.tools.create_company_tool import create_company_tool
-from app.finance_agent.company.tools.create_company_alias_tool import create_company_alias_tool
-from app.finance_agent.company.tools.update_company_name import update_company_name
-from app.finance_agent.company.tools.update_company_address import update_company_address
-from app.finance_agent.company.tools.update_company_phone import update_company_phone
-from app.finance_agent.company.tools.get_company_tool import get_company_tool
+from app.finance_agent.domains.company.tools.create_company_tool import create_company_tool
+from app.finance_agent.domains.company.tools.create_company_alias_tool import create_company_alias_tool
+from app.finance_agent.domains.company.tools.update_company_name import update_company_name
+from app.finance_agent.domains.company.tools.update_company_address import update_company_address
+from app.finance_agent.domains.company.tools.update_company_phone import update_company_phone
+from app.finance_agent.domains.company.tools.get_company_tool import get_company_tool
 
 
 company_crud_tools = [

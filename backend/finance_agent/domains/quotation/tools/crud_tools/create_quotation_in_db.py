@@ -3,8 +3,8 @@ from app.finance_agent.utils.tool_input_parser import parse_tool_input, ToolInpu
 from app.finance_agent.utils.constants import DatabaseSchema, QuotationFields, QuotationDefaults
 from database.db_helper import DatabaseError
 from database.supabase.db_connection import execute_query
-from app.finance_agent.job_list.tools.create_company_tool import create_company_tool
-from app.finance_agent.prompt.quotation_prompt_template import QuotationInfo
+from app.finance_agent.domains.job_list.tools.create_company_tool import create_company_tool
+from app.finance_agent.prompts.quotation_prompt_template import QuotationInfo
 
 
 # ============================================================================

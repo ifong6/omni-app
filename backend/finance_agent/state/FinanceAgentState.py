@@ -1,33 +1,37 @@
-from pydantic import BaseModel
-from typing import Annotated, Optional
+from typing import Annotated, Optional, TypedDict
 from langchain_core.messages import AnyMessage
 from langgraph.graph import add_messages
 
-class FinanceAgentState(BaseModel):
+
+class FinanceAgentState(TypedDict, total=False):
+    """LangGraph state for the finance agent flow.
+
+    Uses TypedDict (not BaseModel) because LangGraph's state coercion
+    and the ``add_messages`` reducer require it when langchain-core
+    message types are Pydantic-v1 models.
+    """
+
     # User context (input only)
-    user_input: Optional[str] = None
-    agent_type: Optional[str] = None  # Agent type from routing
+    user_input: str
+    agent_type: Optional[str]
 
     # Planning/routing fields (ephemeral workflow state)
-    intents: Optional[list[str]] = None
-    next_handlers: Optional[list[str]] = None
-    index: int = 0  # Current index for processing next_handlers
+    intents: Optional[list[str]]
+    next_handlers: Optional[list[str]]
+    index: int  # Current index for processing next_handlers
 
-    # ----- NEW CODE: Add back extracted_info field -----
-    extracted_info: Optional[dict] = None  # Accumulated extracted data across turns
-    missing_fields: Optional[list[str]] = None  # List of fields still needed
-    # ----- END NEW CODE -----
+    # Extraction & validation
+    extracted_info: Optional[dict]  # Accumulated extracted data across turns
+    missing_fields: Optional[list[str]]  # List of fields still needed
 
     # Control flags (workflow coordination)
-    human_clarification_flag: bool = False  # Flag to indicate if human clarification is needed
-    # ----- NEW CODE: Add validation_passed field (Critical Fix #1) -----
-    validation_passed: Optional[bool] = None  # Validation status from handlers
-    # ----- END NEW CODE -----
+    human_clarification_flag: bool  # Flag to indicate if human clarification is needed
+    validation_passed: Optional[bool]  # Validation status from handlers
 
     # Response fields (final output only)
-    quotation_response: Optional[dict] = None  # Formatted response for frontend
-    handler_result: Optional[dict] = None  # Result from handler execution (e.g., job creation)
-    finance_flow_output: Optional[str] = None  # Validated output extracted from handler_result
+    quotation_response: Optional[dict]  # Formatted response for frontend
+    handler_result: Optional[dict]  # Result from handler execution
+    finance_flow_output: Optional[str]  # Validated output extracted from handler_result
 
     # Messages (LangGraph communication)
     messages: Annotated[list[AnyMessage], add_messages]

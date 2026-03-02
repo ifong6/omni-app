@@ -2,7 +2,7 @@ from langchain.schema import AIMessage
 import datetime
 import os
 from app.llm.invoke_openai_llm import invoke_openai_llm
-from app.finance_agent.agent_config.FinanceAgentState import FinanceAgentState
+from app.finance_agent.state.FinanceAgentState import FinanceAgentState
 from app.prompt.quotation_prompt_template import EXTRACT_QUOTATION_PROMPT_TEMPLATE, QuotationInfoExtractOutput
 from app.prompt.quotation_info_transform_prompt_template import QUOTATION_INFO_CSV_TRANSFORM_PROMPT_TEMPLATE
 from app.s3_bucket.upload_file_to_s3 import upload_file_to_s3

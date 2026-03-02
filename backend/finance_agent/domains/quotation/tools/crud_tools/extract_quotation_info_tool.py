@@ -2,7 +2,7 @@ from typing import Any, Dict
 import datetime
 from app.finance_agent.utils.tool_input_parser import parse_tool_input, ToolInputError
 from app.llm.invoke_openai_llm import invoke_openai_llm
-from app.finance_agent.prompt.quotation_prompt_template import (
+from app.finance_agent.prompts.quotation_prompt_template import (
     EXTRACT_QUOTATION_PROMPT_TEMPLATE,
     QuotationInfoExtractOutput,
     QuotationInfo

@@ -1,10 +1,10 @@
-from app.finance_agent.agent_config.FinanceAgentState import FinanceAgentState
+from app.finance_agent.state.FinanceAgentState import FinanceAgentState
 
 def final_response_node(state: FinanceAgentState):
     print("[FINANCE FLOW_INVOKE][final_response_node]")
 
     try:
-        handler_result = state.handler_result
+        handler_result = state.get("handler_result")
 
         # Debug logging
         print(f"[DEBUG] handler_result type: {type(handler_result)}")

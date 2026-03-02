@@ -4,7 +4,7 @@ from weasyprint import HTML, CSS
 from app.s3_bucket.connection import setup_s3_bucket
 from app.finance_agent.utils.inject_print_css import inject_print_css
 from langchain.schema import AIMessage
-from app.finance_agent.agent_config.FinanceAgentState import FinanceAgentState
+from app.finance_agent.state.FinanceAgentState import FinanceAgentState
 
 load_dotenv()
 

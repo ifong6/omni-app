@@ -1,14 +1,13 @@
 import sqlite3
 from typing import Any, Dict, Optional, List, cast
 from langgraph.types import Command
-from app.utils.Request import RequestBody
 from langgraph.graph import StateGraph
 from langgraph.checkpoint.sqlite import SqliteSaver
 from langchain_core.runnables import RunnableConfig
-from app.finance_agent.agent_config.FinanceAgentState import FinanceAgentState
-from app.finance_agent.agent_config.agent_registry import AGENT_NODES, STATIC_EDGES, CONDITIONAL_EDGES
-from main_flow.utils.Exception.InterrutpException import InterruptException
-from main_flow.utils.Request.UserRequest import HumanFeedbackRequest
+from app.finance_agent.state.FinanceAgentState import FinanceAgentState
+from app.finance_agent.graph.agent_registry import AGENT_NODES, STATIC_EDGES, CONDITIONAL_EDGES
+from core.utils.exceptions import InterruptException
+from core.api_contract.request_models import HumanFeedbackRequest
 
 # ------------------------------------------------------------------------------
 # Checkpointer
@@ -37,52 +36,42 @@ workflow_builder.set_entry_point("intent_analyzer")
 graph = workflow_builder.compile(checkpointer=memory)
 
 
-def finance_agent_flow(request: RequestBody) -> Dict[str, Any]:
+def finance_agent_flow(payload: dict) -> Dict[str, Any]:
     initial_state = {
-        "user_input": request.user_input,
-        "agent_type": request.agent_type,
+        "user_input": payload["user_input"],
+        "agent_type": payload.get("agent_type", "finance_agent"),
     }
 
-    # 如果你的 langgraph 不支持 checkpoint_ns，删掉该字段即可
+    session_id = payload.get("session_id", "default")
+
     config = RunnableConfig(
         configurable={
-            "thread_id": request.session_id,
-            "checkpoint_ns": "finance"
+            "thread_id": session_id,
         }
     )
 
     try:
         result = graph.invoke(initial_state, config=config)
 
-        if "__interrupt__" in result:
-            # It returns a list of interrupts (usually just one)
-            interrupt_info = result["__interrupt__"][0]
+        # ------------------------------------------------------------------
+        # Interrupt detection (LangGraph 0.2.x):
+        #   graph.invoke() returns the partial state when interrupt() fires.
+        #   Check the checkpoint snapshot for pending tasks with interrupts.
+        # ------------------------------------------------------------------
+        snapshot = graph.get_state(config)
+        pending_interrupts = []
+        for task in snapshot.tasks:
+            pending_interrupts.extend(getattr(task, "interrupts", []))
 
-            # 1. Get the payload you passed to interrupt()
-            value = interrupt_info.value
-
-            # 2. Get metadata (safe access in case attributes change in future)
-            resumable = getattr(interrupt_info, "resumable", True)
-            ns = getattr(interrupt_info, "ns", None)
-
-            # 3. Raise your custom exception to handle this in your API/App
-            print(f"Graph execution paused. Value: {value}")
-            raise InterruptException(
-                state=result,
-                value=value,
-                resumable=resumable,
-                ns=ns
-            )
-
-
-    except InterruptException as interrupt:
-        print(f"[INTERRUPT][finance_agent_flow]: {interrupt.value}")
-
-        return {
-            "status": "interrupt",
-            "session_id": request.session_id,
-            "result": interrupt.value
-        }
+        if pending_interrupts:
+            interrupt_info = pending_interrupts[0]
+            value = getattr(interrupt_info, "value", {})
+            print(f"[INTERRUPT][finance_agent_flow]: {value}")
+            return {
+                "status": "interrupt",
+                "session_id": session_id,
+                "result": value,
+            }
 
     except Exception as e:
         return {
@@ -103,7 +92,6 @@ def resume_agent(user_request: HumanFeedbackRequest):
     config: RunnableConfig = {
         "configurable": {
             "thread_id": user_request.session_id,
-            "checkpoint_ns": "finance"
         }
     }
     resume_state = {
@@ -116,31 +104,24 @@ def resume_agent(user_request: HumanFeedbackRequest):
         command = Command(resume=resume_state)
         result = graph.invoke(command, config)
 
-        # Check if there's another interrupt
-        if "__interrupt__" in result:
-            print(result['__interrupt__'])
-            interrupt_info = result["__interrupt__"][0]
-            value = interrupt_info.value
+        # Check for another interrupt via snapshot
+        snapshot = graph.get_state(config)
+        pending_interrupts = []
+        for task in snapshot.tasks:
+            pending_interrupts.extend(getattr(task, "interrupts", []))
 
-            raise InterruptException(
-                state=result,
-                value=value,
-                resumable=True,
-                ns=None
-            )
+        if pending_interrupts:
+            value = getattr(pending_interrupts[0], "value", {})
+            print(f"[INTERRUPT][finance_agent resume]: {value}")
+            return {
+                "status": "interrupt",
+                "session_id": user_request.session_id,
+                "result": value,
+            }
 
         # Success - return finance flow output
         print("[FINANCE_AGENT][resume_agent] Flow completed successfully")
         return result.get("finance_flow_output")
-
-    except InterruptException as interrupt:
-        print(f"[INTERRUPT][finance_agent resume]: {interrupt.value}")
-
-        return {
-            "status": "interrupt",
-            "session_id": user_request.session_id,
-            "result": interrupt.value
-        }
 
     except Exception as e:
         print(f"[ERROR][finance_agent resume]: {str(e)}")

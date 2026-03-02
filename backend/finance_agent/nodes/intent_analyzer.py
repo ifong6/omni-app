@@ -1,5 +1,5 @@
-from app.finance_agent.agent_config.FinanceAgentState import FinanceAgentState
-from app.finance_agent.prompt.intent_analyzer_prompt_template import FINANCE_INTENT_ANALYZER_PROMPT, FinanceIntentOutput
+from app.finance_agent.state.FinanceAgentState import FinanceAgentState
+from app.finance_agent.prompts.intent_analyzer_prompt_template import FINANCE_INTENT_ANALYZER_PROMPT, FinanceIntentOutput
 from app.llm.invoke_openai_llm import invoke_openai_llm
 
 
@@ -7,12 +7,12 @@ def intent_analyzer_node(state: FinanceAgentState):
     print("[FINANCE FLOW_INVOKE][intent_analyzer_node]")
 
     # Append the current user input to messages for this turn
-    new_messages = [{"type": "human", "content": state.user_input}]
+    new_messages = [{"type": "human", "content": state["user_input"]}]
 
     # Format conversation history - Style A (Verbose)
-    if state.messages and len(state.messages) > 0:
+    if state.get("messages") and len(state["messages"]) > 0:
         formatted_messages = []
-        for msg in state.messages:
+        for msg in state["messages"]:
             # Handle both dict and Message object formats
             if isinstance(msg, dict):
                 role = "Human" if msg.get('type') == 'human' else "AI"
@@ -27,7 +27,7 @@ def intent_analyzer_node(state: FinanceAgentState):
         conversation_history = "Conversation History:\n(No previous messages)"
 
     system_prompt = FINANCE_INTENT_ANALYZER_PROMPT.format(
-        user_input=state.user_input,
+        user_input=state["user_input"],
         conversation_history=conversation_history
     )
     parsed_response = invoke_openai_llm(system_prompt, FinanceIntentOutput)

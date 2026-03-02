@@ -446,7 +446,7 @@ def info_extractor_node(state: FinanceAgentState):
 Simplified clarifier that just formats and sends messages.
 
 ```python
-from app.finance_agent.agent_config.FinanceAgentState import FinanceAgentState
+from app.finance_agent.state.FinanceAgentState import FinanceAgentState
 from app.finance_agent.config.intent_field_mapping import FIELD_DISPLAY_NAMES
 from langgraph.types import interrupt
 
@@ -535,13 +535,13 @@ Please provide these details.
 
 ```python
 from langgraph.constants import END
-from app.finance_agent.intent_analyzer import intent_analyzer_node
-from app.finance_agent.info_extractor import info_extractor_node  # NEW
-from app.finance_agent.clarifier import clarifier_node
-from app.finance_agent.planner import planner_node
-from app.finance_agent.job_list.job_crud_handler import job_crud_handler_node
-from app.finance_agent.quotation.quotation_crud_handler import quotation_crud_handler_node
-from app.finance_agent.final_response_node import final_response_node
+from app.finance_agent.nodes.intent_analyzer import intent_analyzer_node
+from app.finance_agent.nodes.info_extractor import info_extractor_node  # NEW
+from app.finance_agent.nodes.clarifier import clarifier_node
+from app.finance_agent.nodes.planner import planner_node
+from app.finance_agent.domains.job_list.job_crud_handler import job_crud_handler_node
+from app.finance_agent.domains.quotation.quotation_crud_handler import quotation_crud_handler_node
+from app.finance_agent.nodes.final_response_node import final_response_node
 
 AGENT_NODES = {
     "intent_analyzer": intent_analyzer_node,
@@ -615,9 +615,9 @@ def route_to_next_handler(state):
 Handlers become much simpler - just execute with complete data!
 
 ```python
-from app.finance_agent.agent_config.FinanceAgentState import FinanceAgentState
-from app.finance_agent.job_list.job_crud_tools import job_crud_tools
-from app.finance_agent.utils.invoke_react_agent import invoke_react_agent
+from app.finance_agent.state.FinanceAgentState import FinanceAgentState
+from app.finance_agent.domains.job_list.job_crud_tools import job_crud_tools
+from app.finance_agent.services.invoke_react_agent import invoke_react_agent
 
 def job_crud_handler_node(state: FinanceAgentState):
     """

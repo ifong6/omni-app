@@ -1,13 +1,13 @@
 from langgraph.constants import END
-from app.finance_agent.intent_analyzer import intent_analyzer_node
-from app.finance_agent.info_extractor import info_extractor_node
-from app.finance_agent.clarifier import clarifier_node
-from app.finance_agent.planner import planner_node
-from app.finance_agent.company.company_crud_handler import company_crud_handler_node
-from app.finance_agent.job_list.job_crud_handler import job_crud_handler_node
-from app.finance_agent.quotation.quotation_crud_handler import quotation_crud_handler_node
-from app.finance_agent.final_response_node import final_response_node
-from app.finance_agent.agent_config.FinanceAgentState import FinanceAgentState
+from app.finance_agent.nodes.intent_analyzer import intent_analyzer_node
+from app.finance_agent.nodes.info_extractor import info_extractor_node
+from app.finance_agent.nodes.clarifier import clarifier_node
+from app.finance_agent.nodes.planner import planner_node
+from app.finance_agent.domains.company.company_crud_handler import company_crud_handler_node
+from app.finance_agent.domains.job_list.job_crud_handler import job_crud_handler_node
+from app.finance_agent.domains.quotation.quotation_crud_handler import quotation_crud_handler_node
+from app.finance_agent.nodes.final_response_node import final_response_node
+from app.finance_agent.state.FinanceAgentState import FinanceAgentState
 
 AGENT_NODES = {
     "intent_analyzer": intent_analyzer_node,
@@ -30,7 +30,7 @@ CONDITIONAL_EDGES = [
     # info_extractor routes based on completeness
     {
         "source": "info_extractor",
-        "path": lambda state: "clarifier" if state.human_clarification_flag else "planner",
+        "path": lambda state: "clarifier" if state.get("human_clarification_flag") else "planner",
         "path_map": {
             "clarifier": "clarifier",
             "planner": "planner",
@@ -82,20 +82,22 @@ CONDITIONAL_EDGES = [
 
 def route_to_next_handler(state: FinanceAgentState):
     print(f"  [DEBUG] route_to_next_handler called")
-    print(f"  [DEBUG] state.next_handlers: {state.next_handlers}")
-    print(f"  [DEBUG] state.index: {state.index}")
+    next_handlers = state.get("next_handlers")
+    index = state.get("index", 0)
+    print(f"  [DEBUG] next_handlers: {next_handlers}")
+    print(f"  [DEBUG] index: {index}")
 
     # No handlers planned - go to final response
-    if not state.next_handlers:
+    if not next_handlers:
         print(f"  [DEBUG] No next_handlers found, routing to 'final_response_node'")
         return "final_response_node"
 
     # All handlers executed - go to final response
-    if state.index >= len(state.next_handlers):
-        print(f"  [DEBUG] Index {state.index} >= len({len(state.next_handlers)}), all handlers complete, routing to 'final_response_node'")
+    if index >= len(next_handlers):
+        print(f"  [DEBUG] Index {index} >= len({len(next_handlers)}), all handlers complete, routing to 'final_response_node'")
         return "final_response_node"
 
     # Route to next handler in sequence
-    next_handler = state.next_handlers[state.index]
+    next_handler = next_handlers[index]
     print(f"  [DEBUG] Routing to handler: {next_handler}")
     return next_handler

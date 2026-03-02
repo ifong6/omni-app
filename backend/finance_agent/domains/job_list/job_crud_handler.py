@@ -1,8 +1,8 @@
 # app/finance_agent/handlers/job_crud_handler.py
 
-from app.finance_agent.agent_config.FinanceAgentState import FinanceAgentState
-from app.finance_agent.job_list.job_crud_tools import job_crud_tools
-from app.finance_agent.utils.invoke_react_agent import invoke_react_agent
+from app.finance_agent.state.FinanceAgentState import FinanceAgentState
+from app.finance_agent.domains.job_list.job_crud_tools import job_crud_tools
+from app.finance_agent.services.invoke_react_agent import invoke_react_agent
 import json
 
 
@@ -11,12 +11,9 @@ def job_crud_handler_node(state: FinanceAgentState):
     print("[HANDLER_INVOKE][job_crud_handler_node]")
     print("=" * 100)
 
-    # ----- FIXED: Direct attribute access (FinanceAgentState is Pydantic, not dict) -----
-    # FinanceAgentState is a Pydantic BaseModel, so we use dot notation
-    user_input = state.user_input
-    index = state.index
-    extracted_info = state.extracted_info or {}
-    # ----- END FIXED -----
+    user_input = state.get("user_input")
+    index = state.get("index", 0)
+    extracted_info = state.get("extracted_info") or {}
 
     print(f"[HANDLER] User input: {user_input}")
     print(f"[HANDLER] Extracted Context: {extracted_info}")

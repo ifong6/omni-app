@@ -2,7 +2,7 @@ from datetime import datetime
 
 from langchain.schema import AIMessage
 from app.llm.invoke_gemini_llm_streaming import invoke_gemini_llm_streaming
-from app.finance_agent.agent_config.FinanceAgentState import FinanceAgentState
+from app.finance_agent.state.FinanceAgentState import FinanceAgentState
 from app.prompt.quotation_html_render_prompt_template import QUOTATION_HTML_RENDER_PROMPT_TEMPLATE
 
 

@@ -1,32 +1,32 @@
-from app.finance_agent.agent_config.FinanceAgentState import FinanceAgentState
-from app.finance_agent.agent_config.intent_field_mapping import (
+from app.finance_agent.state.FinanceAgentState import FinanceAgentState
+from app.finance_agent.state.intent_field_mapping import (
     get_required_fields_for_intents,
     get_field_extraction_instruction
 )
 from app.llm.invoke_openai_llm import invoke_openai_llm
 from pydantic import BaseModel, create_model, Field
 from typing import Any
-from app.finance_agent.prompt.info_extraction_prompt_template import INFO_EXTRACTION_PROMPT, InfoExtractionOutput
+from app.finance_agent.prompts.info_extraction_prompt_template import INFO_EXTRACTION_PROMPT, InfoExtractionOutput
 
 
 def info_extractor_node(state: FinanceAgentState):
     print("[FINANCE FLOW_INVOKE][info_extractor_node]")
-    print(f"  [DEBUG] Intents: {state.intents}")
+    print(f"  [DEBUG] Intents: {state.get('intents')}")
 
     # STEP 1: Determine required fields
-    required_fields = get_required_fields_for_intents(state.intents or [])
+    required_fields = get_required_fields_for_intents(state.get("intents") or [])
     print(f"  [DEBUG] Required fields: {required_fields}")
 
     # STEP 2: Extract from current input + conversation history
     newly_extracted = extract_info(
-        user_input=state.user_input,
-        messages=state.messages,
+        user_input=state["user_input"],
+        messages=state.get("messages"),
         required_fields=required_fields
     )
     print(f"  [DEBUG] Newly extracted: {newly_extracted}")
 
     # STEP 3: Merge with previous extraction
-    accumulated_info = merge_extracted_info(state.extracted_info or {}, newly_extracted or {})
+    accumulated_info = merge_extracted_info(state.get("extracted_info") or {}, newly_extracted or {})
     print(f"  [DEBUG] Accumulated info: {accumulated_info}")
 
     # STEP 4: Validate completeness

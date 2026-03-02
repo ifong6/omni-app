@@ -1,15 +1,20 @@
 from fastapi import FastAPI, Query
 import uvicorn
-from app.utils.Request import RequestBody
-from app.finance_agent.finance_agent_flow import finance_agent_flow
+from core.api_contract.request_models import UserRequest
+from app.finance_agent.graph.finance_agent_flow import finance_agent_flow
 # Create FastAPI app
 app = FastAPI(title="Finance Agent API", version="1.0.0")
 
 @app.post("/finance-agent")
-def call_finance_agent_flow(request: RequestBody):
-    print(f"[FINANCE_AGENT] Received request: {request.user_input}")
+def call_finance_agent_flow(request: UserRequest):
+    print(f"[FINANCE_AGENT] Received request: {request.message}")
     try:
-        result = finance_agent_flow(request)
+        payload = {
+            "user_input": request.message,
+            "session_id": request.session_id,
+            "agent_type": "finance_agent",
+        }
+        result = finance_agent_flow(payload)
         print("**----Result------**", result)
         return {
             "status": "success",
