@@ -1,8 +1,8 @@
 from typing import Any, Dict
 import datetime
-from app.finance_agent.utils.tool_input_parser import parse_tool_input, ToolInputError
-from app.llm.invoke_openai_llm import invoke_openai_llm
-from app.finance_agent.prompts.quotation_prompt_template import (
+from finance_agent.utils.tool_input_parser import parse_tool_input, ToolInputError
+from util_services.llm_wrapper import invoke_llm
+from finance_agent.prompts.quotation_prompt_template import (
     EXTRACT_QUOTATION_PROMPT_TEMPLATE,
     QuotationInfoExtractOutput,
     QuotationInfo
@@ -72,7 +72,7 @@ def _invoke_llm_extraction(prompt: str) -> QuotationInfo:
     Raises:
         Exception: If LLM invocation fails
     """
-    parsed_response = invoke_openai_llm(prompt, QuotationInfoExtractOutput)
+    parsed_response = invoke_llm(prompt, QuotationInfoExtractOutput)
 
     # parsed_response is a Pydantic QuotationInfoExtractOutput object
     # Access quotation_info via attribute

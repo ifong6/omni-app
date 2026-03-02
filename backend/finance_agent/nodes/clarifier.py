@@ -1,5 +1,5 @@
-from app.finance_agent.state.FinanceAgentState import FinanceAgentState
-from app.finance_agent.state.intent_field_mapping import get_field_display_name
+from finance_agent.state.FinanceAgentState import FinanceAgentState
+from finance_agent.state.intent_field_mapping import get_field_display_name
 from langgraph.types import interrupt
 
 def clarifier_node(state: FinanceAgentState):

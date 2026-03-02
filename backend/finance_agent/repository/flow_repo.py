@@ -2,8 +2,8 @@ from typing import Dict, Any, Optional, List
 from uuid import UUID
 from database.supabase.repo.base import BaseRepository
 from database.supabase.db_enum import DBTable_Enum
-from app.postgres.supabase.sql.identifiers import validate_columns
-from app.finance_agent.models.flow import FlowCreate, FlowUpdate, FlowRow
+from util_services.sql_identifiers import validate_columns
+from finance_agent.models.flow import FlowCreate, FlowUpdate, FlowRow
 
 # All columns in the flow table
 ALLOWED_COLS = {

@@ -7,7 +7,7 @@ find_one_by_field,
 )
 
 from database.supabase.db_enum import DBTable_Enum
-from app.finance_agent.utils.Google_CSE import search_company_contact
+from finance_agent.utils.Google_CSE import search_company_contact
 
 # ============================================================================
 # Main Tool Function

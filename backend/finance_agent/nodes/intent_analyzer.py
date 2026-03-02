@@ -1,6 +1,6 @@
-from app.finance_agent.state.FinanceAgentState import FinanceAgentState
-from app.finance_agent.prompts.intent_analyzer_prompt_template import FINANCE_INTENT_ANALYZER_PROMPT, FinanceIntentOutput
-from app.llm.invoke_openai_llm import invoke_openai_llm
+from finance_agent.state.FinanceAgentState import FinanceAgentState
+from finance_agent.prompts.intent_analyzer_prompt_template import FINANCE_INTENT_ANALYZER_PROMPT, FinanceIntentOutput
+from util_services.llm_wrapper import invoke_llm
 
 
 def intent_analyzer_node(state: FinanceAgentState):
@@ -30,10 +30,10 @@ def intent_analyzer_node(state: FinanceAgentState):
         user_input=state["user_input"],
         conversation_history=conversation_history
     )
-    parsed_response = invoke_openai_llm(system_prompt, FinanceIntentOutput)
+    parsed_response = invoke_llm(system_prompt, FinanceIntentOutput)
 
     try:
-        # parsed_response is a Pydantic object from invoke_openai_llm
+        # parsed_response is a Pydantic object from invoke_llm
         print(f"[DEBUG] parsed_response type: {type(parsed_response)}")
         print(f"[DEBUG] parsed_response: {parsed_response}")
 

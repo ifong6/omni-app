@@ -1,7 +1,7 @@
 from typing import Any
 import re
-from app.finance_agent.utils.tool_input_parser import parse_tool_input_as_string, ToolInputError
-from app.finance_agent.utils.constants import (
+from finance_agent.utils.tool_input_parser import parse_tool_input_as_string, ToolInputError
+from finance_agent.utils.constants import (
     DatabaseSchema,
     QuotationFields,
     QuotationPrefixes,

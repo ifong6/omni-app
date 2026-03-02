@@ -1,4 +1,4 @@
-from app.finance_agent.state.FinanceAgentState import FinanceAgentState
+from finance_agent.state.FinanceAgentState import FinanceAgentState
 import logging
 import boto3
 from botocore.exceptions import ClientError

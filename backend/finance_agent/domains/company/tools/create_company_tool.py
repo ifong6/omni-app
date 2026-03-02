@@ -2,7 +2,7 @@ from typing import Optional, Dict, Any, Tuple
 
 from database.supabase.db_connection import execute_query
 from database.supabase.db_enum import DBTable_Enum
-from app.finance_agent.utils.Google_CSE import search_company_contact
+from finance_agent.utils.Google_CSE import search_company_contact
 
 TABLE = DBTable_Enum.COMPANY_TABLE
 

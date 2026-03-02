@@ -1,8 +1,8 @@
 from typing import Dict, Any, Optional, List, cast
 from database.supabase.repo.base import BaseRepository
 from database.supabase.db_enum import DBTable_Enum
-from app.postgres.supabase.sql.identifiers import validate_columns
-from app.finance_agent.models.job import JobCreate, JobUpdate, JobRow
+from util_services.sql_identifiers import validate_columns
+from finance_agent.models.job import JobCreate, JobUpdate, JobRow
 
 # All columns in the design_job table
 # Note: "type" column removed as it doesn't exist in DB (table name indicates job type)

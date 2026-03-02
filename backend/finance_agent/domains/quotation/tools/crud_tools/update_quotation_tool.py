@@ -6,8 +6,8 @@ flexible filtering and field updates.
 """
 
 from typing import Any, Dict, List, Optional, Tuple
-from app.finance_agent.utils.tool_input_parser import parse_tool_input, ToolInputError
-from app.finance_agent.utils.constants import (
+from finance_agent.utils.tool_input_parser import parse_tool_input, ToolInputError
+from finance_agent.utils.constants import (
     DatabaseSchema,
     QuotationFields,
     ErrorMessages

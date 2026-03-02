@@ -1,5 +1,5 @@
 from typing import Optional, Dict, Any
-from app.finance_agent.utils.constants import (
+from finance_agent.utils.constants import (
     DatabaseSchema,
     JobFields,
     CompanyFields

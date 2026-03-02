@@ -2,7 +2,7 @@ import re
 from functools import lru_cache
 from typing import Literal
 from pydantic import BaseModel, Field
-from .llm_wrapper import invoke_llm
+from util_services.llm_wrapper import invoke_llm
 
 
 def get_language_instruction(text: str) -> str:

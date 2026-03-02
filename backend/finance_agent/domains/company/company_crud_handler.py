@@ -1,6 +1,6 @@
-from app.finance_agent.state.FinanceAgentState import FinanceAgentState
-from app.finance_agent.domains.company.company_crud_tools import company_crud_tools
-from app.finance_agent.services.invoke_react_agent import invoke_react_agent
+from finance_agent.state.FinanceAgentState import FinanceAgentState
+from finance_agent.domains.company.company_crud_tools import company_crud_tools
+from finance_agent.services.invoke_react_agent import invoke_react_agent
 
 def company_crud_handler_node(state: FinanceAgentState):
     print("[FINANCE FLOW_INVOKE][company_crud_handler_node]")

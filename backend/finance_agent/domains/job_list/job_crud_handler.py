@@ -1,8 +1,8 @@
 # app/finance_agent/handlers/job_crud_handler.py
 
-from app.finance_agent.state.FinanceAgentState import FinanceAgentState
-from app.finance_agent.domains.job_list.job_crud_tools import job_crud_tools
-from app.finance_agent.services.invoke_react_agent import invoke_react_agent
+from finance_agent.state.FinanceAgentState import FinanceAgentState
+from finance_agent.domains.job_list.job_crud_tools import job_crud_tools
+from finance_agent.services.invoke_react_agent import invoke_react_agent
 import json
 
 

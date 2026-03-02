@@ -1,5 +1,5 @@
 from typing import Any, Dict, Optional
-from app.finance_agent.utils.constants import JobFields
+from finance_agent.utils.constants import JobFields
 from database.supabase.db_enum import DBTable_Enum
 from database.supabase.db_connection import execute_query
 

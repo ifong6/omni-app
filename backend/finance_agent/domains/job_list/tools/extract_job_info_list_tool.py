@@ -1,5 +1,5 @@
 from pydantic import BaseModel
-from app.llm.invoke_openai_llm import invoke_openai_llm
+from util_services.llm_wrapper import invoke_llm
 
 class JobInfoOutputStructure(BaseModel):
     job_type: str
@@ -40,7 +40,7 @@ extract_job_info_prompt = """
 def extract_job_info_list_tool(user_input: str):
     prompt = extract_job_info_prompt.format(user_input=user_input)
     
-    job_info_list = invoke_openai_llm(prompt, config=JobInfoOutputStructure)
+    job_info_list = invoke_llm(prompt, config=JobInfoOutputStructure)
     
     print(f"[DEBUG] Job info list: {job_info_list.job_type}")
     print(f"[DEBUG] Job info list: {job_info_list.company_name}")

@@ -8,7 +8,7 @@ for quick search, including abbreviations, common names, and alternative spellin
 from pydantic import BaseModel
 from typing import Optional
 import json
-from app.llm.invoke_openai_llm import invoke_openai_llm
+from util_services.llm_wrapper import invoke_llm
 from database.supabase.db_connection import execute_query
 from database.supabase.db_enum import DBTable_Enum
 
@@ -133,7 +133,7 @@ def create_company_alias_tool(tool_input) -> dict:
         print(f"[INFO][create_company_alias_tool] Generating alias for company: {company_name}")
 
         prompt = ALIAS_GENERATION_PROMPT.format(company_name=company_name)
-        alias_output = invoke_openai_llm(prompt, config=CompanyAliasOutput)
+        alias_output = invoke_llm(prompt, config=CompanyAliasOutput)
         generated_alias = alias_output.alias.strip()
 
         print(f"[INFO][create_company_alias_tool] Generated alias: {generated_alias}")

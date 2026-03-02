@@ -1,7 +1,7 @@
-from app.finance_agent.state.FinanceAgentState import FinanceAgentState
-from app.finance_agent.domains.quotation.quotation_crud_tools import quotation_crud_tools
-from app.finance_agent.services.invoke_react_agent import invoke_react_agent
-from app.finance_agent.domains.quotation.utils.format_quotation_response import (
+from finance_agent.state.FinanceAgentState import FinanceAgentState
+from finance_agent.domains.quotation.quotation_crud_tools import quotation_crud_tools
+from finance_agent.services.invoke_react_agent import invoke_react_agent
+from finance_agent.domains.quotation.utils.format_quotation_response import (
     format_quotation_response,
     print_quotation_request
 )

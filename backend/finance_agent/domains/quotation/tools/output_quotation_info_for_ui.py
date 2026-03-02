@@ -1,4 +1,4 @@
-from app.finance_agent.prompts.quotation_prompt_template import ProjectItem
+from finance_agent.prompts.quotation_prompt_template import ProjectItem
 from typing import Any
 
 def output_quotation_info_for_ui(

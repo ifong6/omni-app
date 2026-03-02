@@ -1,13 +1,13 @@
 from langgraph.constants import END
-from app.finance_agent.nodes.intent_analyzer import intent_analyzer_node
-from app.finance_agent.nodes.info_extractor import info_extractor_node
-from app.finance_agent.nodes.clarifier import clarifier_node
-from app.finance_agent.nodes.planner import planner_node
-from app.finance_agent.domains.company.company_crud_handler import company_crud_handler_node
-from app.finance_agent.domains.job_list.job_crud_handler import job_crud_handler_node
-from app.finance_agent.domains.quotation.quotation_crud_handler import quotation_crud_handler_node
-from app.finance_agent.nodes.final_response_node import final_response_node
-from app.finance_agent.state.FinanceAgentState import FinanceAgentState
+from finance_agent.nodes.intent_analyzer import intent_analyzer_node
+from finance_agent.nodes.info_extractor import info_extractor_node
+from finance_agent.nodes.clarifier import clarifier_node
+from finance_agent.nodes.planner import planner_node
+from finance_agent.domains.company.company_crud_handler import company_crud_handler_node
+from finance_agent.domains.job_list.job_crud_handler import job_crud_handler_node
+from finance_agent.domains.quotation.quotation_crud_handler import quotation_crud_handler_node
+from finance_agent.nodes.final_response_node import final_response_node
+from finance_agent.state.FinanceAgentState import FinanceAgentState
 
 AGENT_NODES = {
     "intent_analyzer": intent_analyzer_node,

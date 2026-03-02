@@ -1,4 +1,4 @@
-from app.finance_agent.state.FinanceAgentState import FinanceAgentState
+from finance_agent.state.FinanceAgentState import FinanceAgentState
 
 def final_response_node(state: FinanceAgentState):
     print("[FINANCE FLOW_INVOKE][final_response_node]")

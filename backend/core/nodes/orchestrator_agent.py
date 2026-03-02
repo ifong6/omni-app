@@ -12,7 +12,11 @@ from langgraph.errors import GraphInterrupt
 from ..utils.exceptions import InterruptException
 
 # Worker flows — populated as agents are implemented
-from app.finance_agent.graph.finance_agent_flow import finance_agent_flow, resume_agent
+<<<<<<< feature/core_orchestrator_agent
+WORKER_FLOWS: dict = {}
+WORKER_RESUME_FLOWS: dict = {}
+=======
+from finance_agent.graph.finance_agent_flow import finance_agent_flow, resume_agent
 
 WORKER_FLOWS: dict = {
     "finance_agent": finance_agent_flow,
@@ -20,6 +24,7 @@ WORKER_FLOWS: dict = {
 WORKER_RESUME_FLOWS: dict = {
     "finance_agent": resume_agent,
 }
+>>>>>>> local
 
 
 

@@ -1,7 +1,7 @@
 from fastapi import FastAPI, Query
 import uvicorn
 from core.api_contract.request_models import UserRequest
-from app.finance_agent.graph.finance_agent_flow import finance_agent_flow
+from finance_agent.graph.finance_agent_flow import finance_agent_flow
 # Create FastAPI app
 app = FastAPI(title="Finance Agent API", version="1.0.0")
 

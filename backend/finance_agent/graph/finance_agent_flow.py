@@ -4,8 +4,8 @@ from langgraph.types import Command
 from langgraph.graph import StateGraph
 from langgraph.checkpoint.sqlite import SqliteSaver
 from langchain_core.runnables import RunnableConfig
-from app.finance_agent.state.FinanceAgentState import FinanceAgentState
-from app.finance_agent.graph.agent_registry import AGENT_NODES, STATIC_EDGES, CONDITIONAL_EDGES
+from finance_agent.state.FinanceAgentState import FinanceAgentState
+from finance_agent.graph.agent_registry import AGENT_NODES, STATIC_EDGES, CONDITIONAL_EDGES
 from core.utils.exceptions import InterruptException
 from core.api_contract.request_models import HumanFeedbackRequest
 

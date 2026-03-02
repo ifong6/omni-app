@@ -1,6 +1,6 @@
 from langchain_core.tools import Tool
-from app.finance_agent.domains.job_list.tools.query_tools.find_design_jobs_by_client_tool import find_design_jobs_by_client_tool
-from app.finance_agent.domains.job_list.tools.query_tools.find_inspection_jobs_by_client_tool import find_inspection_jobs_by_client_tool
+from finance_agent.domains.job_list.tools.query_tools.find_design_jobs_by_client_tool import find_design_jobs_by_client_tool
+from finance_agent.domains.job_list.tools.query_tools.find_inspection_jobs_by_client_tool import find_inspection_jobs_by_client_tool
 
 job_query_tools = [
     Tool(

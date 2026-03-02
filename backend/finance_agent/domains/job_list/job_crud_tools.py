@@ -1,10 +1,10 @@
 from langchain_core.tools import Tool
-from app.finance_agent.domains.job_list.tools.create_job_tool import create_job_tool
-from app.finance_agent.domains.job_list.tools.create_company_tool import create_company_tool
-from app.finance_agent.domains.job_list.tools.get_company_id_tool import get_company_id_tool
-from app.finance_agent.domains.job_list.tools.extract_job_info_list_tool import extract_job_info_list_tool
-from app.finance_agent.domains.job_list.tools.create_job_number_tool import create_job_number_tool
-from app.finance_agent.domains.job_list.tools.update_job_tool import update_job_tool
+from finance_agent.domains.job_list.tools.create_job_tool import create_job_tool
+from finance_agent.domains.job_list.tools.create_company_tool import create_company_tool
+from finance_agent.domains.job_list.tools.get_company_id_tool import get_company_id_tool
+from finance_agent.domains.job_list.tools.extract_job_info_list_tool import extract_job_info_list_tool
+from finance_agent.domains.job_list.tools.create_job_number_tool import create_job_number_tool
+from finance_agent.domains.job_list.tools.update_job_tool import update_job_tool
 
 job_crud_tools = [
     Tool(

@@ -1,6 +1,6 @@
 from ..state.agent_orchestrator_state import AgentOrchestratorState
 from ..prompts.agent_classifier_prompt_template import CLASSIFIER_SYSTEM_PROMPT, AgentClassifierOutput
-from ..services.llm_wrapper import invoke_llm
+from util_services.llm_wrapper import invoke_llm
 
 def agent_classifier_node(state: AgentOrchestratorState):
     """

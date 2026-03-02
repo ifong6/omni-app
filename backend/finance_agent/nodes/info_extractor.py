@@ -1,12 +1,12 @@
-from app.finance_agent.state.FinanceAgentState import FinanceAgentState
-from app.finance_agent.state.intent_field_mapping import (
+from finance_agent.state.FinanceAgentState import FinanceAgentState
+from finance_agent.state.intent_field_mapping import (
     get_required_fields_for_intents,
     get_field_extraction_instruction
 )
-from app.llm.invoke_openai_llm import invoke_openai_llm
+from util_services.llm_wrapper import invoke_llm
 from pydantic import BaseModel, create_model, Field
 from typing import Any
-from app.finance_agent.prompts.info_extraction_prompt_template import INFO_EXTRACTION_PROMPT, InfoExtractionOutput
+from finance_agent.prompts.info_extraction_prompt_template import INFO_EXTRACTION_PROMPT, InfoExtractionOutput
 
 
 def info_extractor_node(state: FinanceAgentState):
@@ -93,7 +93,7 @@ def extract_info(user_input: str, messages: list, required_fields: list[str]) ->
     )
 
     ExtractionSchema = build_extraction_schema(required_fields)
-    result = invoke_openai_llm(prompt, ExtractionSchema)
+    result = invoke_llm(prompt, ExtractionSchema)
 
     extracted = {k: v for k, v in result.dict().items() if v is not None}
 

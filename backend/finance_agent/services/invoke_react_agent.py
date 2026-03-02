@@ -2,8 +2,8 @@ from langchain_core.prompts import PromptTemplate
 from langchain_core.tools.render import render_text_description_and_args
 from langchain.agents import AgentExecutor, create_react_agent
 from langchain.agents.output_parsers.react_single_input import ReActSingleInputOutputParser
-from app.llm.invoke_openai_llm import get_openai_llm
-from app.finance_agent.prompts.job_crud_prompt import REACT_PROMPT
+from util_services.llm_wrapper import get_llm
+from finance_agent.prompts.job_crud_prompt import REACT_PROMPT
 from typing import List, Any
 
 
@@ -37,7 +37,7 @@ def invoke_react_agent(
         template=REACT_PROMPT
     )
 
-    llm = get_openai_llm()
+    llm = get_llm()
 
     agent = create_react_agent(
         llm=llm,

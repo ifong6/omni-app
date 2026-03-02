@@ -5,7 +5,7 @@ This module provides a simple lookup function to get job number by project title
 """
 
 from typing import Optional
-from app.finance_agent.utils.constants import (
+from finance_agent.utils.constants import (
     DatabaseSchema,
     JobFields
 )
