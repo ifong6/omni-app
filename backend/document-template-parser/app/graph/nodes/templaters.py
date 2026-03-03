@@ -1,42 +1,47 @@
 import logging
-from app.graph.state import DocumentState
+from app.graph.DocumentState import DocumentState
 from app.services.llm_client import invoke_llm
-from app.prompts.templater_prompts import (
-    HEADER_SYSTEM_PROMPT,
-    BODY_SYSTEM_PROMPT,
-    FOOTER_SYSTEM_PROMPT,
-)
+from app.prompts.header_prompt import HEADER_SYSTEM_PROMPT, HeaderTemplateOutput
+from app.prompts.body_prompt import BODY_TEMPLATE_PROMPT, BodyTemplateOutput
+from app.prompts.footer_prompt import FOOTER_SYSTEM_PROMPT, FooterTemplateOutput
 
 logger = logging.getLogger(__name__)
 
 
+def _state_get(state: DocumentState, key: str, default: str = "") -> str:
+    if isinstance(state, dict):
+        return state.get(key, default)
+    return getattr(state, key, default)
+
+
 def header_templater_node(state: DocumentState) -> dict:
     """Generate blank HTML template for the header section."""
-    header_md = state.get("header_md", "")
-    doc_type = state.get("doc_type", "unknown")
+    header_md = _state_get(state, "header_md", "")
+    doc_type = _state_get(state, "doc_type", "unknown")
 
     logger.info("[templater:header] Generating header HTML...")
-    user_content = (
-        f"Document type: {doc_type}\n\n"
-        f"Header markdown:\n{header_md}"
-    )
-    header_html = invoke_llm(HEADER_SYSTEM_PROMPT, user_content)
-    return {"header_html": header_html}
+    prompt = HEADER_SYSTEM_PROMPT.format(doc_type=doc_type, chunk_text=header_md)
+    response = invoke_llm(prompt, HeaderTemplateOutput)
+    return {"header_html": response.header_html}
 
 
 def body_templater_node(state: DocumentState) -> dict:
     """Generate blank HTML template for the body section."""
-    body_md = state.get("body_md", "")
+    body_md = _state_get(state, "body_md", "")
+    doc_type = _state_get(state, "doc_type", "unknown")
 
     logger.info("[templater:body] Generating body HTML...")
-    body_html = invoke_llm(BODY_SYSTEM_PROMPT, body_md)
-    return {"body_html": body_html}
+    prompt = BODY_TEMPLATE_PROMPT.format(doc_type=doc_type, chunk_text=body_md)
+    response = invoke_llm(prompt, BodyTemplateOutput)
+    return {"body_html": response.body_html}
 
 
 def footer_templater_node(state: DocumentState) -> dict:
     """Generate blank HTML template for the footer section."""
-    footer_md = state.get("footer_md", "")
+    footer_md = _state_get(state, "footer_md", "")
+    doc_type = _state_get(state, "doc_type", "unknown")
 
     logger.info("[templater:footer] Generating footer HTML...")
-    footer_html = invoke_llm(FOOTER_SYSTEM_PROMPT, footer_md)
-    return {"footer_html": footer_html}
+    prompt = FOOTER_SYSTEM_PROMPT.format(doc_type=doc_type, chunk_text=footer_md)
+    response = invoke_llm(prompt, FooterTemplateOutput)
+    return {"footer_html": response.footer_html}

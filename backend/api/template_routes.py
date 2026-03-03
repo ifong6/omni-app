@@ -21,6 +21,7 @@ from feature.template_engine.service import (
     delete_template_usecase,
     autofill_usecase,
 )
+from api.template_parser_v2_service import extract_template_v2_usecase
 from shared.constants import VALID_DOC_TYPES
 from api.utils import allowed_file, save_upload_to_temp, cleanup_file
 
@@ -82,6 +83,49 @@ def extract_template():
     try:
         temp_path = save_upload_to_temp(file)
         payload, status = extract_template_usecase(
+            pdf_path=temp_path,
+            user_id=user_id,
+            doc_type=doc_type,
+            template_name=template_name,
+        )
+        return jsonify(payload), status
+    except Exception as e:
+        return jsonify({"error": f"An unexpected error occurred: {str(e)}"}), 500
+    finally:
+        cleanup_file(temp_path)
+
+
+@template_bp.route("/extract/template-v2", methods=["POST"])
+def extract_template_v2():
+    """
+    Extract template using document-template-parser LangGraph pipeline.
+
+    Form Data:
+        - file: PDF or image file (required)
+        - user_id: UUID of the user (required)
+        - doc_type: Optional fallback document type
+        - template_name: Optional template name
+    """
+    if "file" not in request.files:
+        return jsonify({"error": "No file provided"}), 400
+
+    file = request.files["file"]
+    if file.filename == "":
+        return jsonify({"error": "No file selected"}), 400
+    if not allowed_file(file.filename):
+        return jsonify({"error": "Unsupported file type. Allowed: PDF, PNG, JPEG, GIF, WebP, SVG"}), 400
+
+    user_id = _get_user_id_from_request(source="form")
+    if not user_id:
+        return jsonify({"error": "user_id is required"}), 400
+
+    doc_type = request.form.get("doc_type", DEFAULT_DOC_TYPE)
+    template_name = request.form.get("template_name")
+
+    temp_path = None
+    try:
+        temp_path = save_upload_to_temp(file)
+        payload, status = extract_template_v2_usecase(
             pdf_path=temp_path,
             user_id=user_id,
             doc_type=doc_type,

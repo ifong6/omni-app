@@ -3,6 +3,7 @@
 import os
 import logging
 from pathlib import Path
+from app.prompts.image_prompt import _IMAGE_PROMPT_SUPPLEMENT
 
 logger = logging.getLogger(__name__)
 
@@ -13,6 +14,8 @@ try:
 except ImportError:
     LlamaCloud = None
     LLAMACLOUD_AVAILABLE = False
+
+IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".svg", ".bmp", ".tiff"}
 
 
 def parse_pdf_to_markdown(pdf_path: str) -> str:
@@ -41,7 +44,10 @@ def parse_pdf_to_markdown(pdf_path: str) -> str:
 
     client = LlamaCloud(api_key=api_key)
 
+    is_image = path.suffix.lower() in IMAGE_EXTENSIONS
     logger.info(f"[llama_client] Parsing '{path.name}' with tier={tier}")
+    if is_image:
+        logger.info("[llama_client] Image input detected; applying image prompt supplement.")
 
     output_options = {
         "markdown": {
@@ -50,13 +56,17 @@ def parse_pdf_to_markdown(pdf_path: str) -> str:
     }
 
     with open(path, "rb") as f:
-        result = client.parsing.parse(
+        parse_kwargs = dict(
             tier=tier,
             version="latest",
             upload_file=f,
             expand=["markdown"],
             output_options=output_options,
         )
+        if is_image:
+            parse_kwargs["agentic_options"] = {"custom_prompt": _IMAGE_PROMPT_SUPPLEMENT}
+
+        result = client.parsing.parse(**parse_kwargs)
 
     md = _coerce_to_markdown(result)
     if not md:

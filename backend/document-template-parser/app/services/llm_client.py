@@ -2,7 +2,11 @@
 
 import os
 from langchain_openai import ChatOpenAI
-from langchain_core.messages import SystemMessage, HumanMessage
+from typing import Type, Optional, TypeVar
+from pydantic import BaseModel
+# from langchain_core.messages import SystemMessage, HumanMessage
+
+T = TypeVar("T", bound=BaseModel)
 
 
 def get_llm(model: str | None = None) -> ChatOpenAI:
@@ -21,14 +25,19 @@ def get_llm(model: str | None = None) -> ChatOpenAI:
     )
 
 
-def invoke_llm(system_prompt: str, user_content: str, model: str | None = None) -> str:
-    """
-    Send a system + user message to the LLM and return the text response.
-    """
-    llm = get_llm(model)
-    messages = [
-        SystemMessage(content=system_prompt),
-        HumanMessage(content=user_content),
-    ]
-    response = llm.invoke(messages)
-    return response.content
+# def invoke_llm(system_prompt: str, user_content: str, model: str | None = None) -> str:
+#     """
+#     Send a system + user message to the LLM and return the text response.
+#     """
+#     llm = get_llm(model)
+#     messages = [
+#         SystemMessage(content=system_prompt),
+#         HumanMessage(content=user_content),
+#     ]
+#     response = llm.invoke(messages)
+#     return response.content
+
+def invoke_llm(prompt: str, response_model: Type[T], llm_model: Optional[str] = None) -> T:
+    llm = get_llm(llm_model)
+    structured_llm = llm.with_structured_output(response_model)
+    return structured_llm.invoke(prompt)

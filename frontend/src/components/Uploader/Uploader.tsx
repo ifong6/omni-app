@@ -204,7 +204,7 @@ export default function Uploader(props: UploaderProps) {
       formData.append('service_line', serviceLine)
       formData.append('template_name', `${docType} Template - ${file.file.name}`)
 
-      const response = await fetch('http://localhost:5001/api/extract/template', {
+      const response = await fetch('http://localhost:5001/api/extract/template-v2', {
         method: 'POST',
         body: formData,
       })

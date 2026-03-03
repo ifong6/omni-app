@@ -1,21 +1,21 @@
+﻿import logging
 import re
-import logging
-from app.graph.state import DocumentState
+
+from app.graph.DocumentState import DocumentState
 
 logger = logging.getLogger(__name__)
 
-# Patterns that typically signal where the footer begins.
-_FOOTER_KEYWORDS = re.compile(
-    r"(?i)"
-    r"(terms?\s*(&|and)?\s*conditions|"
-    r"条款|條款|備註|备注|remarks|notes|"
-    r"signature|簽署|签署|"
-    r"prepared\s+by|approved\s+by|"
-    r"制單人|批准|審核|"
-    r"warranty|disclaimer|validity)"
-)
+# Patterns that typically signal where footer/terms/signatures begin.
+FOOTER_KEYWORDS = re.compile(                                                                                                                                                
+    r"(?i)"                                                                                                                                                                   
+    r"(terms?\s*(&|and)?\s*conditions|"                                                                                                                                       
+    r"æ¡æ¬¾|æ¢æ¬¾|å‚™è¨»|å¤‡æ³¨|remarks|notes|"                                                                                                                                     
+    r"signature|ç°½ç½²|ç­¾ç½²|"                                                                                                                                                   
+    r"prepared\s+by|approved\s+by|"                                                                                                                                           
+    r"åˆ¶å–®äºº|æ‰¹å‡†|å¯©æ ¸|"                                                                                                                                                      
+    r"warranty|disclaimer|validity)",  )
 
-# Markdown table delimiter row (e.g. |---|---|---| or | :---: | --- |)
+# Markdown table delimiter row (for example: |---|---| or | :---: | --- |).
 _TABLE_DELIMITER = re.compile(r"^\s*\|[\s:]*-+[\s:]*\|")
 
 
@@ -24,53 +24,49 @@ def chunker_node(state: DocumentState) -> dict:
     Split raw markdown into header, body, and footer chunks.
 
     Strategy:
-    - body = the first markdown table region (from the first table-header row
-      through the last table row before footer keywords).
-    - header = everything above the body.
-    - footer = everything from the first footer-keyword line onward.
+    - body = first markdown table block (header row + delimiter + subsequent table rows)
+    - header = everything above body
+    - footer = terms/signature/footer section if detected, else content after table
     """
-    raw_md = state.get("raw_markdown", "")
-    lines = raw_md.split("\n")
+    raw_md = (
+        state.get("raw_markdown", "")
+        if isinstance(state, dict)
+        else getattr(state, "raw_markdown", "")
+    )
+    lines = (raw_md or "").split("\n")
 
     table_start: int | None = None
     table_end: int | None = None
     footer_start: int | None = None
 
     for i, line in enumerate(lines):
-        # Detect the table delimiter row (the |---|---| row under headers)
         if table_start is None and _TABLE_DELIMITER.match(line):
-            # The actual table header is one line above the delimiter
             table_start = max(i - 1, 0)
 
-        # Track the last table row (lines starting with |)
-        if table_start is not None and footer_start is None:
-            if line.strip().startswith("|"):
-                table_end = i
+        if table_start is not None and footer_start is None and line.strip().startswith("|"):
+            table_end = i
 
-        # Detect footer keywords (only after the table has started)
-        if table_start is not None and footer_start is None:
-            if _FOOTER_KEYWORDS.search(line):
-                footer_start = i
+        if table_start is not None and footer_start is None and FOOTER_KEYWORDS.search(line):
+            footer_start = i
 
-    # Fallbacks when patterns aren't found
     if table_start is None:
-        # No table detected — treat everything as body
         logger.warning("[chunker] No markdown table detected; entire content goes to body_md")
         return {"header_md": "", "body_md": raw_md, "footer_md": ""}
 
-    if footer_start is None:
-        # No footer keywords — everything after the table is footer
-        footer_start = (table_end or table_start) + 1
-
     if table_end is None:
-        table_end = footer_start - 1
+        table_end = table_start
+
+    if footer_start is None or footer_start <= table_end:
+        footer_start = table_end + 1
 
     header_md = "\n".join(lines[:table_start]).strip()
-    body_md = "\n".join(lines[table_start : footer_start]).strip()
+    body_md = "\n".join(lines[table_start : table_end + 1]).strip()
     footer_md = "\n".join(lines[footer_start:]).strip()
 
     logger.info(
-        f"[chunker] header={len(header_md)} chars, "
-        f"body={len(body_md)} chars, footer={len(footer_md)} chars"
+        "[chunker] header=%s chars, body=%s chars, footer=%s chars",
+        len(header_md),
+        len(body_md),
+        len(footer_md),
     )
     return {"header_md": header_md, "body_md": body_md, "footer_md": footer_md}

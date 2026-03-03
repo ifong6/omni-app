@@ -1,5 +1,6 @@
-import logging
-from app.graph.state import DocumentState
+﻿import logging
+
+from app.graph.DocumentState import DocumentState
 
 logger = logging.getLogger(__name__)
 
@@ -56,11 +57,17 @@ _BASE_CSS = """\
 """
 
 
+def _state_get(state: DocumentState, key: str, default: str = "") -> str:
+    if isinstance(state, dict):
+        return state.get(key, default)
+    return getattr(state, key, default)
+
+
 def assembler_node(state: DocumentState) -> dict:
-    """Gather parallel HTML outputs and wrap in a full HTML document."""
-    header_html = state.get("header_html", "")
-    body_html = state.get("body_html", "")
-    footer_html = state.get("footer_html", "")
+    """Concatenate section HTML and wrap with base HTML + CSS."""
+    header_html = _state_get(state, "header_html", "")
+    body_html = _state_get(state, "body_html", "")
+    footer_html = _state_get(state, "footer_html", "")
 
     logger.info("[assembler] Combining HTML sections...")
 
