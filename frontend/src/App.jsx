@@ -6,6 +6,7 @@ import Dashboard from './pages/Dashboard'
 import Library from './pages/Library'
 import Settings from './pages/Settings'
 import UseTemplatePage from './pages/UseTemplatePage'
+import HtmlTemplateEditor from './pages/HtmlTemplateEditor'
 import Login from './pages/Login'
 import Signup from './pages/Signup'
 import Profile from './pages/Profile'
@@ -29,6 +30,14 @@ function App() {
         element={
           <RequireAuth>
             <UseTemplatePage />
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/templates/:templateId/edit-layout"
+        element={
+          <RequireAuth>
+            <HtmlTemplateEditor />
           </RequireAuth>
         }
       />
