@@ -44,23 +44,22 @@ def response_generator_node(state: AgentOrchestratorState):
     - Writes: final_response (dict with status, messages, flag)
     - Routes to: END (static edge)
     """
-    print("[AGENT ORCHESTRATOR_INVOKE][response_generator_node]")
-
-    # Extract data from state to feed into the prompt
-    agent_responses_str = str(state.agent_responses_summary) if state.agent_responses_summary else "None"
-    missing_fields_str = ", ".join(state.missing_fields) if state.missing_fields else "None"
-    intents_str = ", ".join(state.intents) if state.intents else "None"
-
-    prompt = RESPONSE_SYSTEM_PROMPT.format(
-        user_input=state.user_input,
-        language_instruction=get_knowledge_language_instruction(get_response_language(state.user_input)),
-        intents=intents_str,
-        needs_clarification=state.needs_clarification,
-        missing_fields=missing_fields_str,
-        agent_responses=agent_responses_str
-    )
-
     try:
+        print("[invoke][node][response_generator_node]")
+        # Extract data from state to feed into the prompt
+        agent_responses_str = str(state.agent_responses_summary) if state.agent_responses_summary else "None"
+        missing_fields_str = ", ".join(state.missing_fields) if state.missing_fields else "None"
+        intents_str = ", ".join(state.intents) if state.intents else "None"
+
+        prompt = RESPONSE_SYSTEM_PROMPT.format(
+            user_input=state.user_input,
+            language_instruction=get_knowledge_language_instruction(get_response_language(state.user_input)),
+            intents=intents_str,
+            needs_clarification=state.needs_clarification,
+            missing_fields=missing_fields_str,
+            agent_responses=agent_responses_str
+        )
+
         parsed_response = invoke_llm(prompt, ResponseGeneratorOutput)
         print(f"  [DEBUG] Generated Final Response: {parsed_response.final_message}")
 
@@ -81,7 +80,7 @@ def response_generator_node(state: AgentOrchestratorState):
         }
 
     except Exception as e:
-        print(f"[ERROR] response_generator_node: {str(e)}")
+        print(f"[error][node][response_generator_node] {str(e)}")
         return {
             "final_response": {
                 "status": "error",

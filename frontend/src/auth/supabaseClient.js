@@ -13,7 +13,7 @@ if (!supabaseUrl || !supabaseAnonKey) {
     [
       'Supabase env vars are missing.',
       '',
-      'Create `frontend/.env.local` with:',
+      'Create `frontend/.env` with:',
       'VITE_SUPABASE_URL=https://<project-ref>.supabase.co',
       'VITE_SUPABASE_ANON_KEY=<your anon key>',
       '',

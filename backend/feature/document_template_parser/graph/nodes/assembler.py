@@ -1,6 +1,6 @@
 ﻿import logging
 
-from app.graph.DocumentState import DocumentState
+from feature.document_template_parser.graph.DocumentState import DocumentState
 
 logger = logging.getLogger(__name__)
 
@@ -65,28 +65,33 @@ def _state_get(state: DocumentState, key: str, default: str = "") -> str:
 
 def assembler_node(state: DocumentState) -> dict:
     """Concatenate section HTML and wrap with base HTML + CSS."""
-    header_html = _state_get(state, "header_html", "")
-    body_html = _state_get(state, "body_html", "")
-    footer_html = _state_get(state, "footer_html", "")
+    try:
+        print("[invoke][node][assembler_node]")
+        header_html = _state_get(state, "header_html", "")
+        body_html = _state_get(state, "body_html", "")
+        footer_html = _state_get(state, "footer_html", "")
 
-    logger.info("[assembler] Combining HTML sections...")
+        logger.info("[assembler] Combining HTML sections...")
 
-    final_html = (
-        "<!DOCTYPE html>\n"
-        "<html lang=\"en\">\n"
-        "<head>\n"
-        "  <meta charset=\"utf-8\">\n"
-        "  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n"
-        f"  {_BASE_CSS}\n"
-        "</head>\n"
-        "<body>\n"
-        "<div class=\"document-page\">\n"
-        f"  <div class=\"section header-section\">\n{header_html}\n  </div>\n"
-        f"  <div class=\"section body-section\">\n{body_html}\n  </div>\n"
-        f"  <div class=\"section footer-section\">\n{footer_html}\n  </div>\n"
-        "</div>\n"
-        "</body>\n"
-        "</html>"
-    )
+        final_html = (
+            "<!DOCTYPE html>\n"
+            "<html lang=\"en\">\n"
+            "<head>\n"
+            "  <meta charset=\"utf-8\">\n"
+            "  <meta name=\"viewport\" content=\"width=device-width, initial-scale=1.0\">\n"
+            f"  {_BASE_CSS}\n"
+            "</head>\n"
+            "<body>\n"
+            "<div class=\"document-page\">\n"
+            f"  <div class=\"section header-section\">\n{header_html}\n  </div>\n"
+            f"  <div class=\"section body-section\">\n{body_html}\n  </div>\n"
+            f"  <div class=\"section footer-section\">\n{footer_html}\n  </div>\n"
+            "</div>\n"
+            "</body>\n"
+            "</html>"
+        )
 
-    return {"final_html": final_html}
+        return {"final_html": final_html}
+    except Exception as e:
+        print(f"[error][node][assembler_node] {str(e)}")
+        raise e

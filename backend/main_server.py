@@ -56,7 +56,7 @@ def extract_response(response):
     return "success", str(response) if response else "No response"
 
 
-@router.post("/main-flow")
+@router.post("/agent-orchestrator")
 def call_main_flow(user_request: UserRequest):
     print(f"[API] New Request: {user_request.session_id} | {user_request.message}\n")
 

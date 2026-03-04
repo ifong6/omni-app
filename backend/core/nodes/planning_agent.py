@@ -40,21 +40,19 @@ def planning_agent_node(state: AgentOrchestratorState):
     - Writes: plan_steps, is_complex_task, missing_prerequisites
     - Routes to: orchestrator_agent (static edge)
     """
-    print("[AGENT ORCHESTRATOR_INVOKE][planning_agent_node]")
-
-    # If no agents were identified and it's just a greeting, skip deep planning
-    if not state.identified_agents and "GREETING" in state.intents:
-        return {
-            "messages": [{"role": "assistant", "content": "Plan: Greet the user."}]
-        }
-
-    prompt = PLANNER_SYSTEM_PROMPT.format(
-        user_input=state.user_input,
-        intents=", ".join(state.intents),
-        identified_agents=", ".join(state.identified_agents)
-    )
-
     try:
+        print("[invoke][node][planning_agent_node]")
+        # If no agents were identified and it's just a greeting, skip deep planning
+        if not state.identified_agents and "GREETING" in state.intents:
+            return {
+                "messages": [{"role": "assistant", "content": "Plan: Greet the user."}]
+            }
+
+        prompt = PLANNER_SYSTEM_PROMPT.format(
+            user_input=state.user_input,
+            intents=", ".join(state.intents),
+            identified_agents=", ".join(state.identified_agents)
+        )
         parsed_response = invoke_llm(prompt, PlanningOutput)
         print(f"  [DEBUG] Generated Plan: {parsed_response.plan_steps}")
 
@@ -64,5 +62,5 @@ def planning_agent_node(state: AgentOrchestratorState):
         }
 
     except Exception as e:
-        print(f"  [ERROR] planning_agent_node: {str(e)}")
+        print(f"[error][node][planning_agent_node] {str(e)}")
         return {"messages": [{"role": "assistant", "content": "Plan: Execute agents sequentially."}]}

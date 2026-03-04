@@ -1,7 +1,7 @@
 from flask import Blueprint, request, jsonify
 
-from .quotation_service import convert_quotation_usecase
-# NOTE: template autofill lives in template_routes.py at POST /api/autofill
+from api.services.quotation_service import convert_quotation_usecase
+# NOTE: template autofill lives in template_controller.py at POST /api/autofill
 
 from api.utils import allowed_file, save_upload_to_temp, cleanup_file
 
@@ -38,7 +38,7 @@ def autofill_legacy():
 
     This endpoint is kept only to avoid breaking older clients, but it has been
     renamed to prevent route conflicts with the new template autofill endpoint:
-    POST /api/autofill (defined in template_routes.py).
+    POST /api/autofill (defined in template_controller.py).
 
     Prefer using POST /api/autofill with:
     - user_id
@@ -49,4 +49,3 @@ def autofill_legacy():
             "message": "Use POST /api/autofill (template service) instead.",
         }
     ), 410
-

@@ -1,4 +1,4 @@
-from typing import List
+from typing import Any, Dict, List
 from pydantic import BaseModel, Field
 
 
@@ -19,6 +19,10 @@ class DocumentState(BaseModel):
 
     # Final Outputs & Validation
     final_html: str = ""
+    validator_flag: bool = False
     errors: List[str] = Field(default_factory=list)        # Track errors for the self-correction loop
     fix_attempts: int = 0
     max_fix_attempts: int = 3
+    last_fix_errors: List[str] = Field(default_factory=list)
+    validation_report: Dict[str, Any] = Field(default_factory=dict)
+    raw_fields: List[Dict[str, Any]] = Field(default_factory=list)
