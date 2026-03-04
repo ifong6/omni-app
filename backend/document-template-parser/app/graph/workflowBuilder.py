@@ -21,7 +21,11 @@ def _state_get(state: DocumentState, key: str, default=None):
 
 def route_after_validation(state: DocumentState) -> str:
     """Route to fixer if errors exist, otherwise finish."""
-    if _state_get(state, "errors", []):
+    errors = _state_get(state, "errors", [])
+    fix_attempts = int(_state_get(state, "fix_attempts", 0) or 0)
+    max_fix_attempts = int(_state_get(state, "max_fix_attempts", 3) or 3)
+
+    if errors and fix_attempts < max_fix_attempts:
         return "fixer_node"
     return END
 

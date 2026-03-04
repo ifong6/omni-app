@@ -65,6 +65,43 @@ interface ConversionResult {
   fileId?: string
 }
 
+const FLASK_API_BASE_URL = (import.meta.env.VITE_FLASK_API_BASE_URL as string | undefined) || 'http://localhost:5001'
+
+async function getResponseErrorMessage(response: Response, fallbackMessage: string): Promise<string> {
+  const contentType = response.headers.get('content-type') || ''
+
+  if (contentType.includes('application/json')) {
+    try {
+      const payload = await response.json()
+      if (payload && typeof payload.error === 'string' && payload.error.trim()) {
+        return payload.error
+      }
+    } catch {
+      // Fall through to text parsing.
+    }
+  }
+
+  try {
+    const text = await response.text()
+    if (text.trim()) return text.trim()
+  } catch {
+    // Use fallback below.
+  }
+
+  return fallbackMessage
+}
+
+function getNetworkErrorMessage(error: unknown): string {
+  if (error instanceof Error) {
+    const lower = error.message.toLowerCase()
+    if (lower.includes('failed to fetch') || lower.includes('networkerror') || lower.includes('connection reset')) {
+      return `Cannot reach template API at ${FLASK_API_BASE_URL}. Ensure backend is running and check backend logs for crashes.`
+    }
+    return error.message
+  }
+  return 'Request failed'
+}
+
 export default function Uploader(props: UploaderProps) {
   const navigate = useNavigate()
   const location = useLocation()
@@ -204,17 +241,56 @@ export default function Uploader(props: UploaderProps) {
       formData.append('service_line', serviceLine)
       formData.append('template_name', `${docType} Template - ${file.file.name}`)
 
-      const response = await fetch('http://localhost:5001/api/extract/template-v2', {
-        method: 'POST',
-        body: formData,
-      })
+      const endpoints = [
+        `${FLASK_API_BASE_URL}/api/extract/template-v2`,
+        `${FLASK_API_BASE_URL}/api/extract/template`,
+      ]
 
-      if (!response.ok) {
-        const error = await response.json()
-        throw new Error(error.error || 'Template creation failed')
+      let created = false
+      let lastError: Error | null = null
+
+      for (let index = 0; index < endpoints.length; index += 1) {
+        const endpoint = endpoints[index]
+        const isLastEndpoint = index === endpoints.length - 1
+        try {
+          const response = await fetch(endpoint, {
+            method: 'POST',
+            body: formData,
+          })
+
+          if (!response.ok) {
+            const errorMessage = await getResponseErrorMessage(
+              response,
+              `Template creation failed (${response.status})`,
+            )
+            const error = new Error(errorMessage)
+
+            if (response.status >= 500 && !isLastEndpoint) {
+              console.warn(`Template extraction failed on ${endpoint}, retrying fallback endpoint.`, error)
+              lastError = error
+              continue
+            }
+
+            throw error
+          }
+
+          await response.json()
+          created = true
+          break
+        } catch (error) {
+          const normalizedError = new Error(getNetworkErrorMessage(error))
+          lastError = normalizedError
+          if (!isLastEndpoint) {
+            console.warn(`Template extraction request to ${endpoint} failed, retrying fallback endpoint.`, normalizedError)
+            continue
+          }
+          throw normalizedError
+        }
       }
 
-      await response.json()
+      if (!created) {
+        throw lastError || new Error('Template creation failed')
+      }
 
       // Call the callback to refresh the template catalog
       if (props.onTemplateCreated) {
@@ -249,14 +325,14 @@ export default function Uploader(props: UploaderProps) {
         formData.append('template_id', templateId)
       }
 
-      const response = await fetch('http://localhost:5001/api/autofill', {
+      const response = await fetch(`${FLASK_API_BASE_URL}/api/autofill`, {
         method: 'POST',
         body: formData,
       })
 
       if (!response.ok) {
-        const error = await response.json()
-        throw new Error(error.error || 'Autofill failed')
+        const errorMessage = await getResponseErrorMessage(response, `Autofill failed (${response.status})`)
+        throw new Error(errorMessage)
       }
 
       const result = await response.json()
@@ -315,14 +391,14 @@ export default function Uploader(props: UploaderProps) {
         const formData = new FormData()
         formData.append('file', file.file)
 
-        const response = await fetch('http://localhost:5001/api/convert/quotation', {
+        const response = await fetch(`${FLASK_API_BASE_URL}/api/convert/quotation`, {
           method: 'POST',
           body: formData,
         })
 
         if (!response.ok) {
-          const error = await response.json()
-          throw new Error(error.error || 'Conversion failed')
+          const errorMessage = await getResponseErrorMessage(response, `Conversion failed (${response.status})`)
+          throw new Error(errorMessage)
         }
 
         const result = await response.json()

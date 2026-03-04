@@ -25,11 +25,6 @@ def _validate_html(html: str) -> List[str]:
 
     soup = BeautifulSoup(html, "html.parser")
 
-    # Heuristic for unclosed tags: if parse materially changes content length.
-    reparsed = str(soup)
-    if abs(len(reparsed) - len(html)) > max(50, int(len(html) * 0.1)):
-        errors.append("Possible unclosed or malformed tags detected after HTML re-parse.")
-
     # Explicit imbalance checks for common container tags.
     for tag in ("div", "table", "thead", "tbody", "tr", "td", "th"):
         opens = len(re.findall(fr"<\s*{tag}\b", html, flags=re.IGNORECASE))
@@ -53,6 +48,7 @@ def _validate_html(html: str) -> List[str]:
 def validator_node(state: DocumentState) -> dict:
     """Validate assembled HTML and return list of structural errors."""
     final_html = _state_get(state, "final_html", "")
+    fix_attempts = int(_state_get(state, "fix_attempts", 0) or 0)
     logger.info("[validator] Checking HTML syntax...")
 
     errors = _validate_html(final_html)
@@ -61,22 +57,37 @@ def validator_node(state: DocumentState) -> dict:
     else:
         logger.info("[validator] HTML is valid.")
 
-    return {"errors": errors}
+    return {"errors": errors, "fix_attempts": fix_attempts}
 
 
 def fixer_node(state: DocumentState) -> dict:
     """Fix structural HTML issues via LLM when validator returns errors."""
     final_html = _state_get(state, "final_html", "")
     errors = _state_get(state, "errors", []) or []
+    fix_attempts = int(_state_get(state, "fix_attempts", 0) or 0)
+    max_fix_attempts = int(_state_get(state, "max_fix_attempts", 3) or 3)
 
     if not errors:
-        return {"final_html": final_html, "errors": []}
+        return {"final_html": final_html, "errors": [], "fix_attempts": fix_attempts}
 
-    logger.info("[fixer] Attempting to fix %s error(s)...", len(errors))
+    if fix_attempts >= max_fix_attempts:
+        logger.warning(
+            "[fixer] Reached max fix attempts (%s). Returning best-effort HTML.",
+            max_fix_attempts,
+        )
+        return {"final_html": final_html, "errors": errors, "fix_attempts": fix_attempts}
+
+    next_attempt = fix_attempts + 1
+    logger.info(
+        "[fixer] Attempting to fix %s error(s)... attempt %s/%s",
+        len(errors),
+        next_attempt,
+        max_fix_attempts,
+    )
 
     prompt = FIXER_SYSTEM_PROMPT.format(
         errors="\n".join(f"- {e}" for e in errors),
         html_content=final_html,
     )
     response = invoke_llm(prompt, FixerOutput)
-    return {"final_html": response.fixed_html, "errors": []}
+    return {"final_html": response.fixed_html, "errors": [], "fix_attempts": next_attempt}

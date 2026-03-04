@@ -20,3 +20,5 @@ class DocumentState(BaseModel):
     # Final Outputs & Validation
     final_html: str = ""
     errors: List[str] = Field(default_factory=list)        # Track errors for the self-correction loop
+    fix_attempts: int = 0
+    max_fix_attempts: int = 3
