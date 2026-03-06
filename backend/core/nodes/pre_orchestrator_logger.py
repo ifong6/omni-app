@@ -18,28 +18,26 @@ def pre_orchestrator_logger_node(state: AgentOrchestratorState):
     - Writes: (none - logging only)
     - Routes to: (next node in pipeline)
     """
-    print("[AGENT ORCHESTRATOR_INVOKE][pre_orchestrator_logger_node]")
-
-    # Use flow_uuid from state (generated in agent_orchestrator.py)
-    flow_uuid = state.flow_uuid
-    print(f"  [DEBUG] Using flow_uuid: {flow_uuid}")
-
-    # Extract data from state
-    user_input = state.user_input or ""
-    classifier_msg = state.classifier_msg or ""
-
-    print(f"  [DEBUG] User input: {user_input[:100]}...")
-    print(f"  [DEBUG] Classifier message: {classifier_msg[:100]}...")
-
-    # Format prompt for LLM
-    prompt = PRE_ORCHESTRATOR_LOGGER_PROMPT.format(
-        user_input=user_input,
-        classifier_message=classifier_msg
-    )
-
-    print("  [DEBUG] Invoking LLM for summarization...")
-
     try:
+        print("[invoke][node][pre_orchestrator_logger_node]")
+        # Use flow_uuid from state (generated in agent_orchestrator.py)
+        flow_uuid = state.flow_uuid
+        print(f"  [DEBUG] Using flow_uuid: {flow_uuid}")
+
+        # Extract data from state
+        user_input = state.user_input or ""
+        classifier_msg = state.classifier_msg or ""
+
+        print(f"  [DEBUG] User input: {user_input[:100]}...")
+        print(f"  [DEBUG] Classifier message: {classifier_msg[:100]}...")
+
+        # Format prompt for LLM
+        prompt = PRE_ORCHESTRATOR_LOGGER_PROMPT.format(
+            user_input=user_input,
+            classifier_message=classifier_msg
+        )
+
+        print("  [DEBUG] Invoking LLM for summarization...")
         # Use LLM to generate summary
         logger_output: PreOrchestratorLoggerOutput = invoke_llm(prompt, PreOrchestratorLoggerOutput)
 
@@ -77,7 +75,8 @@ def pre_orchestrator_logger_node(state: AgentOrchestratorState):
         }
 
     except Exception as e:
-        print(f"  [ERROR] Failed to log: {e}")
+        print(f"[error][node][pre_orchestrator_logger_node] {str(e)}")
+        flow_uuid = getattr(state, "flow_uuid", None)
         # Continue flow even if logging fails - don't block orchestration
         return {
             "flow_uuid": flow_uuid  # Return UUID even if logging failed

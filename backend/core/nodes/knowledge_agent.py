@@ -11,22 +11,21 @@ def knowledge_agent_node(state: AgentOrchestratorState) -> dict:
     - Writes: agent_responses_summary (with knowledge_agent key), routed_agents, no_subagent_needed
     - Routes to: response_generator (static edge)
     """
-    print("[AGENT ORCHESTRATOR_INVOKE][knowledge_agent_node]")
-    print(f"  [DEBUG] User query: {state.user_input}")
-
-    # Lazy import — knowledge_engine may not be available yet
-    from feature.knowledge_engine import knowledge_graph
-    from feature.knowledge_engine.state import KnowledgeState
-
-    # Prepare input for knowledge subgraph
-    response_language = get_response_language(state.user_input)
-    knowledge_input = KnowledgeState(
-        user_query=state.user_input,
-        session_id=state.session_id,
-        response_language=response_language
-    )
-
     try:
+        print("[invoke][node][knowledge_agent_node]")
+        print(f"  [DEBUG] User query: {state.user_input}")
+        # Lazy import - knowledge_engine may not be available yet
+        from feature.knowledge_engine import knowledge_graph
+        from feature.knowledge_engine.state import KnowledgeState
+
+        # Prepare input for knowledge subgraph
+        response_language = get_response_language(state.user_input)
+        knowledge_input = KnowledgeState(
+            user_query=state.user_input,
+            session_id=state.session_id,
+            response_language=response_language
+        )
+
         # Invoke the knowledge subgraph
         result = knowledge_graph.invoke(knowledge_input)
 
@@ -60,7 +59,7 @@ def knowledge_agent_node(state: AgentOrchestratorState) -> dict:
         }
 
     except Exception as e:
-        print(f"  [ERROR] knowledge_agent_node: {str(e)}")
+        print(f"[error][node][knowledge_agent_node] {str(e)}")
         import traceback
         traceback.print_exc()
 

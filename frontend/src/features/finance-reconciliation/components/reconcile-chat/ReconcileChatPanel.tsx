@@ -30,9 +30,9 @@ export function ReconcileChatPanel() {
   if (!isExpanded) return null;
   const showEmpty = messages.length === 0;
   const quickChips = [
-    "Explain Copilot security features",
-    "List Microsoft Copilot uses",
-    "Compare Copilot with ChatGPT",
+    "Explain Omni-Agent security features",
+    "List Omni-Agent uses",
+    "Compare Omni-Agent with ChatGPT",
   ];
 
   return (
@@ -71,7 +71,7 @@ export function ReconcileChatPanel() {
           <div className="w-7 h-7 rounded-full bg-[#ecefff] flex items-center justify-center text-[#4b5df6] text-sm font-semibold">
             O
           </div>
-          <div className="text-sm font-medium text-gray-800">Copilot</div>
+          <div className="text-sm font-medium text-gray-800">Omni-Agent</div>
         </div>
         <div className="flex items-center gap-1">
           <button
@@ -83,7 +83,7 @@ export function ReconcileChatPanel() {
         <button
           onClick={toggleExpand}
           className="p-1 rounded-md text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors"
-          aria-label="Close copilot"
+          aria-label="Close omni-agent"
         >
           <X className="h-4 w-4" />
         </button>
@@ -147,7 +147,7 @@ export function ReconcileChatPanel() {
               }
             }
           }}
-          placeholder="Ask Copilot..."
+          placeholder="Ask Omni-Agent..."
           className="flex-1 text-sm text-black px-3 py-2 rounded-md border border-gray-200 focus:outline-none focus:ring-2 focus:ring-indigo-100 focus:border-indigo-300"
           disabled={loading}
         />
