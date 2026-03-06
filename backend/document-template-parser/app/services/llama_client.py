@@ -3,17 +3,16 @@
 import os
 import logging
 from pathlib import Path
-from typing import Any
-from feature.document_template_parser.prompts.image_prompt import _IMAGE_PROMPT_SUPPLEMENT
-from shared.constants import LLAMAPARSE_PARSE_MODE
+from app.prompts.image_prompt import _IMAGE_PROMPT_SUPPLEMENT
 
 logger = logging.getLogger(__name__)
 
 try:
-    from llama_cloud_services import LlamaParse
+    from llama_cloud import LlamaCloud
+
     LLAMACLOUD_AVAILABLE = True
 except ImportError:
-    LlamaParse = None
+    LlamaCloud = None
     LLAMACLOUD_AVAILABLE = False
 
 IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".svg", ".bmp", ".tiff"}
@@ -27,7 +26,7 @@ def parse_pdf_to_markdown(pdf_path: str) -> str:
     """
     if not LLAMACLOUD_AVAILABLE:
         raise RuntimeError(
-            "LlamaCloud SDK is not installed. Install with: pip install llama-cloud-services"
+            "LlamaCloud SDK is not installed. Install with: pip install llama-cloud"
         )
 
     api_key = os.environ.get("LLAMA_CLOUD_API_KEY")
@@ -38,29 +37,36 @@ def parse_pdf_to_markdown(pdf_path: str) -> str:
     if not path.exists():
         raise FileNotFoundError(f"PDF not found at {path}")
 
-    parse_mode = LLAMAPARSE_PARSE_MODE
-    if LlamaParse is None:
-        raise RuntimeError(
-            "LlamaCloud SDK is not installed. Install with: pip install llama-cloud-services"
-        )
-    client = LlamaParse(api_key=api_key, result_type="markdown")
+    tier = os.getenv("LLAMAPARSE_MODE", "agentic").strip().lower()
+    valid_tiers = {"agentic", "agentic_plus", "cost_effective", "fast"}
+    if tier not in valid_tiers:
+        tier = "agentic"
+
+    client = LlamaCloud(api_key=api_key)
 
     is_image = path.suffix.lower() in IMAGE_EXTENSIONS
-    logger.info(
-        "[llama_client] Parsing '%s' with parse_mode=%s (tier=%s)",
-        path.name,
-        parse_mode,
-        parse_mode,
-    )
+    logger.info(f"[llama_client] Parsing '{path.name}' with tier={tier}")
     if is_image:
         logger.info("[llama_client] Image input detected; applying image prompt supplement.")
 
-    parse_kwargs: dict[str, Any] = {}
-    if is_image:
-        # Many image PDFs benefit from extra guidance; pass as parsing_instruction when supported.
-        parse_kwargs["parsing_instruction"] = _IMAGE_PROMPT_SUPPLEMENT
+    output_options = {
+        "markdown": {
+            "tables": {"output_tables_as_markdown": False}
+        },
+    }
 
-    result = client.parse(str(path), **parse_kwargs)
+    with open(path, "rb") as f:
+        parse_kwargs = dict(
+            tier=tier,
+            version="latest",
+            upload_file=f,
+            expand=["markdown"],
+            output_options=output_options,
+        )
+        if is_image:
+            parse_kwargs["agentic_options"] = {"custom_prompt": _IMAGE_PROMPT_SUPPLEMENT}
+
+        result = client.parsing.parse(**parse_kwargs)
 
     md = _coerce_to_markdown(result)
     if not md:
@@ -72,15 +78,6 @@ def parse_pdf_to_markdown(pdf_path: str) -> str:
 
 def _coerce_to_markdown(result) -> str:
     """Extract markdown text from various LlamaCloud result shapes."""
-    # Preferred: llama-cloud-services JobResult helpers
-    if hasattr(result, "get_markdown_documents"):
-        try:
-            docs = result.get_markdown_documents(split_by_page=False)
-            if docs:
-                return "\n\n".join(getattr(doc, "text", "") for doc in docs if getattr(doc, "text", ""))
-        except Exception:
-            pass
-
     if hasattr(result, "markdown") and result.markdown:
         if hasattr(result.markdown, "pages") and result.markdown.pages:
             parts = []

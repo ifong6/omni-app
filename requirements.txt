@@ -26,7 +26,7 @@ weasyprint==63.1
 python-pptx==1.0.2
 
 # PDF extraction (optional - for template extraction from PDFs)
-llama-cloud-services>=1.0.0  # replaces the old llama-cloud + llama-parse split
+llama-cloud>=1.0.0
 
 # Environment & Configuration
 python-dotenv==1.0.1

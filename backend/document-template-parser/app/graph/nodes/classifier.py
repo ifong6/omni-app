@@ -2,7 +2,7 @@ import logging
 import re
 from typing import Dict, List
 
-from feature.document_template_parser.graph.DocumentState import DocumentState
+from app.graph.DocumentState import DocumentState
 
 logger = logging.getLogger(__name__)
 
@@ -36,23 +36,18 @@ DOC_TYPE_PATTERNS: Dict[str, List[re.Pattern[str]]] = {
 
 def classifier_node(state: DocumentState) -> dict:
     """Classify document type from first 500 chars of raw markdown."""
-    try:
-        print("[invoke][node][classifier_node]")
-        raw_md = (
-            state.get("raw_markdown", "")
-            if isinstance(state, dict)
-            else getattr(state, "raw_markdown", "")
-        )
-        head = (raw_md or "")[:DOC_TYPE_SCAN_CHARS]
+    raw_md = (
+        state.get("raw_markdown", "")
+        if isinstance(state, dict)
+        else getattr(state, "raw_markdown", "")
+    )
+    head = (raw_md or "")[:DOC_TYPE_SCAN_CHARS]
 
-        for doc_type in DOC_TYPE_PRIORITY:
-            for pattern in DOC_TYPE_PATTERNS[doc_type]:
-                if pattern.search(head):
-                    logger.info("[classifier] Detected doc_type=%s", doc_type)
-                    return {"doc_type": doc_type}
+    for doc_type in DOC_TYPE_PRIORITY:
+        for pattern in DOC_TYPE_PATTERNS[doc_type]:
+            if pattern.search(head):
+                logger.info("[classifier] Detected doc_type=%s", doc_type)
+                return {"doc_type": doc_type}
 
-        logger.info("[classifier] No match found, defaulting to %s", DEFAULT_DOC_TYPE)
-        return {"doc_type": DEFAULT_DOC_TYPE}
-    except Exception as e:
-        print(f"[error][node][classifier_node] {str(e)}")
-        raise e
+    logger.info("[classifier] No match found, defaulting to %s", DEFAULT_DOC_TYPE)
+    return {"doc_type": DEFAULT_DOC_TYPE}

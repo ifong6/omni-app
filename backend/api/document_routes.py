@@ -1,13 +1,12 @@
 """
-Document API controller.
+Document API routes.
 
 Provides CRUD endpoints for saved/converted documents stored in Supabase.
-NOTE: This blueprint is NOT registered in the Flask app yet.
 """
 import os
+from uuid import UUID
 from flask import Blueprint, request, jsonify
 from feature.template_engine.load.repositories.repo_client import SupabaseDB
-from api.utils import is_valid_uuid
 
 document_bp = Blueprint("document", __name__, url_prefix="/api")
 
@@ -44,6 +43,14 @@ def _ensure_table(db: SupabaseDB):
         );
     """, fetch_results=False)
     _table_ensured = True
+
+
+def _is_valid_uuid(value: str) -> bool:
+    try:
+        UUID(value)
+        return True
+    except (ValueError, TypeError):
+        return False
 
 
 # ── List documents ────────────────────────────────────────────────────────────
@@ -91,7 +98,7 @@ def list_documents():
 
 @document_bp.route("/documents/<document_id>", methods=["GET"])
 def get_document(document_id: str):
-    if not is_valid_uuid(document_id):
+    if not _is_valid_uuid(document_id):
         return jsonify({"error": "Invalid document ID"}), 400
 
     try:
@@ -129,7 +136,7 @@ def create_document():
         return jsonify({"error": "user_id is required"}), 400
 
     template_id = body.get("template_id") or None
-    if template_id and not is_valid_uuid(template_id):
+    if template_id and not _is_valid_uuid(template_id):
         template_id = None
 
     data = {
@@ -160,7 +167,7 @@ def create_document():
 
 @document_bp.route("/documents/<document_id>", methods=["DELETE"])
 def delete_document(document_id: str):
-    if not is_valid_uuid(document_id):
+    if not _is_valid_uuid(document_id):
         return jsonify({"error": "Invalid document ID"}), 400
 
     try:

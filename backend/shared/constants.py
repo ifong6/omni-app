@@ -1,3 +1,9 @@
+"""
+Shared Constants
+
+Central location for all enum values and constants used across the application.
+These values match the database schema enums.
+"""
 import os
 from typing import List, Dict, Set
 
@@ -59,9 +65,8 @@ API_TIMEOUT_SECONDS: int = 30
 # External Service Configuration
 # =============================================================================
 
-# LlamaCloud SDK currently accepts `tier`, not `parse_mode`.
-# We keep the requested parse mode as source-of-truth and map to the SDK tier.
-LLAMAPARSE_PARSE_MODE: str = "parse_document_with_agent"
+LLAMAPARSE_DEFAULT_TIER: str = os.getenv("LLAMAPARSE_MODE", "agentic").strip().lower()
+LLAMAPARSE_VALID_TIERS: Set[str] = {"agentic", "agentic_plus", "cost_effective", "fast"}
 
 LOGO_CLASSIFY_MODEL: str = os.getenv("LOGO_CLASSIFY_MODEL", "openai/gpt-4o-mini")
 OPENROUTER_API_URL: str = os.getenv(

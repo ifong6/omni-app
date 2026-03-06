@@ -12,6 +12,10 @@ from langgraph.errors import GraphInterrupt
 from ..utils.exceptions import InterruptException
 
 # Worker flows — populated as agents are implemented
+<<<<<<< feature/core_orchestrator_agent
+WORKER_FLOWS: dict = {}
+WORKER_RESUME_FLOWS: dict = {}
+=======
 from finance_agent.graph.finance_agent_flow import finance_agent_flow, resume_agent
 
 WORKER_FLOWS: dict = {
@@ -20,6 +24,7 @@ WORKER_FLOWS: dict = {
 WORKER_RESUME_FLOWS: dict = {
     "finance_agent": resume_agent,
 }
+>>>>>>> local
 
 
 
@@ -33,102 +38,93 @@ def orchestrator_agent_node(state: AgentOrchestratorState):
     - Routes to: validator (static edge)
     - Special: Can interrupt() for human feedback
     """
-    try:
-        print("[invoke][node][orchestrator_agent_node]")
-        agents = getattr(state, "identified_agents", []) or []
-        if not agents:
-            return {
-                "agent_responses_summary": {},
-                "routed_agents": [],
-                "no_subagent_needed": True,
-            }
+    print(f"[AGENT ORCHESTRATOR_INVOKE][orchestrator_agent_node]")
+    agents = getattr(state, "identified_agents", []) or []
+    if not agents: return {
+        "agent_responses_summary": {},
+        "routed_agents": [],
+        "no_subagent_needed": True,
+    }
 
-        print(f"  [DEBUG] Found {agents} to delegate to")
+    print(f"  [DEBUG] Found {agents} to delegate to")
 
-        agent_payloads = []
-        for agent_type in agents:
-            payload = {
-                "user_input": state.user_input,
-                "agent_type": agent_type,
-                "session_id": state.session_id
-            }
-            agent_payloads.append((agent_type, payload))
+    agent_payloads = []
+    for agent_type in agents:
+        payload = {
+            "user_input": state.user_input,
+            "agent_type": agent_type,
+            "session_id": state.session_id
+        }
+        agent_payloads.append((agent_type, payload))
 
-        agent_responses = {}
+    agent_responses = {}
 
-        with ThreadPoolExecutor() as executor:
-            future_to_agent = {
-                executor.submit(call_worker_agent, payload): agent_type
-                for agent_type, payload in agent_payloads
-            }
+    with ThreadPoolExecutor() as executor:
+        future_to_agent = {
+            executor.submit(call_worker_agent, payload): agent_type
+            for agent_type, payload in agent_payloads
+        }
 
-            for future in as_completed(future_to_agent):
-                agent_type = future_to_agent[future]
+        for future in as_completed(future_to_agent):
+            agent_type = future_to_agent[future]
 
-                try:
-                    # 1. Get result from Worker Thread
-                    # If worker raises InterruptException, it happens here.
-                    response = future.result(timeout=60000)
+            try:
+                # 1. Get result from Worker Thread
+                # If worker raises InterruptException, it happens here.
+                response = future.result(timeout=60000)
 
-                    # SCENARIO A: Worker returned a Dict (Manual return)
-                    if isinstance(response, dict) and response.get("status") == "interrupt":
-                        print(f"  [DEBUG] Dictionary Interrupt detected from {agent_type}")
-                        response = process_interrupt_and_resume(state, agent_type, response.get("result", {}))
+                # SCENARIO A: Worker returned a Dict (Manual return)
+                if isinstance(response, dict) and response.get("status") == "interrupt":
+                    print(f"  [DEBUG] ⏸️ Dictionary Interrupt detected from {agent_type}")
+                    response = process_interrupt_and_resume(state, agent_type, response.get("result", {}))
 
-                    agent_responses[agent_type] = response
-                    print(f"  [DEBUG] Successfully processed response from {agent_type}")
+                agent_responses[agent_type] = response
+                print(f"  [DEBUG] ✓ Successfully processed response from {agent_type}")
 
-                # ---------------------------------------------------------
-                # SCENARIO B: Worker raised Custom InterruptException
-                # ---------------------------------------------------------
-                except InterruptException as e:
-                    print(f"  [DEBUG] Custom InterruptException caught from {agent_type}")
-                    # Extract value
-                    val = getattr(e, "value", str(e))
-                    # Trigger Agent Orchestrator Interrupt
-                    agent_responses[agent_type] = process_interrupt_and_resume(state, agent_type, val)
+            # ---------------------------------------------------------
+            # SCENARIO B: Worker raised Custom InterruptException
+            # ---------------------------------------------------------
+            except InterruptException as e:
+                print(f"  [DEBUG] ⏸️ Custom InterruptException caught from {agent_type}")
+                # Extract value
+                val = getattr(e, 'value', str(e))
+                # Trigger Agent Orchestrator Interrupt
+                agent_responses[agent_type] = process_interrupt_and_resume(state, agent_type, val)
 
-                # ---------------------------------------------------------
-                # SCENARIO C: Native GraphInterrupt
-                # ---------------------------------------------------------
-                except GraphInterrupt as e:
-                    # If process_interrupt_and_resume() called interrupt(), it raises this exception.
-                    # We must re-raise it so LangGraph Agent Orchestrator knows to stop.
-                    print("  [DEBUG] Bubbling up Native GraphInterrupt from Orchestrator")
+            # ---------------------------------------------------------
+            # SCENARIO C: Native GraphInterrupt
+            # ---------------------------------------------------------
+            except GraphInterrupt as e:
+                # 🚨 CRITICAL:
+                # If process_interrupt_and_resume() called interrupt(), it raises this exception.
+                # We MUST re-raise it so LangGraph Agent Orchestrator knows to stop.
+                # If we swallow this, the graph continues running!
+                print(f"  [DEBUG] ⬆️ Bubbling up Native GraphInterrupt from Orchestrator")
+                raise e
+
+            # ---------------------------------------------------------
+            # Generic Error Handling
+            # ---------------------------------------------------------
+            except Exception as e:
+                # Safety check: Is this actually a GraphInterrupt disguised?
+                if type(e).__name__ == "GraphInterrupt":
+                    print(f"  [DEBUG] ⬆️ Bubbling up Native GraphInterrupt (via generic catch)")
                     raise e
 
-                # ---------------------------------------------------------
-                # Generic Error Handling
-                # ---------------------------------------------------------
-                except Exception as e:
-                    # Safety check: Is this actually a GraphInterrupt disguised?
-                    if type(e).__name__ == "GraphInterrupt":
-                        print("  [DEBUG] Bubbling up Native GraphInterrupt (via generic catch)")
-                        raise e
+                # Handle actual errors
+                print(f"  [DEBUG] ⚠️ Generic Exception: {e}")
+                agent_responses[agent_type] = {
+                    "status": "error", "message": f"Worker failed: {str(e)}"
+                }
 
-                    # Handle actual errors
-                    print(f"  [DEBUG] Generic Exception: {e}")
-                    agent_responses[agent_type] = {
-                        "status": "error", "message": f"Worker failed: {str(e)}"
-                    }
+    print("  [DEBUG] All parallel agent calls completed")
 
-        print("  [DEBUG] All parallel agent calls completed")
-
-        # Pass full responses (preserve status for aggregation)
-        return {
-            "agent_responses_summary": agent_responses,
-            "routed_agents": agents,
-            "no_subagent_needed": False,
-        }
-    except GraphInterrupt:
-        raise
-    except Exception as e:
-        print(f"[error][node][orchestrator_agent_node] {str(e)}")
-        return {
-            "agent_responses_summary": {},
-            "routed_agents": [],
-            "no_subagent_needed": True,
-        }
+    # Pass full responses (preserve status for aggregation)
+    return {
+        "agent_responses_summary": agent_responses,
+        "routed_agents": agents,
+        "no_subagent_needed": False,
+    }
 
 
 def process_interrupt_and_resume(state, agent_type, raw_interrupt_value):

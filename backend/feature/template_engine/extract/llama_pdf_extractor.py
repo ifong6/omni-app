@@ -15,7 +15,8 @@ from shared.constants import (
     OPENROUTER_API_URL,
     API_TIMEOUT_SECONDS,
     USER_AGENT,
-    LLAMAPARSE_PARSE_MODE,
+    LLAMAPARSE_DEFAULT_TIER,
+    LLAMAPARSE_VALID_TIERS,
 )
 
 logger = logging.getLogger(__name__)
@@ -24,11 +25,10 @@ logger = logging.getLogger(__name__)
 IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".svg"}
 
 try:
-    from llama_cloud_services import LlamaParse, LlamaExtract
+    from llama_cloud import LlamaCloud
     LLAMACLOUD_AVAILABLE = True
 except ImportError:
-    LlamaParse = None
-    LlamaExtract = None
+    LlamaCloud = None
     LLAMACLOUD_AVAILABLE = False
 
 class LlamaPDFParser(IPDFParser):
@@ -293,7 +293,7 @@ class LlamaPDFParser(IPDFParser):
            do NOT rearrange the reading order.
     """
 
-    VALID_TIERS = {"agentic", "agentic_plus", "cost_effective", "fast"}
+    VALID_TIERS = LLAMAPARSE_VALID_TIERS
 
     def __init__(self):
         self.llamacloud_available = LLAMACLOUD_AVAILABLE
@@ -314,7 +314,7 @@ class LlamaPDFParser(IPDFParser):
 
         if not self.llamacloud_available:
             raise RuntimeError(
-                "LlamaCloud SDK is not installed. Install it with: pip install llama-cloud-services"
+                "LlamaCloud SDK is not installed. Install it with: pip install llama-cloud"
             )
 
         # 1. Get structured markdown/HTML + embedded images from LlamaCloud (single API call)
@@ -359,9 +359,8 @@ class LlamaPDFParser(IPDFParser):
         api_key = os.environ.get("LLAMA_CLOUD_API_KEY")
         if not api_key: raise RuntimeError("LLAMA_CLOUD_API_KEY must be set.")
 
-        if LlamaParse is None:
-            raise RuntimeError("LlamaCloud SDK is not installed. Install it with: pip install llama-cloud-services")
-        client = LlamaParse(api_key=api_key, result_type="markdown")
+        tier = self._resolve_tier()
+        client = LlamaCloud(api_key=api_key)
 
         is_image = pdf_path.suffix.lower() in IMAGE_EXTENSIONS
         guidance = self._build_prompt(doc_type, is_image=is_image)
@@ -369,11 +368,25 @@ class LlamaPDFParser(IPDFParser):
             logger.info(f"Image file detected ({pdf_path.suffix}), using image-specific prompt supplement")
         logger.info(f"Using {doc_type}-specific extraction prompt")
 
-        # llama-cloud-services exposes .parse(file_path, parsing_instruction=...)
-        result = client.parse(
-            str(pdf_path),
-            parsing_instruction=guidance,
-        )
+        output_options = {
+            "markdown": {
+                "tables": {"output_tables_as_markdown": False}  # Get raw HTML tables for visual fidelity
+            },
+            "images_to_save": ["embedded"],  # Extract embedded images (logos, icons, etc.)
+        }
+
+        with open(pdf_path, "rb") as f:
+            # SDK v1.x uses agentic_options.custom_prompt for instructions
+            result = client.parsing.parse(
+                tier=tier,
+                version="latest",
+                upload_file=f,
+                expand=["markdown", "images_content_metadata"],  # Text + images in one call
+                output_options=output_options,
+                agentic_options={
+                    "custom_prompt": guidance
+                }
+            )
 
         md = self._coerce_result_to_markdown(result)
         if not md: raise RuntimeError("No markdown content returned from LlamaCloud.")
@@ -670,18 +683,13 @@ class LlamaPDFParser(IPDFParser):
             return None
 
     def _resolve_tier(self) -> str:
-        tier = "agentic" if LLAMAPARSE_PARSE_MODE == "parse_document_with_agent" else "agentic"
+        tier = LLAMAPARSE_DEFAULT_TIER
         return tier if tier in self.VALID_TIERS else "agentic"
 
     def extract_json_only(self, pdf_path: Path, schema: List[Dict]) -> Dict[str, Any]:
         api_key = os.environ.get("LLAMA_CLOUD_API_KEY")
-        if LlamaExtract is None:
-            raise RuntimeError("LlamaCloud SDK is not installed. Install it with: pip install llama-cloud-services")
-        client = LlamaExtract(api_key=api_key)
+        client = LlamaCloud(api_key=api_key)
         extraction_schema = {f.get("key"): {"type": "string"} for f in schema if f.get("key")}
-        result = client.extract(str(pdf_path), schema=extraction_schema)
-        if hasattr(result, "data"):
-            return dict(result.data)
-        if isinstance(result, dict):
-            return dict(result)
-        return {}
+        with open(pdf_path, "rb") as file:
+            result = client.extraction.extract(upload_file=file, schema=extraction_schema)
+        return dict(result.data) if hasattr(result, "data") else {}

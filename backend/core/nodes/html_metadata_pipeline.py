@@ -47,19 +47,19 @@ def html_metadata_extract_node(state: AgentOrchestratorState) -> dict:
     - Reads: document_html
     - Writes: agent1_metadata
     """
-    try:
-        print("[invoke][node][html_metadata_extract_node]")
-        if not state.document_html:
-            print("  [WARN] No document_html found on state; skipping extraction.")
-            return {}
+    print("[AGENT ORCHESTRATOR_INVOKE][html_metadata_extract_node]")
 
-        system_prompt = (
-            "You are AGENT 1 in a document-processing pipeline. "
-            "Your task is to extract structured metadata from HTML that was rendered from a PDF. "
-            "Return ONLY a JSON object that matches the given schema, with no extra text."
-        )
+    if not state.document_html:
+        print("  [WARN] No document_html found on state; skipping extraction.")
+        return {}
 
-        user_prompt = f"""
+    system_prompt = (
+        "You are AGENT 1 in a document-processing pipeline. "
+        "Your task is to extract structured metadata from HTML that was rendered from a PDF. "
+        "Return ONLY a JSON object that matches the given schema, with no extra text."
+    )
+
+    user_prompt = f"""
 Extract the following fields from this quotation-like HTML document.
 
 Rules:
@@ -86,7 +86,9 @@ HTML content:
 {state.document_html}
 """
 
-        prompt = f"{system_prompt}\n\n{user_prompt}"
+    prompt = f"{system_prompt}\n\n{user_prompt}"
+
+    try:
         parsed = invoke_llm(prompt, Agent1MetadataOutput)
         metadata_dict = parsed.model_dump()
         print("  [DEBUG] Extracted metadata keys:", list(k for k, v in metadata_dict.items() if v is not None))
@@ -95,7 +97,7 @@ HTML content:
             "agent1_metadata": metadata_dict,
         }
     except Exception as e:
-        print(f"[error][node][html_metadata_extract_node] {str(e)}")
+        print(f"  [ERROR] html_metadata_extract_node: {e}")
         return {
             "agent1_metadata": {
                 "error": str(e),
@@ -114,35 +116,32 @@ def html_metadata_clean_customer_node(state: AgentOrchestratorState) -> dict:
     Anything relating to the customer is cleared or replaced with placeholders,
     while non-personal business metadata is kept.
     """
-    try:
-        print("[invoke][node][html_metadata_clean_customer_node]")
-        if not state.agent1_metadata:
-            print("  [WARN] No agent1_metadata found on state; nothing to sanitize.")
-            return {}
+    print("[AGENT ORCHESTRATOR_INVOKE][html_metadata_clean_customer_node]")
 
-        sanitized = deepcopy(state.agent1_metadata)
-
-        # Remove or mask customer-related fields at the top level
-        for key in ["customer", "customer_name", "customer_address", "customer_email", "customer_phone"]:
-            if key in sanitized:
-                sanitized[key] = None
-
-        # If 'project' might contain PII, you can choose to mask it instead of dropping.
-        project = sanitized.get("project")
-        if isinstance(project, dict):
-            for field in ["name", "customer_reference"]:
-                if field in project:
-                    project[field] = "[REDACTED]"
-            sanitized["project"] = project
-
-        print("  [DEBUG] Sanitized metadata keys:", list(sanitized.keys()))
-
-        return {
-            "metadata_sanitized": sanitized,
-        }
-    except Exception as e:
-        print(f"[error][node][html_metadata_clean_customer_node] {str(e)}")
+    if not state.agent1_metadata:
+        print("  [WARN] No agent1_metadata found on state; nothing to sanitize.")
         return {}
+
+    sanitized = deepcopy(state.agent1_metadata)
+
+    # Remove or mask customer-related fields at the top level
+    for key in ["customer", "customer_name", "customer_address", "customer_email", "customer_phone"]:
+        if key in sanitized:
+            sanitized[key] = None
+
+    # If 'project' might contain PII, you can choose to mask it instead of dropping.
+    project = sanitized.get("project")
+    if isinstance(project, dict):
+        for field in ["name", "customer_reference"]:
+            if field in project:
+                project[field] = "[REDACTED]"
+        sanitized["project"] = project
+
+    print("  [DEBUG] Sanitized metadata keys:", list(sanitized.keys()))
+
+    return {
+        "metadata_sanitized": sanitized,
+    }
 
 
 def html_metadata_critique_node(state: AgentOrchestratorState) -> dict:
@@ -159,18 +158,18 @@ def html_metadata_critique_node(state: AgentOrchestratorState) -> dict:
     2) Compare that independent view against agent1_metadata.
     3) Produce a critique report (missing fields, conflicts, scores, and an optional merged view).
     """
-    try:
-        print("[invoke][node][html_metadata_critique_node]")
-        if not state.document_html or not state.agent1_metadata:
-            print("  [WARN] Missing document_html or agent1_metadata; cannot critique.")
-            return {}
+    print("[AGENT ORCHESTRATOR_INVOKE][html_metadata_critique_node]")
 
-        system_prompt = (
-            "You are LLM Node 2 in a document-processing pipeline. "
-            "You act as an independent reviewer and critic of AGENT 1's metadata extraction."
-        )
+    if not state.document_html or not state.agent1_metadata:
+        print("  [WARN] Missing document_html or agent1_metadata; cannot critique.")
+        return {}
 
-        user_prompt = f"""
+    system_prompt = (
+        "You are LLM Node 2 in a document-processing pipeline. "
+        "You act as an independent reviewer and critic of AGENT 1's metadata extraction."
+    )
+
+    user_prompt = f"""
 You will:
 1) Read the same HTML document that AGENT 1 saw.
 2) Read AGENT 1's JSON metadata output.
@@ -197,7 +196,9 @@ AGENT 1 metadata JSON:
 {state.agent1_metadata}
 """
 
-        prompt = f"{system_prompt}\n\n{user_prompt}"
+    prompt = f"{system_prompt}\n\n{user_prompt}"
+
+    try:
         parsed = invoke_llm(prompt, MetadataCritiqueOutput)
         critique_dict = parsed.model_dump()
         print("  [DEBUG] Critique keys:", list(critique_dict.keys()))
@@ -206,9 +207,10 @@ AGENT 1 metadata JSON:
             "metadata_critique": critique_dict,
         }
     except Exception as e:
-        print(f"[error][node][html_metadata_critique_node] {str(e)}")
+        print(f"  [ERROR] html_metadata_critique_node: {e}")
         return {
             "metadata_critique": {
                 "error": str(e),
             }
         }
+

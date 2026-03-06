@@ -12,9 +12,11 @@ def intent_analyzer_node(state: AgentOrchestratorState):
     - Writes: intents, messages, [early exit: final_response, routed_agents, no_subagent_needed]
     - Routes to: knowledge_agent | agent_classifier | response_generator
     """
+    print("[AGENT ORCHESTRATOR_INVOKE][intent_analyzer_node]")
+
+    print(f"  [DEBUG] User input: {state.user_input}")
+    
     try:
-        print("[invoke][node][intent_analyzer_node]")
-        print(f"  [DEBUG] User input: {state.user_input}")
         prompt = INTENT_ANALYZER_PROMPT_TEMPLATE.format(
             user_input=state.user_input
         )
@@ -49,9 +51,10 @@ def intent_analyzer_node(state: AgentOrchestratorState):
             "intents": intents,
             "messages": messages,
         }
-
+    
     except Exception as e:
-        print(f"[error][node][intent_analyzer_node] {str(e)}")
+        print(f"  [ERROR] intent_analyzer_node: {str(e)}")
+    
         return {
             "messages": [{"type": "ai", "content": f"Error: {str(e)}"}],
         }

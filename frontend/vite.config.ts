@@ -5,7 +5,7 @@ import path from 'path'
 
 export default defineConfig({
   // Allow env files in repo root (parent folder) too.
-  // This lets you keep a single `.env` at the workspace root.
+  // This lets you keep a single `.env.local` at the workspace root.
   envDir: path.resolve(__dirname, '..'),
   plugins: [
     react(),

@@ -15,7 +15,8 @@ from shared.constants import (
     OPENROUTER_API_URL,
     API_TIMEOUT_SECONDS,
     USER_AGENT,
-    LLAMAPARSE_PARSE_MODE,
+    LLAMAPARSE_DEFAULT_TIER,
+    LLAMAPARSE_VALID_TIERS,
 )
 
 logger = logging.getLogger(__name__)
@@ -24,11 +25,10 @@ logger = logging.getLogger(__name__)
 IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".svg"}
 
 try:
-    from llama_cloud_services import LlamaParse, LlamaExtract
+    from llama_cloud import LlamaCloud
     LLAMACLOUD_AVAILABLE = True
 except ImportError:
-    LlamaParse = None
-    LlamaExtract = None
+    LlamaCloud = None
     LLAMACLOUD_AVAILABLE = False
 
 class LlamaPDFParser(IPDFParser):
@@ -92,7 +92,7 @@ class LlamaPDFParser(IPDFParser):
            do NOT rearrange the reading order.
     """
 
-    VALID_TIERS = {"agentic", "agentic_plus", "cost_effective", "fast"}
+    VALID_TIERS = LLAMAPARSE_VALID_TIERS
 
     def __init__(self):
         self.llamacloud_available = LLAMACLOUD_AVAILABLE
@@ -113,7 +113,7 @@ class LlamaPDFParser(IPDFParser):
 
         if not self.llamacloud_available:
             raise RuntimeError(
-                "LlamaCloud SDK is not installed. Install it with: pip install llama-cloud-services"
+                "LlamaCloud SDK is not installed. Install it with: pip install llama-cloud"
             )
 
         # 1. Get structured markdown/HTML + embedded images from LlamaCloud (single API call)
@@ -159,8 +159,6 @@ class LlamaPDFParser(IPDFParser):
         if not api_key: raise RuntimeError("LLAMA_CLOUD_API_KEY must be set.")
 
         tier = self._resolve_tier()
-        if LlamaCloud is None:
-            raise RuntimeError("LlamaCloud SDK is not installed. Install it with: pip install llama-cloud-services")
         client = LlamaCloud(api_key=api_key)
 
         is_image = pdf_path.suffix.lower() in IMAGE_EXTENSIONS
@@ -484,13 +482,11 @@ class LlamaPDFParser(IPDFParser):
             return None
 
     def _resolve_tier(self) -> str:
-        tier = "agentic" if LLAMAPARSE_PARSE_MODE == "parse_document_with_agent" else "agentic"
+        tier = LLAMAPARSE_DEFAULT_TIER
         return tier if tier in self.VALID_TIERS else "agentic"
 
     def extract_json_only(self, pdf_path: Path, schema: List[Dict]) -> Dict[str, Any]:
         api_key = os.environ.get("LLAMA_CLOUD_API_KEY")
-        if LlamaCloud is None:
-            raise RuntimeError("LlamaCloud SDK is not installed. Install it with: pip install llama-cloud-services")
         client = LlamaCloud(api_key=api_key)
         extraction_schema = {f.get("key"): {"type": "string"} for f in schema if f.get("key")}
         with open(pdf_path, "rb") as file:
