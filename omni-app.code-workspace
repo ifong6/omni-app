@@ -7,6 +7,9 @@
 		{
 			"name": "omnigence-ai",
 			"path": "../omnigence-ai"
+		},
+		{
+			"path": "../signature_pad-master"
 		}
 	],
 	"settings": {}

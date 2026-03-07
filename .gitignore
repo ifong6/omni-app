@@ -51,3 +51,7 @@ tests/
 /timson_tests
 **/timson_tests/
 timson_tests/
+
+# Local storage/cache
+storage/
+frontend/storage/
