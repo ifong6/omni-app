@@ -1,3 +1,4 @@
+from enum import Enum
 from typing import List, Optional, Any, Dict
 from pydantic import BaseModel, Field
 
@@ -96,3 +97,56 @@ class ClaudeRefineOutput(BaseModel):
 class ClaudeTemplatizeOutput(BaseModel):
     template_jsx: str = Field(description="Reusable React component with props")
     props_schema: Dict[str, Any] = Field(description="JSON schema describing the props structure")
+
+
+# --- Layer 5: Signature Classification ---
+
+class SignaturePattern(str, Enum):
+    """The 5 known signature layout patterns in business documents."""
+    SINGLE_AUTHORIZATION = "single_authorization"
+    DUAL_SIGNATURE = "dual_signature"
+    MULTI_STEP_APPROVAL = "multi_step_approval"
+    CUSTOMER_ACCEPTANCE = "customer_acceptance"
+    SIGNATURE_TABLE = "signature_table"
+
+
+class SignatureFieldInfo(BaseModel):
+    """A single signature field extracted from the footer."""
+    field_key: str = Field(
+        description="Unique snake_case key ending with '_signature', e.g. 'customer_signature'"
+    )
+    label: str = Field(
+        description="Display label exactly as in the document, e.g. '客戶簽署', 'Prepared By'"
+    )
+    role: str = Field(
+        description="Semantic role: company, customer, prepared, checked, approved, received, or other"
+    )
+    has_name_line: bool = Field(
+        default=True,
+        description="Whether this block includes a name line below the signature"
+    )
+    has_date_line: bool = Field(
+        default=False,
+        description="Whether this block includes a date line"
+    )
+
+
+class SignatureClassification(BaseModel):
+    """Structured output from the signature classifier LLM call."""
+    pattern: SignaturePattern = Field(
+        description="Which of the 5 signature patterns best matches the footer section"
+    )
+    fields: List[SignatureFieldInfo] = Field(
+        description="Ordered list of signature fields found, left-to-right or top-to-bottom"
+    )
+    reasoning: str = Field(
+        description="Brief explanation of why this pattern was chosen"
+    )
+    has_company_stamp: bool = Field(
+        default=False,
+        description="Whether the footer contains a company stamp/seal that should be stripped"
+    )
+    footer_extras: Optional[str] = Field(
+        default=None,
+        description="Non-signature footer content to preserve (bank details, contact info) as raw JSX"
+    )

@@ -222,7 +222,10 @@ def post_process_template_payload(
         "Checked By",
         "Received By",
     )
-    if any(marker in template_jsx for marker in sig_markers):
+    # Skip flex enforcement if CSS Grid is already used for signature layout
+    # (e.g. from the step 7.5 signature normalizer)
+    has_grid_footer = "gridTemplateColumns" in template_jsx
+    if any(marker in template_jsx for marker in sig_markers) and not has_grid_footer:
 
         def ensure_flex(match: re.Match) -> str:
             classes = match.group(1)

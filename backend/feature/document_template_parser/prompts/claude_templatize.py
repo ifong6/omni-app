@@ -186,42 +186,32 @@ PRESERVE_ORIGINAL_CONTENT_SECTION = """
 """
 
 WATERMARK_PRESERVATION_SECTION = """
-      ### 8. WATERMARK — MUST PRESERVE EXACTLY
-      - The watermark overlay element (absolute positioned, low opacity) MUST be kept exactly as-is.
-      - Do NOT remove, move, or change opacity/rotation/color of the watermark.
-      - The outermost container MUST retain `relative` positioning.
-      - Keep `pointer-events-none`, `overflow-hidden`, `z-index`, rotation, and font size exactly as in the source JSX.
+      ### 8. WATERMARK — REMOVE
+      - If the source JSX contains a watermark overlay element (absolute positioned, low opacity,
+        with text like "DRAFT", "COPY", "SAMPLE", or decorative watermarks), REMOVE the entire
+        watermark `<div>` from the output.
+      - The outermost container should still use `relative` positioning (other elements may need it).
+      - Do NOT keep any `pointer-events-none` watermark overlays.
 """
 
 SIGNATURE_LAYOUT_SECTION = """
-      ### 9. SIGNATURE SECTION — FLEXBOX HORIZONTAL ALIGNMENT
-      - Signature sections MUST stay on one horizontal row using flexbox.
-      - Keep the `flex justify-between` (or equivalent) container exactly as-is.
-      - Each signature block uses `flex-1` for equal width — DO NOT change this.
-      - **Label position is ALWAYS below the underline** — structure: `[border-b underline] → [label text]`.
-      - NEVER stack signature blocks vertically — they must always be side-by-side.
+      ### 9. SIGNATURE SECTION — PRESERVE STRUCTURE
+      - Keep the signature section inside a `<footer>` tag.
+      - Preserve the labels and overall structure of signature blocks.
+      - Do NOT rearrange, re-layout, or change the order of signature blocks.
+      - The final signature layout will be handled by a downstream post-processing step.
 """
 
 SIGNATURE_PAD_SECTION = """
-      ### 10. SIGNATURE FIELDS
-      - Do NOT output raw `<canvas>` signature markup.
-      - Do NOT use hardcoded IDs such as `signature-pad` or `clear`.
-      - **Only convert EMPTY signature placeholders** into signature field markers.
-        An empty placeholder is a `<div>` with just a border-bottom line and no children
-        or only whitespace. Add `data-signature-field` and `data-signature-label=""` to it.
-      - **Do NOT convert signature areas that have child elements** (stamps, SVGs, images,
-        or other overlaid content). If a signature underline `<div>` has absolute-positioned
-        children (e.g. a company stamp or SVG stroke), keep the entire structure exactly as-is.
-        Only add `data-signature-field` to the empty underline `<div>` itself, not to the parent.
+      ### 10. SIGNATURE FIELDS — STRIP & MARK
+      - **Remove** all company stamps, seals, chop images, SVG strokes, and circular border
+        elements from signature areas. These are company-specific and do not belong in a template.
+      - **Mark** every empty signature line/underline with `data-signature-field="<unique_key>"`.
+        Use descriptive snake_case keys like `prepared_by_signature`, `customer_signature`.
+      - Set `data-signature-label=""` (empty) if the surrounding markup already has a text label.
       - Signature field keys MUST be unique per signature block.
-      - **Do NOT duplicate labels**: If the source JSX already has a label near the signature
-        area (e.g. "客戶簽署", "Authorized Signature"), keep that label as-is and set
-        `data-signature-label=""` (empty).
-      - Preserve the original signature section structure, positioning, and all static visual
-        elements (SVGs, stamps, logos, company seals) EXACTLY as they appear in the source JSX.
-      - If multiple signature blocks exist, preserve their horizontal flex layout exactly.
-      - Never rely on `document.getElementById` inside the generated template.
-      - Never generate imperative DOM setup code for signatures.
+      - Do NOT output raw `<canvas>` elements or imperative DOM code.
+      - Do NOT use hardcoded IDs like `signature-pad` or `clear`.
       - Never import external signature libraries inside the generated template.
       - Signature behavior is provided by the host preview/runtime.
 """

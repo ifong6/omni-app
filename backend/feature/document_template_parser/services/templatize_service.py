@@ -15,6 +15,7 @@ except ImportError:
 from ..prompts.claude_templatize import build_claude_templatize_prompt
 from ..graph.models import ClaudeTemplatizeOutput
 from ..graph.nodes.post_process import post_process_template_payload
+from .signature_normalizer import run_signature_normalize
 from ..config.settings import settings
 
 
@@ -52,9 +53,19 @@ def run_templatize(
         template_jsx=response.template_jsx,
         props_schema=response.props_schema,
     )
-    response = ClaudeTemplatizeOutput(
+
+    # Step 7.5: Classify signature pattern and replace with pre-built template
+    sig_result = run_signature_normalize(
         template_jsx=processed["template_jsx"],
         props_schema=processed["props_schema"],
+        document_type=parsed_data.get("document_type", "unknown"),
+        signers=parsed_data.get("signatures", []),
+        output_dir=output_dir / "7_5_signature" if output_dir else None,
+    )
+
+    response = ClaudeTemplatizeOutput(
+        template_jsx=sig_result["template_jsx"],
+        props_schema=sig_result["props_schema"],
     )
 
     # Persist artifacts
