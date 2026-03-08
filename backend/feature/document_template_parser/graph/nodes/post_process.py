@@ -121,6 +121,13 @@ SIGNATURE_MAP_SCHEMA = {
     "default": {},
 }
 
+LOGO_MAP_SCHEMA = {
+    "type": "object",
+    "description": "Map of logo placeholder keys to image data URLs or external URLs",
+    "additionalProperties": {"type": "string"},
+    "default": {},
+}
+
 
 def _slug_to_field_key(raw_value: str) -> str:
     value = raw_value.strip().lower()
@@ -236,6 +243,28 @@ def _replace_legacy_signature_conditionals(jsx_content: str) -> str:
     return pattern.sub(repl, jsx_content)
 
 
+def _replace_logo_placeholders(jsx_content: str) -> str:
+    """Replace data-logo-placeholder divs with <LogoUploader> components."""
+    pattern = re.compile(
+        r"<div\b(?P<attrs>[^>]*?)data-logo-placeholder=\"(?P<key>[^\"]+)\"(?P<rest>[^>]*?)>"
+        r"(?P<inner>.*?)</div>",
+        flags=re.DOTALL,
+    )
+
+    def repl(match: re.Match) -> str:
+        key = match.group("key")
+        attrs = f'{match.group("attrs")}{match.group("rest")}'
+        class_match = re.search(r'className="([^"]+)"', attrs)
+        class_name = class_match.group(1) if class_match else ""
+        return (
+            f'<LogoUploader fieldKey="{key}"'
+            f'{f' className="{class_name}"' if class_name else ""}'
+            f" props={{props}} setProps={{setProps}} />"
+        )
+
+    return pattern.sub(repl, jsx_content)
+
+
 def normalize_signature_markup(jsx_content: str) -> str:
     jsx_content = _replace_signature_placeholders(jsx_content)
     jsx_content = _replace_legacy_signature_conditionals(jsx_content)
@@ -255,6 +284,13 @@ def ensure_signature_schema(props_schema: Dict[str, Any]) -> Dict[str, Any]:
     if isinstance(required, list):
         props_schema["required"] = [key for key in required if key != "signature_data"]
 
+    return props_schema
+
+
+def ensure_logo_schema(props_schema: Dict[str, Any]) -> Dict[str, Any]:
+    if "properties" not in props_schema:
+        props_schema["properties"] = {}
+    props_schema["properties"]["logo_map"] = dict(LOGO_MAP_SCHEMA)
     return props_schema
 
 
@@ -494,6 +530,10 @@ def post_process_template_payload(
 
     props_schema = ensure_signature_schema(props_schema)
     template_jsx = normalize_signature_markup(template_jsx)
+
+    template_jsx = _replace_logo_placeholders(template_jsx)
+    if "LogoUploader" in template_jsx:
+        props_schema = ensure_logo_schema(props_schema)
 
     template_jsx = template_jsx.replace(
         'className="remarks"', 'className="remarks" style={{ whiteSpace: "pre-wrap" }}'

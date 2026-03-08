@@ -296,6 +296,87 @@ def generate_html_preview(
       );
     }};
 
+    const LogoUploader = ({{
+      fieldKey,
+      props,
+      setProps,
+      className = ""
+    }}) => {{
+      const fileRef = React.useRef(null);
+      const savedUrl = ((props.logo_map || {{}})[fieldKey]) || "";
+      const cleanClass = savedUrl
+        ? className.replace(/border-\S*/g, "").replace(/rounded\S*/g, "").trim()
+        : className;
+
+      const handleFile = (e) => {{
+        const file = e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {{
+          setProps((prev) => ({{
+            ...prev,
+            logo_map: {{
+              ...(prev.logo_map || {{}}),
+              [fieldKey]: reader.result
+            }}
+          }}));
+        }};
+        reader.readAsDataURL(file);
+      }};
+
+      return (
+        <div className={{cleanClass}} style={{{{ position: "relative" }}}}>
+          {{savedUrl ? (
+            <div style={{{{ position: "relative", display: "inline-block" }}}}>
+              <img
+                src={{savedUrl}}
+                alt={{fieldKey}}
+                style={{{{ width: "100%", objectFit: "contain", display: "block" }}}}
+              />
+              {{props.interactive ? (
+                <button
+                  type="button"
+                  onClick={{() => {{
+                    setProps((prev) => {{
+                      const next = {{ ...(prev.logo_map || {{}}) }};
+                      delete next[fieldKey];
+                      return {{ ...prev, logo_map: next }};
+                    }});
+                  }}}}
+                  style={{{{
+                    position: "absolute", top: 2, right: 2,
+                    background: "rgba(0,0,0,0.5)", color: "#fff",
+                    border: "none", borderRadius: "50%", width: 20, height: 20,
+                    fontSize: 12, cursor: "pointer", lineHeight: "18px", textAlign: "center"
+                  }}}}
+                >×</button>
+              ) : null}}
+            </div>
+          ) : (
+            <div
+              onClick={{() => props.interactive && fileRef.current && fileRef.current.click()}}
+              style={{{{
+                width: "100%", height: "100%", minHeight: 48,
+                border: "2px dashed #d1d5db", borderRadius: 6,
+                display: "flex", alignItems: "center", justifyContent: "center",
+                cursor: props.interactive ? "pointer" : "default",
+                color: "#9ca3af", fontSize: 12
+              }}}}
+            >
+              {{props.interactive ? "Click to insert logo" : "Logo"}}
+            </div>
+          )}}
+          <input
+            ref={{fileRef}}
+            type="file"
+            accept="image/*"
+            onChange={{handleFile}}
+            style={{{{ display: "none" }}}}
+          />
+        </div>
+      );
+    }};
+
     const INITIAL_PROPS = {{
 {props_js}
     }};

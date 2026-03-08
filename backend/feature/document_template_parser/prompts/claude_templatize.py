@@ -53,7 +53,7 @@ COMPONENT_ARCHITECTURE_SECTION = """
             </section>
 
             <footer className="mt-auto">
-              {/* Signature blocks (flex horizontal) — interactive SignatureField */}
+              {/* Signature blocks — static for filled signers, SignatureField for empty */}
               {/* Footer contact info — STATIC */}
             </footer>
           </div>
@@ -70,8 +70,13 @@ CONTENT_TYPES_SECTION = """
 
       - **STATIC LABELS (Hardcoded — never from props)**:
         Section headings, field labels ("客戶：", "編號：", "Total:", "Quotation"),
-        Company Name, Company Address, Phone, Email, Logo,
+        Company Name, Company Address, Phone, Email,
         Footer content (registration number, bank details), Watermarks.
+
+      - **LOGO PLACEHOLDERS (Preserve as-is)**:
+        If the source JSX contains a `<div ... data-logo-placeholder="...">` element,
+        keep it exactly as-is. Do NOT remove, replace, or convert it to an `<img>` tag.
+        The post-processing pipeline will convert it to an interactive `<LogoUploader>` component.
 
       - **DATA FIELDS (From props — rendered as plain text, NOT editable)**:
         Derive field names directly from the keys in the **Normalized Data** JSON.
@@ -87,7 +92,7 @@ CONTENT_TYPES_SECTION = """
           wrap in `<input>` / `<textarea>` gated by `props.interactive`.
         - **Terms & Conditions**: Wrap in a controlled `<textarea>` gated by `props.interactive`.
         - **Remarks/Notes**: Wrap in a controlled `<textarea>` gated by `props.interactive`.
-        - **Signature areas**: Use `<SignatureField>` or `data-signature-field` placeholder.
+        - **Signature areas**: Static label + underline for filled signers, `<SignatureField>` for empty signers (see section 10).
 
       - **INTERACTIVE CONTROLS (ONLY for tables)**:
         - "Delete" button (×) per table row, gated by `props.interactive`.
@@ -139,7 +144,7 @@ INTERACTIVE_LOGIC_SECTION = """
       - **Table cells**: Use `<input>` for quantity/unit/unit_price, `<textarea>` for description. Style with `bg-transparent outline-none w-full`. Gate with `props.interactive`.
       - **Table rows**: Add a "Delete" button (×) per row and an "Add Item" button below the table. Gate with `props.interactive`.
       - **Terms & Conditions / Remarks**: Use `<textarea>` with auto-resize. Gate with `props.interactive`.
-      - **Signatures**: Use `<SignatureField>` component (handled separately).
+      - **Signatures**: `<SignatureField>` for empty signers only (see section 10).
 
       **Everything else** (customer name, date, address, quotation number, project name, etc.) is rendered as plain `{props.field}` text — NO `<input>`, NO editing ternary.
 
@@ -215,31 +220,44 @@ WATERMARK_PRESERVATION_SECTION = """
 """
 
 SIGNATURE_LAYOUT_SECTION = """
-      ### 9. SIGNATURE SECTION — PRESERVE LAYOUT AND USE <SignatureField>
+      ### 9. SIGNATURE SECTION — PRESERVE LAYOUT
       - Keep the signature section inside a `<footer>` tag.
       - **PRESERVE** the original footer's layout structure exactly: flex containers,
-        gaps, alignment classes, padding, margin. Do NOT re-layout the signature blocks.
-      - Do NOT rearrange or change the order of signature blocks.
-      - For each signature area (empty underlines, blank lines for signing), output a
-        `<SignatureField>` component instead of a `data-signature-field` div.
+        grid containers, gaps, alignment classes, padding, margin.
+        Do NOT re-layout or rearrange the signature blocks.
       - Keep ALL non-signature footer content (registration numbers, page numbers,
         contact info bars) exactly as they appear in the source JSX.
 """
 
 SIGNATURE_PAD_SECTION = """
-      ### 10. SIGNATURE FIELDS — <SignatureField> COMPONENT
+      ### 10. SIGNATURE FIELDS — CONDITIONAL: STATIC vs INTERACTIVE
       - **Remove** all company stamps, seals, chop images, SVG strokes, and circular
         border elements from signature areas.
-      - **Replace** every empty signature line/underline with:
+      - Check each signer in the Normalized Data `signatures` array. Apply these rules:
+
+        **A. Filled signer** (has a `name` value, e.g. `制单人: 毛颖慧`):
+        Output static text with the name bound to props. NO SignatureField/pad.
         ```jsx
-        <SignatureField fieldKey="prepared_by_signature" label=""
-          props={props} setProps={setProps} />
+        <div>
+          <p className="mb-2">制单人: <span>{props.prepared_by}</span></p>
+          <div className="border-b border-black h-8"></div>
+        </div>
         ```
-      - Use descriptive snake_case `fieldKey` ending with `_signature`.
+
+        **B. Empty signer** (no name, e.g. `审核:`, `审批:`, `厂商核实:`):
+        Output a `<SignatureField>` component for interactive signing.
+        ```jsx
+        <div>
+          <p className="mb-2">审核:</p>
+          <SignatureField fieldKey="reviewed_by_signature" label=""
+            props={props} setProps={setProps} />
+        </div>
+        ```
+
+      - Use descriptive snake_case `fieldKey` ending with `_signature` for each SignatureField.
       - Set `label=""` when surrounding markup already has a text label.
       - Each `fieldKey` MUST be unique.
       - Do NOT output raw `<canvas>` elements or imperative DOM code.
-      - The `<SignatureField>` component is provided by the host runtime.
       - Include `signature_map` in props_schema with type object and default {}.
 """
 
