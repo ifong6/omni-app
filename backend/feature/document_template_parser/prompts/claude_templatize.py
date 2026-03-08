@@ -74,9 +74,13 @@ CONTENT_TYPES_SECTION = """
         Footer content (registration number, bank details), Watermarks.
 
       - **DATA FIELDS (From props — rendered as plain text, NOT editable)**:
-        Customer name, customer address, dates, document numbers, project names, and
-        any other document-specific values. Render as `<span>{props.field_name}</span>`.
-        Do NOT wrap these in `<input>` or add any editing UI.
+        Derive field names directly from the keys in the **Normalized Data** JSON.
+        Every metadata key that represents document-specific data (customer info, dates,
+        document numbers, project names, etc.) becomes a `{props.field_name}` reference.
+        Do NOT invent field names — use the exact keys from the Normalized Data.
+        Render as `<span>{props.field_name}</span>`. Do NOT wrap in `<input>`.
+        The `default` value in the schema for each data field MUST be a `"{{field_name}}"`
+        placeholder marker matching the key name. Do NOT use the original hardcoded value.
 
       - **EDITABLE (Inputs/Textareas — ONLY these sections)**:
         - **Table cells**: Line item fields (description, quantity, unit, unit_price) —
@@ -159,8 +163,13 @@ INTERACTIVE_LOGIC_SECTION = """
 SCHEMA_DEFINITION_SECTION = """
       ### 6. SCHEMA DEFINITION
       The props_schema must include ALL fields referenced in the template, both editable and read-only:
-      - All data fields rendered via `{props.field}` (customer_name, date, quotation_number, etc.) — typed as `string`, with the original hardcoded value as `default`.
-      - `items` array with `quantity` and `unit_price` typed as `number`.
+      - All data fields — use the exact keys from the Normalized Data JSON as prop names.
+        Typed as `string`, with a `"{{key_name}}"` placeholder marker as `default`.
+        Do NOT invent field names or use original hardcoded values as defaults.
+      - `items` array — each item object must use placeholder defaults:
+        `description`: `"{{item_description}}"`, `unit`: `"{{unit}}"`,
+        `quantity`: `0`, `unit_price`: `0`.
+        The default `items` array should contain exactly ONE placeholder item (not the original data).
       - `terms_and_conditions`: string
       - `remarks`: string
       - `interactive`: boolean
@@ -170,9 +179,14 @@ SCHEMA_DEFINITION_SECTION = """
 PRESERVE_ORIGINAL_CONTENT_SECTION = """
       ### 7. TEMPLATE DATA BINDING
 
-      - **All data fields** must reference `props` (e.g. `{props.customer_name}`, `{props.date}`).
+      - **All data fields** must reference `props` using the exact keys from the Normalized Data JSON.
         Do NOT leave any hardcoded document-specific values in the output.
-        The template will be filled with different data each time it is used.
+        Do NOT assume a fixed set of field names — if the document has an invoice number,
+        use `{props.invoice_number}`; if it has a PO number, use `{props.po_number}`.
+        The Normalized Data JSON is the single source of truth for field names.
+        Schema defaults must use `"{{field_name}}"` placeholder markers so users and
+        AI agents can clearly see which fields need filling.
+        For table item text fields, also use placeholder markers. Numeric fields default to `0`.
 
       - Populate `props.terms_and_conditions` with the EXACT text from the source JSX
         as the default value in the schema. Every line and disclaimer must be preserved.

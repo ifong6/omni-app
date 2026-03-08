@@ -3,12 +3,106 @@ Post-process the templatize output with deterministic fixes.
 """
 
 import re
-from typing import Any, Dict
+from typing import Any, Dict, Optional, Set
 
 from ..DocumentState import DocumentState
 
 
+# ---------------------------------------------------------------------------
+# Color sanitizer — strip hallucinated text colors not backed by metadata
+# ---------------------------------------------------------------------------
+
+_NEUTRAL_COLOR_FAMILIES = {"gray", "slate", "zinc", "neutral", "stone", "black", "white"}
+
+# Matches Tailwind text-color classes like text-red-900, but NOT hover:text-red-600
+_TW_TEXT_COLOR_RE = re.compile(
+    r"(?<!:)\btext-(red|orange|amber|yellow|lime|green|emerald|teal|cyan|sky|blue"
+    r"|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3}\b"
+)
+
+# Matches inline JSX color property: color: '#8B0000' or color: 'rgb(139,0,0)' etc.
+_INLINE_COLOR_RE = re.compile(
+    r"""color:\s*['"](?P<val>[^'"]+)['"]\s*,?\s*"""
+)
+
+_NEAR_BLACK_HEX = {"#000", "#000000", "#111", "#111111", "#222", "#222222", "#333", "#333333"}
+
+
+def _extract_allowed_colors(layout_metadata: Optional[Dict[str, Any]]) -> Set[str]:
+    """Collect explicit color values from layout metadata text_blocks."""
+    allowed: Set[str] = set()
+    if not layout_metadata:
+        return allowed
+    for block in layout_metadata.get("text_blocks", []):
+        color = (block.get("style") or {}).get("color")
+        if color:
+            allowed.add(color.lower())
+    return allowed
+
+
+def _is_allowed_color_value(val: str, allowed: Set[str]) -> bool:
+    """Check if an inline color value is allowed (metadata-backed or near-black)."""
+    v = val.strip().lower()
+    if v in allowed:
+        return True
+    if v in _NEAR_BLACK_HEX:
+        return True
+    if v in ("black", "white", "inherit", "currentcolor", "transparent"):
+        return True
+    # rgb(0-50, 0-50, 0-50) → near-black
+    m = re.match(r"rgb\(\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*\)", v)
+    if m and all(int(c) < 51 for c in m.groups()):
+        return True
+    return False
+
+
+def _sanitize_colors(jsx: str, layout_metadata: Optional[Dict[str, Any]]) -> str:
+    """Remove hallucinated text colors not present in layout metadata."""
+    allowed = _extract_allowed_colors(layout_metadata)
+
+    # 1) Strip non-neutral Tailwind text-color classes from className attributes.
+    #    Preserve colors that are paired with hover:/focus: variants (interactive UI).
+    def _classname_repl(m: re.Match) -> str:
+        classes = m.group(1).split()
+        if allowed:
+            return m.group(0)  # metadata has explicit colors; keep as-is
+
+        # Collect color families used in hover/focus pseudo-classes
+        ui_families: Set[str] = set()
+        for cls in classes:
+            if ":" in cls:
+                unprefixed = cls.split(":", 1)[1]
+                tw_m = _TW_TEXT_COLOR_RE.match(unprefixed)
+                if tw_m:
+                    ui_families.add(tw_m.group(1))
+
+        filtered = []
+        for cls in classes:
+            tw_m = _TW_TEXT_COLOR_RE.match(cls)
+            if tw_m and tw_m.group(1) not in _NEUTRAL_COLOR_FAMILIES:
+                if tw_m.group(1) in ui_families:
+                    filtered.append(cls)  # keep — paired with hover/focus variant
+                # else: strip hallucinated color
+            else:
+                filtered.append(cls)
+        return 'className="' + " ".join(filtered) + '"'
+
+    jsx = re.sub(r'className="([^"]*)"', _classname_repl, jsx)
+
+    # 2) Strip non-allowed inline color styles from JSX style objects
+    def _inline_repl(m: re.Match) -> str:
+        val = m.group("val")
+        if _is_allowed_color_value(val, allowed):
+            return m.group(0)
+        return ""
+
+    jsx = _INLINE_COLOR_RE.sub(_inline_repl, jsx)
+
+    return jsx
+
+
 FORMAT_CURRENCY_HELPER = """  const formatCurrency = (amount) => {
+    if (!amount || Number(amount) === 0) return '\u2014';
     return '$' + Number(amount).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   };"""
 
@@ -165,32 +259,51 @@ def ensure_signature_schema(props_schema: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def post_process_template_payload(
-    template_jsx: str, props_schema: Dict[str, Any]
+    template_jsx: str,
+    props_schema: Dict[str, Any],
+    layout_metadata: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     template_jsx = template_jsx or ""
     props_schema = props_schema or {}
 
+    # Strip hallucinated colors before any other transforms
+    template_jsx = _sanitize_colors(template_jsx, layout_metadata)
+
     # Always replace any existing formatCurrency definition with the known-good
     # helper.  Models often produce broken implementations (recursive self-calls,
     # template-literal corruption, etc.).
-    template_jsx = re.sub(
-        r"  const formatCurrency\s*=\s*\([^)]*\)\s*=>[\s\S]*?;\n",
-        FORMAT_CURRENCY_HELPER + "\n",
-        template_jsx,
-        count=1,
-    )
-    # If no definition existed, inject it after the first const ... .reduce(...) line
-    if "formatCurrency" not in template_jsx:
-        lines = template_jsx.split("\n")
-        insert_idx = None
-        for i, line in enumerate(lines):
-            if ".reduce(" in line and "const " in line:
-                insert_idx = i + 1
-                break
-        if insert_idx:
-            lines.insert(insert_idx, "")
-            lines.insert(insert_idx + 1, FORMAT_CURRENCY_HELPER)
-            template_jsx = "\n".join(lines)
+    # Use line-based removal to avoid fragile regex on multi-line function bodies.
+    lines = template_jsx.split("\n")
+    cleaned_lines = []
+    i = 0
+    while i < len(lines):
+        if "const formatCurrency" in lines[i] and "=>" in lines[i]:
+            # Multi-line function: skip until closing `};`
+            if "{" in lines[i] and "};" not in lines[i]:
+                i += 1
+                while i < len(lines) and "};" not in lines[i]:
+                    i += 1
+                i += 1  # skip the `};` line
+            else:
+                i += 1  # single-line arrow function
+        else:
+            cleaned_lines.append(lines[i])
+            i += 1
+    template_jsx = "\n".join(cleaned_lines)
+
+    # Inject the known-good helper right after the component function opening
+    lines = template_jsx.split("\n")
+    injected = False
+    result_lines = []
+    for line in lines:
+        result_lines.append(line)
+        if not injected and "=> {" in line and ("const Template" in line or "props" in line):
+            result_lines.append(FORMAT_CURRENCY_HELPER)
+            injected = True
+    if not injected:
+        # Fallback: inject after the first line
+        result_lines.insert(1, FORMAT_CURRENCY_HELPER)
+    template_jsx = "\n".join(result_lines)
 
     # Rewrite raw currency template literals to use formatCurrency().
     # Skip patterns that already contain "formatCurrency" to prevent

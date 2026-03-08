@@ -52,6 +52,7 @@ def run_templatize(
     processed = post_process_template_payload(
         template_jsx=response.template_jsx,
         props_schema=response.props_schema,
+        layout_metadata=layout_metadata,
     )
 
     # Step 7.5: Classify signature pattern and replace with pre-built template
