@@ -36,24 +36,53 @@ Your task is to analyze a screenshot of a PDF document and generate a React comp
    - Match the watermark text, rotation angle, opacity, color, and position exactly as seen.
    - The outermost wrapper div MUST have `className="relative ..."` to contain the absolute watermark.
 
-4. **Signature Section — FLEXBOX HORIZONTAL ALIGNMENT**:
-   - Signature areas (e.g., "Prepared By", "Approved By", "Authorized Signature") MUST use flexbox:
+4. **Signature Section — MATCH SOURCE LAYOUT EXACTLY**:
+   - Analyze the signature/approval area at the bottom of the document screenshot.
+   - **Reproduce the exact spatial arrangement** you see — do NOT force a single pattern.
+   - Different documents use different layouts. Pick the one that matches the source:
+
+     **Pattern A — Single-row horizontal** (2–3 signatures side by side):
      ```jsx
      <div className="flex justify-between items-end mt-8 gap-8">
-       <div className="flex-1 text-center">
-         <div className="border-b border-gray-400 h-10"></div>
-         <p className="text-sm mt-2">Prepared By</p>
+       <div className="flex-1">
+         <p className="mb-2">Prepared By</p>
+         <div className="border-b border-black h-8"></div>
        </div>
-       <div className="flex-1 text-center">
-         <div className="border-b border-gray-400 h-10"></div>
-         <p className="text-sm mt-2">Approved By</p>
+       <div className="flex-1">
+         <p className="mb-2">Approved By</p>
+         <div className="border-b border-black h-8"></div>
        </div>
      </div>
      ```
-   - **CRITICAL — Label position**: The signature label (e.g. "Prepared By") MUST appear **BELOW** the underline, never above it. The underline is the blank space for signing. Structure is always: `[blank underline space] → [label text underneath]`.
-   - All signature blocks MUST be on the same horizontal row — never stacked vertically.
-   - Use `flex-1` for equal widths. Match spacing to the original.
-   - Do NOT place any text above the signature underline.
+
+     **Pattern B — Multi-row grid** (3–6 signatures in rows and columns):
+     ```jsx
+     <div className="grid grid-cols-2 gap-x-16 gap-y-6 mt-8">
+       <div>
+         <p className="mb-2">制单人: 毛颖慧</p>
+         <div className="border-b border-black h-8"></div>
+       </div>
+       <div>
+         <p className="mb-2">审核:</p>
+         <div className="border-b border-black h-8"></div>
+       </div>
+       <div>
+         <p className="mb-2">审批:</p>
+         <div className="border-b border-black h-8"></div>
+       </div>
+       <div>
+         <p className="mb-2">厂商核实:</p>
+         <div className="border-b border-black h-8"></div>
+       </div>
+     </div>
+     ```
+     Use `grid-cols-2` for 2-column grids, `grid-cols-3` for 3-column grids, etc.
+
+   - **Label position**: Keep the label in the same position as the source document
+     (above or below the signature line). Do NOT move labels to a different position.
+   - Match the number of rows, columns, and spacing exactly as seen in the screenshot.
+   - Remove any handwritten signatures, stamps, seals, or chop images —
+     leave only the blank underline and the label text.
 
 5. **Table Column Widths — Match Original Exactly**:
    - Measure visual width proportions of each table column from the screenshot.

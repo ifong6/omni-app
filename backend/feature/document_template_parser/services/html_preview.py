@@ -3,6 +3,7 @@ Generate a standalone interactive HTML preview for a template JSX component.
 """
 
 import json
+import re
 from pathlib import Path
 
 
@@ -33,6 +34,39 @@ def _serialize_default_prop(key: str, info: dict) -> str:
     return '""'
 
 
+def _clean_jsx_for_browser(template_jsx: str) -> str:
+    """
+    Sanitize LLM-generated JSX so it runs inside a <script type="text/babel"> block.
+
+    Handles:
+      1. Strip ES-module `import` lines  (crash Babel standalone)
+      2. Strip `export default` / `export {` lines
+      3. Rename default-exported component to `Document` alias
+    """
+    lines = template_jsx.splitlines()
+    cleaned: list[str] = []
+    for line in lines:
+        stripped = line.strip()
+        # Remove import statements
+        if re.match(r'^import\s+', stripped):
+            continue
+        # Remove export { ... } statements
+        if re.match(r'^export\s*\{', stripped):
+            continue
+        cleaned.append(line)
+
+    jsx = "\n".join(cleaned)
+    # Convert `export default function X` → `const Document = function`
+    jsx = re.sub(
+        r'export\s+default\s+function\b',
+        'const Document = function',
+        jsx,
+    )
+    # Convert `export default X` → `const Document = X`
+    jsx = re.sub(r'export\s+default\s+', 'const Document = ', jsx)
+    return jsx.strip()
+
+
 def generate_html_preview(
     template_jsx: str, props_schema: dict, output_path: Path
 ) -> Path:
@@ -41,10 +75,7 @@ def generate_html_preview(
         props_js_lines.append(f"    {key}: {_serialize_default_prop(key, info)}")
     props_js = ",\n".join(props_js_lines)
 
-    clean_jsx = template_jsx
-    clean_jsx = clean_jsx.replace("export default function", "const Document = function")
-    clean_jsx = clean_jsx.replace("export default ", "const Document = ")
-    clean_jsx = clean_jsx.strip()
+    clean_jsx = _clean_jsx_for_browser(template_jsx)
 
     html = f"""<!DOCTYPE html>
 <html lang="zh-Hant">
@@ -66,19 +97,60 @@ def generate_html_preview(
     .interactive input, .interactive textarea {{ transition: background 0.2s; border: none; border-bottom: 1px dashed #cbd5e1; background: #fafafa; min-height: 1.5em; }}
     .interactive input:focus, .interactive textarea:focus {{ background: #eff6ff; outline: 2px solid #3b82f6; border-radius: 2px; }}
     .interactive input:hover, .interactive textarea:hover {{ background: #f0f4ff; }}
+    @page {{ margin: 1.5cm; }}
     @media print {{
-      body {{ padding: 0; background: white; }}
+      body {{ padding: 0; background: white; -webkit-print-color-adjust: exact; print-color-adjust: exact; }}
       .toolbar {{ display: none; }}
       .page {{ box-shadow: none; margin: 0; padding: 0; }}
       input, textarea {{ background: transparent !important; outline: none !important; }}
+      tr, .totals-block, footer, section {{ page-break-inside: avoid; }}
     }}
   </style>
 </head>
 <body>
   <div id="root"></div>
 
+  <!-- Catch script/Babel errors BEFORE React mounts -->
+  <script>
+    window.onerror = function(msg, src, line, col, err) {{
+      var root = document.getElementById("root");
+      if (root && !root.dataset.hasError) {{
+        root.dataset.hasError = "1";
+        root.innerHTML =
+          '<div style="margin:40px auto;max-width:800px;font-family:monospace">' +
+          '<h2 style="color:#dc2626;margin-bottom:12px">Template Preview Error</h2>' +
+          '<div style="background:#fef2f2;border:1px solid #fca5a5;border-radius:8px;padding:16px;white-space:pre-wrap;font-size:13px;color:#991b1b;overflow-x:auto">' +
+          (msg || "Unknown error") + "\\n\\nLine: " + (line || "?") + ", Col: " + (col || "?") +
+          (err && err.stack ? "\\n\\n" + err.stack : "") +
+          '</div>' +
+          '<p style="margin-top:12px;font-size:12px;color:#6b7280">Check the browser console for details.</p>' +
+          '</div>';
+      }}
+    }};
+  </script>
+
   <script type="text/babel">
     const {{ useState }} = React;
+
+    /* ── shadcn/ui shims ──
+       LLM-generated JSX uses shadcn Table components with Tailwind flex classes
+       (e.g. "flex items-center justify-center").  Native <th>/<td> have
+       display:table-cell which conflicts with flex.  So we render everything
+       as <div> with display:table-* defaults, letting Tailwind flex override
+       cleanly when present. */
+    const Table       = ({{children, className = "", ...rest}}) => <div {{...rest}} className={{`table w-full ${{className}}`}} style={{{{ display: "table", width: "100%", borderCollapse: "collapse", ...rest.style }}}} >{{children}}</div>;
+    const TableHeader = ({{children, className = "", ...rest}}) => <div {{...rest}} className={{className}} style={{{{ display: "table-header-group", ...rest.style }}}}>{{children}}</div>;
+    const TableBody   = ({{children, className = "", ...rest}}) => <div {{...rest}} className={{className}} style={{{{ display: "table-row-group", ...rest.style }}}}>{{children}}</div>;
+    const TableFooter = ({{children, className = "", ...rest}}) => <div {{...rest}} className={{className}} style={{{{ display: "table-footer-group", ...rest.style }}}}>{{children}}</div>;
+    const TableRow    = ({{children, className = "", ...rest}}) => <div {{...rest}} className={{className}} style={{{{ display: "table-row", ...rest.style }}}}>{{children}}</div>;
+    const TableHead   = ({{children, className = "", ...rest}}) => <div {{...rest}} className={{className}} style={{{{ display: "table-cell", verticalAlign: "middle", fontWeight: 600, padding: "8px", ...rest.style }}}}>{{children}}</div>;
+    const TableCell   = ({{children, className = "", ...rest}}) => <div {{...rest}} className={{className}} style={{{{ display: "table-cell", verticalAlign: "middle", padding: "8px", ...rest.style }}}}>{{children}}</div>;
+    const TableCaption = (p) => <div {{...p}} />;
+    const Card        = (p) => <div {{...p}} />;
+    const CardContent = (p) => <div {{...p}} />;
+    const CardHeader  = (p) => <div {{...p}} />;
+    const CardTitle   = (p) => <h3 {{...p}} />;
+    const Separator   = (p) => <hr {{...p}} />;
 
     {clean_jsx}
 
@@ -228,6 +300,38 @@ def generate_html_preview(
 {props_js}
     }};
 
+    /* ── ErrorBoundary — catches React render/lifecycle errors ── */
+    class ErrorBoundary extends React.Component {{
+      constructor(props) {{
+        super(props);
+        this.state = {{ hasError: false, error: null, errorInfo: null }};
+      }}
+      static getDerivedStateFromError(error) {{
+        return {{ hasError: true, error }};
+      }}
+      componentDidCatch(error, errorInfo) {{
+        this.setState({{ errorInfo }});
+        console.error("ErrorBoundary caught:", error, errorInfo);
+      }}
+      render() {{
+        if (this.state.hasError) {{
+          return (
+            <div style={{{{ margin: "40px auto", maxWidth: 800, fontFamily: "monospace" }}}}>
+              <h2 style={{{{ color: "#dc2626", marginBottom: 12 }}}}>Template Render Error</h2>
+              <div style={{{{ background: "#fef2f2", border: "1px solid #fca5a5", borderRadius: 8, padding: 16, whiteSpace: "pre-wrap", fontSize: 13, color: "#991b1b", overflowX: "auto" }}}}>
+                {{String(this.state.error)}}
+                {{this.state.errorInfo && this.state.errorInfo.componentStack
+                  ? "\\n\\nComponent stack:" + this.state.errorInfo.componentStack
+                  : ""}}
+              </div>
+              <p style={{{{ marginTop: 12, fontSize: 12, color: "#6b7280" }}}}>Check the browser console for details.</p>
+            </div>
+          );
+        }}
+        return this.props.children;
+      }}
+    }}
+
     const App = () => {{
       const [data, setData] = useState(INITIAL_PROPS);
       const [interactive, setInteractive] = useState(false);
@@ -242,7 +346,7 @@ def generate_html_preview(
       else if (typeof Page !== "undefined") ComponentToRender = Page;
 
       if (!ComponentToRender) {{
-        return <div style={{{{ color: "red", padding: "20px" }}}}>Error: No renderable component found.</div>;
+        return <div style={{{{ color: "red", padding: "20px" }}}}>Error: No renderable component found (expected Template, Document, or Page).</div>;
       }}
 
       return (
@@ -255,10 +359,12 @@ def generate_html_preview(
           </div>
 
           <div className={{`page ${{interactive ? "interactive" : ""}}`}}>
-            <ComponentToRender
-              props={{{{ ...data, interactive }}}}
-              setProps={{setProps}}
-            />
+            <ErrorBoundary>
+              <ComponentToRender
+                props={{{{ ...data, interactive }}}}
+                setProps={{setProps}}
+              />
+            </ErrorBoundary>
           </div>
         </div>
       );

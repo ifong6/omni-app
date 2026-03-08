@@ -1,5 +1,5 @@
 import json
-from typing import Dict, Any, Optional
+from typing import Dict, Any, List, Optional
 
 
 ROLE_AND_TASK = """
@@ -110,6 +110,12 @@ DYNAMIC_TABLE_WIDTHS_SECTION = """
       - Do NOT reset column widths to `auto` or remove width classes.
       - Apply percentage widths as Tailwind classes (`w-[X%]`) on both `<th>` and corresponding `<td>` cells.
       - If the source JSX has `colSpan` or merged cells, preserve them exactly.
+      - **Table borders**: Preserve ALL border classes from the source JSX exactly:
+        `border`, `border-r`, `border-b`, `border-t`, `border-l`, `border-black`,
+        `border-collapse`. Copy them to BOTH `<th>` and corresponding `<td>` elements.
+      - If the source table uses `border-collapse`, keep it on the `<Table>` element.
+      - Do NOT strip or omit border classes. If source has
+        `className="border-r border-black px-2 w-[15%]"`, keep all classes.
 """
 
 TYPOGRAPHY_PRE_WRAP_SECTION = """
@@ -209,25 +215,32 @@ WATERMARK_PRESERVATION_SECTION = """
 """
 
 SIGNATURE_LAYOUT_SECTION = """
-      ### 9. SIGNATURE SECTION — PRESERVE STRUCTURE
+      ### 9. SIGNATURE SECTION — PRESERVE LAYOUT AND USE <SignatureField>
       - Keep the signature section inside a `<footer>` tag.
-      - Preserve the labels and overall structure of signature blocks.
-      - Do NOT rearrange, re-layout, or change the order of signature blocks.
-      - The final signature layout will be handled by a downstream post-processing step.
+      - **PRESERVE** the original footer's layout structure exactly: flex containers,
+        gaps, alignment classes, padding, margin. Do NOT re-layout the signature blocks.
+      - Do NOT rearrange or change the order of signature blocks.
+      - For each signature area (empty underlines, blank lines for signing), output a
+        `<SignatureField>` component instead of a `data-signature-field` div.
+      - Keep ALL non-signature footer content (registration numbers, page numbers,
+        contact info bars) exactly as they appear in the source JSX.
 """
 
 SIGNATURE_PAD_SECTION = """
-      ### 10. SIGNATURE FIELDS — STRIP & MARK
-      - **Remove** all company stamps, seals, chop images, SVG strokes, and circular border
-        elements from signature areas. These are company-specific and do not belong in a template.
-      - **Mark** every empty signature line/underline with `data-signature-field="<unique_key>"`.
-        Use descriptive snake_case keys like `prepared_by_signature`, `customer_signature`.
-      - Set `data-signature-label=""` (empty) if the surrounding markup already has a text label.
-      - Signature field keys MUST be unique per signature block.
+      ### 10. SIGNATURE FIELDS — <SignatureField> COMPONENT
+      - **Remove** all company stamps, seals, chop images, SVG strokes, and circular
+        border elements from signature areas.
+      - **Replace** every empty signature line/underline with:
+        ```jsx
+        <SignatureField fieldKey="prepared_by_signature" label=""
+          props={props} setProps={setProps} />
+        ```
+      - Use descriptive snake_case `fieldKey` ending with `_signature`.
+      - Set `label=""` when surrounding markup already has a text label.
+      - Each `fieldKey` MUST be unique.
       - Do NOT output raw `<canvas>` elements or imperative DOM code.
-      - Do NOT use hardcoded IDs like `signature-pad` or `clear`.
-      - Never import external signature libraries inside the generated template.
-      - Signature behavior is provided by the host preview/runtime.
+      - The `<SignatureField>` component is provided by the host runtime.
+      - Include `signature_map` in props_schema with type object and default {}.
 """
 
 VALIDATION_WARNINGS_SECTION = """
@@ -272,11 +285,59 @@ def _build_style_guide(layout_metadata: Dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
+def _build_schema_contract_section(table_schema) -> str:
+    """
+    Format an InferredTableSchema as an explicit contract section
+    that instructs the LLM exactly how to build the table.
+    """
+    lines = [
+        "### TABLE CONTRACT (from Schema Inference — follow exactly)",
+        "",
+        "**Columns (in order):**",
+    ]
+    for i, col in enumerate(table_schema.columns, 1):
+        editable_tag = "editable <input>" if col.editable else "NOT editable (read-only)"
+        comp_tag = f", computed: `{col.computation}`" if col.computation else ""
+        lines.append(
+            f"  {i}. {col.label} (`{col.key}`) — {col.type}, w-[{col.width_pct}%], "
+            f"{editable_tag}{comp_tag}"
+        )
+
+    lines.append("")
+    lines.append("**Calculation rules:**")
+    for field, rule in table_schema.calculation_rules.items():
+        lines.append(f"  {field} = {rule}")
+
+    lines.append("")
+    lines.append("**Items array default object:**")
+    lines.append(f"  {json.dumps(table_schema.items_default, ensure_ascii=False)}")
+
+    if table_schema.extra_sections:
+        lines.append("")
+        lines.append(f"**Extra sections to preserve**: {', '.join(table_schema.extra_sections)}")
+        lines.append("  Each extra section should be a `<section>` with a controlled `<textarea>` gated by `props.interactive`.")
+
+    lines.append("")
+    lines.append("**Table border style**: Preserve ALL border classes from the source JSX on "
+                 "`<th>` and `<td>` elements (e.g. `border`, `border-r`, `border-b`, `border-black`). "
+                 "Keep `border-collapse` on the table wrapper.")
+
+    lines.append("")
+    lines.append("**IMPORTANT**: Use these exact column keys, widths, and order. "
+                 "Do NOT invent extra columns or change the widths. "
+                 "Computed columns must NOT have `<input>` wrappers — render as plain text. "
+                 "Apply `w-[X%]` on BOTH `<th>` and corresponding `<td>` elements. "
+                 "Preserve ALL border classes on every `<th>` and `<td>`.")
+
+    return "\n".join(lines)
+
+
 def build_claude_templatize_prompt(
     merged_jsx: str,
     normalized_data: Dict[str, Any],
     validation_report: Dict[str, Any],
     layout_metadata: Optional[Dict[str, Any]] = None,
+    table_schema=None,
 ) -> str:
     """
     Constructs the system prompt for Claude to convert hardcoded JSX into a
@@ -295,21 +356,29 @@ def build_claude_templatize_prompt(
         "\n".join(validation_issues) if validation_issues else "All checks passed."
     )
 
-    instructions = "\n".join(
-        [
-            COMPONENT_ARCHITECTURE_SECTION.strip(),
-            CONTENT_TYPES_SECTION.strip(),
-            DYNAMIC_TABLE_WIDTHS_SECTION.strip(),
-            TYPOGRAPHY_PRE_WRAP_SECTION.strip(),
-            INTERACTIVE_LOGIC_SECTION.strip(),
-            SCHEMA_DEFINITION_SECTION.strip(),
-            PRESERVE_ORIGINAL_CONTENT_SECTION.strip(),
-            WATERMARK_PRESERVATION_SECTION.strip(),
-            SIGNATURE_LAYOUT_SECTION.strip(),
-            SIGNATURE_PAD_SECTION.strip(),
-            VALIDATION_WARNINGS_SECTION.strip(),
-        ]
-    )
+    instruction_parts = [
+        COMPONENT_ARCHITECTURE_SECTION.strip(),
+        CONTENT_TYPES_SECTION.strip(),
+    ]
+
+    # When a table schema contract is provided, inject it right after CONTENT_TYPES
+    # so the LLM sees the exact column structure before the layout/interactive rules.
+    if table_schema is not None:
+        instruction_parts.append(_build_schema_contract_section(table_schema))
+
+    instruction_parts.extend([
+        DYNAMIC_TABLE_WIDTHS_SECTION.strip(),
+        TYPOGRAPHY_PRE_WRAP_SECTION.strip(),
+        INTERACTIVE_LOGIC_SECTION.strip(),
+        SCHEMA_DEFINITION_SECTION.strip(),
+        PRESERVE_ORIGINAL_CONTENT_SECTION.strip(),
+        WATERMARK_PRESERVATION_SECTION.strip(),
+        SIGNATURE_LAYOUT_SECTION.strip(),
+        SIGNATURE_PAD_SECTION.strip(),
+        VALIDATION_WARNINGS_SECTION.strip(),
+    ])
+
+    instructions = "\n".join(instruction_parts)
 
     # Build style guide from kimi layout metadata
     style_guide_ctx = ""

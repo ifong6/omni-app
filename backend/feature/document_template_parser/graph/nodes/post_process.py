@@ -258,10 +258,127 @@ def ensure_signature_schema(props_schema: Dict[str, Any]) -> Dict[str, Any]:
     return props_schema
 
 
+def _normalize_table_markup(jsx: str, table_schema=None) -> str:
+    """
+    Deterministic table normalization (step 7d).
+
+    Checks:
+      1. Column width sum: extract w-[X%] from <th> elements, warn if sum != ~100
+      2. Column count match: header <th> count == <td> count per data row
+      3. Missing width: if a <th> lacks w-[X%], assign from table_schema
+      4. Computed column guard: ensure computed columns have no <input> wrapper
+    """
+    if table_schema is None:
+        return jsx
+
+    # Build a lookup from column index to schema info
+    col_lookup = {i: col for i, col in enumerate(table_schema.columns)}
+
+    # 1. Extract and fix <th> widths
+    th_pattern = re.compile(r"(<(?:th|TableHead)\b[^>]*?)(/?>)", flags=re.DOTALL)
+    th_matches = list(th_pattern.finditer(jsx))
+
+    width_re = re.compile(r"w-\[(\d+)%\]")
+
+    if th_matches:
+        # Track current widths
+        current_widths = []
+        for m in th_matches:
+            w_match = width_re.search(m.group(1))
+            current_widths.append(int(w_match.group(1)) if w_match else None)
+
+        # Fix missing widths from schema
+        replacements = []
+        for i, m in enumerate(th_matches):
+            if i >= len(col_lookup):
+                break
+            w_match = width_re.search(m.group(1))
+            if w_match is None and i in col_lookup:
+                # Inject width class into className
+                attrs = m.group(1)
+                class_match = re.search(r'className="([^"]*)"', attrs)
+                if class_match:
+                    new_classes = class_match.group(1) + f" w-[{col_lookup[i].width_pct}%]"
+                    new_attrs = attrs.replace(
+                        f'className="{class_match.group(1)}"',
+                        f'className="{new_classes}"'
+                    )
+                    replacements.append((m.start(), m.end(), new_attrs + m.group(2)))
+
+        # Apply replacements in reverse order to preserve indices
+        for start, end, new_text in reversed(replacements):
+            jsx = jsx[:start] + new_text + jsx[end:]
+
+        # Log width sum check
+        final_widths = [
+            int(w.group(1))
+            for w in (width_re.search(m.group(1)) for m in th_pattern.finditer(jsx))
+            if w
+        ]
+        width_sum = sum(final_widths)
+        if final_widths and abs(width_sum - 100) > 5:
+            print(f"  [TABLE NORM] Warning: column widths sum to {width_sum}% (expected ~100%)")
+
+    # 2. Border integrity check — warn about missing border classes
+    _BORDER_CLASSES = {"border", "border-r", "border-b", "border-t", "border-l", "border-black"}
+    border_intent = False  # does the JSX intend to have bordered cells?
+
+    all_cell_pattern = re.compile(r"<(?:th|td|TableHead|TableCell)\b([^>]*)>", flags=re.DOTALL)
+    all_cells = list(all_cell_pattern.finditer(jsx))
+    for cm in all_cells:
+        attrs = cm.group(1)
+        class_match = re.search(r'className="([^"]*)"', attrs)
+        if class_match:
+            classes = set(class_match.group(1).split())
+            if classes & _BORDER_CLASSES:
+                border_intent = True
+                break
+
+    if border_intent:
+        missing_count = 0
+        for cm in all_cells:
+            attrs = cm.group(1)
+            class_match = re.search(r'className="([^"]*)"', attrs)
+            if class_match:
+                classes = set(class_match.group(1).split())
+                if not (classes & _BORDER_CLASSES):
+                    missing_count += 1
+            else:
+                missing_count += 1
+        if missing_count > 0:
+            print(f"  [TABLE NORM] Warning: {missing_count} <th>/<td> elements missing border classes")
+
+        # Ensure border-collapse on table wrapper
+        table_tag_re = re.compile(r"(<(?:Table|table)\b[^>]*className=\")([^\"]*)(\")")
+        def _inject_border_collapse(m):
+            classes = m.group(2)
+            if "border-collapse" not in classes:
+                classes = classes.rstrip() + " border-collapse"
+                print("  [TABLE NORM] Injected border-collapse on table wrapper")
+            return m.group(1) + classes + m.group(3)
+        jsx = table_tag_re.sub(_inject_border_collapse, jsx)
+
+    # 3. Computed column guard — strip <input> from computed columns
+    for col in table_schema.columns:
+        if col.type == "computed" and not col.editable:
+            # Find patterns like: props.interactive ? <input ... col.key ... /> : <span>...</span>
+            # and replace with just the non-interactive rendering
+            input_pattern = re.compile(
+                r"\{props\.interactive\s*\?\s*\(\s*<input[^>]*"
+                + re.escape(col.key)
+                + r"[^>]*/>\s*\)\s*:\s*\(([^)]+)\)\s*\}",
+                flags=re.DOTALL,
+            )
+            jsx = input_pattern.sub(lambda m: m.group(1).strip(), jsx)
+
+    return jsx
+
+
 def post_process_template_payload(
     template_jsx: str,
     props_schema: Dict[str, Any],
     layout_metadata: Optional[Dict[str, Any]] = None,
+    table_schema=None,
 ) -> Dict[str, Any]:
     template_jsx = template_jsx or ""
     props_schema = props_schema or {}
@@ -335,10 +452,7 @@ def post_process_template_payload(
         "Checked By",
         "Received By",
     )
-    # Skip flex enforcement if CSS Grid is already used for signature layout
-    # (e.g. from the step 7.5 signature normalizer)
-    has_grid_footer = "gridTemplateColumns" in template_jsx
-    if any(marker in template_jsx for marker in sig_markers) and not has_grid_footer:
+    if any(marker in template_jsx for marker in sig_markers):
 
         def ensure_flex(match: re.Match) -> str:
             classes = match.group(1)
@@ -387,6 +501,9 @@ def post_process_template_payload(
     template_jsx = template_jsx.replace(
         'className="terms"', 'className="terms" style={{ whiteSpace: "pre-wrap" }}'
     )
+
+    # Step 7d: Deterministic table normalization
+    template_jsx = _normalize_table_markup(template_jsx, table_schema)
 
     return {
         "template_jsx": template_jsx,

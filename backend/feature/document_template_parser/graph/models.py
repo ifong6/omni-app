@@ -1,5 +1,5 @@
 from enum import Enum
-from typing import List, Optional, Any, Dict
+from typing import List, Literal, Optional, Any, Dict
 from pydantic import BaseModel, Field
 
 # --- Layer 1a: Data Normalization (Step 5) ---
@@ -92,7 +92,40 @@ class ClaudeRefineOutput(BaseModel):
     refined_jsx: str = Field(description="The corrected React component code")
     fixed_issues: List[str] = Field(description="Summary of fixes applied")
 
-# --- Layer 4: Templatization ---
+# --- Layer 4a: Schema Inference (Step 7b) ---
+
+class InferredColumn(BaseModel):
+    """A single column extracted from the line-item table."""
+    key: str = Field(description="snake_case key, e.g. 'material_code', 'description', 'quantity'")
+    label: str = Field(description="Display label exactly as in the document, e.g. '物料代码', 'Description'")
+    type: Literal["string", "number", "computed"] = Field(
+        description="string = text, number = numeric input, computed = calculated (read-only)"
+    )
+    width_pct: int = Field(description="Column width percentage (all columns should sum to ~100)")
+    editable: bool = Field(description="True = wrap in <input>, False = computed/readonly")
+    computation: Optional[str] = Field(
+        default=None,
+        description="JS expression for computed columns, e.g. 'quantity * unit_price'"
+    )
+
+
+class InferredTableSchema(BaseModel):
+    """Output from the schema inference LLM call (step 7b)."""
+    document_type: str = Field(description="Confirmed document type, e.g. 'purchase_order'")
+    columns: List[InferredColumn] = Field(description="Ordered list of table columns, left to right")
+    calculation_rules: Dict[str, str] = Field(
+        description="Summary-row calculation rules, e.g. {'subtotal': 'sum(quantity * unit_price)', 'tax': 'subtotal * rate'}"
+    )
+    extra_sections: List[str] = Field(
+        default_factory=list,
+        description="Non-standard sections found, e.g. ['packaging_requirements', 'quality_requirements']"
+    )
+    items_default: Dict[str, Any] = Field(
+        description="Default item object for schema, e.g. {'material_code': '{{material_code}}', 'quantity': 0}"
+    )
+
+
+# --- Layer 4b: Templatization (Step 7c) ---
 
 class ClaudeTemplatizeOutput(BaseModel):
     template_jsx: str = Field(description="Reusable React component with props")
