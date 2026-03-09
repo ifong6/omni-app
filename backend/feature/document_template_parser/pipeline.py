@@ -12,7 +12,6 @@ import shutil
 import subprocess
 import time
 from pathlib import Path
-from typing import Optional
 
 from .services.templatize_service import run_templatize
 from .services.signature_normalizer import run_signature_normalize
@@ -142,7 +141,7 @@ def step_2_claude_merge(parsed_data: dict, kimi_output, output_dir: Path, result
     from .graph.tools.lookup_component import list_components
     from .graph.models import ClaudeMergeOutput
     from .config.settings import settings
-    from backend.util_services.llm_wrapper import invoke_llm
+    from util_services.llm_wrapper import invoke_llm
 
     dirs = _dirs(output_dir)
     log("STEP 2", "Claude — Merge data + layout")
@@ -221,7 +220,7 @@ async def steps_4_5_6_refine(
     from .prompts.claude_refine import build_claude_refine_prompt
     from .graph.models import ClaudeRefineOutput
     from .config.settings import settings
-    from backend.util_services.llm_wrapper import invoke_llm
+    from util_services.llm_wrapper import invoke_llm
 
     dirs = _dirs(output_dir)
     ssim = validate_result["ssim"]

@@ -7,11 +7,11 @@ import tempfile
 from pathlib import Path
 from typing import Any, Dict, Optional, Tuple
 
+from api.services.template_uploader import upload_and_link
 from feature.document_template_parser.pipeline import run_full
 from feature.template_engine.load.repositories.template_repo import _get_default_repo
 from feature.template_engine.models.template_models import FormField
 from shared.constants import DEFAULT_DOC_TYPE
-from shared.supabase_storage import upload_template_html
 
 logger = logging.getLogger(__name__)
 
@@ -85,21 +85,8 @@ def extract_template_v3(
             layout_html_path=None,
         )
 
-        object_path = upload_template_html(
-            user_id=user_id,
-            template_id=template_id,
-            html=preview_html,
-        )
-        repo.update(template_id, layout_html_path=object_path)
-
-        template = repo.fetch_template(template_id)
-
-        return {
-            "success": True,
-            "template": template,
-            "template_id": template_id,
-            "object_path": object_path,
-        }, 201
+        result = upload_and_link(user_id, template_id, preview_html, doc_type)
+        return result, 201
 
     except FileNotFoundError:
         return {"error": f"PDF file not found: {pdf_path}"}, 404

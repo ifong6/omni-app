@@ -10,10 +10,7 @@ import json
 from pathlib import Path
 from typing import Optional
 
-try:
-    from backend.util_services.llm_wrapper import invoke_llm
-except ImportError:
-    from util_services.llm_wrapper import invoke_llm
+from util_services.llm_wrapper import invoke_llm
 
 from ..prompts.claude_templatize import build_claude_templatize_prompt
 from ..prompts.claude_schema_inference import build_schema_inference_prompt

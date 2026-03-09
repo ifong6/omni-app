@@ -37,7 +37,7 @@ class Preprocessor:
     def onedrive(self):
         if self._onedrive is None:
             try:
-                from backend.util_services.onedrive_client import OneDriveClient
+                from util_services.onedrive_client import OneDriveClient
             except ImportError:
                 from util_services.onedrive_client import OneDriveClient
             self._onedrive = OneDriveClient()
@@ -64,9 +64,10 @@ class Preprocessor:
         if job_dir.exists() and (job_dir / "meta.json").exists():
             try:
                 cached_meta = json.loads((job_dir / "meta.json").read_text())
+                pdf_ref = cached_meta.get("pdf_ref", str(job_dir / "source.pdf"))
                 return JobArtifacts(
                     job_id=job_id,
-                    pdf_ref=str(job_dir / "source.pdf"),
+                    pdf_ref=pdf_ref,
                     screenshot_ref=str(job_dir / "reference.png"),
                     metadata=cached_meta,
                 )
@@ -75,13 +76,24 @@ class Preprocessor:
 
         job_dir.mkdir(parents=True, exist_ok=True)
 
-        # Step 3: Store the original PDF
-        pdf_path = job_dir / "source.pdf"
+        # Detect if input is an image (PNG/JPEG/etc.) vs PDF
+        is_image = source_meta.get("path", source_meta.get("filename", "")).lower().endswith(
+            (".png", ".jpg", ".jpeg", ".gif", ".webp", ".bmp", ".tiff")
+        )
+
+        # Step 3: Store the original file
+        pdf_path = job_dir / ("source.png" if is_image else "source.pdf")
         pdf_path.write_bytes(pdf_bytes)
 
-        # Step 4: Generate reference screenshot (300 DPI)
+        # Step 4: Generate reference screenshot
         screenshot_path = job_dir / "reference.png"
-        await self._pdf_to_screenshot(pdf_path, screenshot_path, dpi=300)
+        if is_image:
+            # Image input — use directly as the reference screenshot
+            if pdf_path != screenshot_path:
+                shutil.copy2(str(pdf_path), str(screenshot_path))
+        else:
+            # PDF input — convert first page to PNG at 300 DPI
+            await self._pdf_to_screenshot(pdf_path, screenshot_path, dpi=300)
 
         # Step 5: Build and store metadata
         metadata = {

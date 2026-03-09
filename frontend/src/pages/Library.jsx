@@ -127,25 +127,20 @@ const Library = () => {
   }
 
   const handlePreviewClick = async (templateName, isOmni = false, templateId, category) => {
+    const tpl = templates.find(t => t.id === templateId)
+    const htmlPath = tpl?.layout_html_path
+
+    // If the template has an OneDrive HTML file, open it directly in a new tab
+    if (!isOmni && htmlPath && user?.id) {
+      const url = `http://localhost:5001/api/onedrive/file?user_id=${encodeURIComponent(user.id)}&path=${encodeURIComponent(htmlPath)}`
+      window.open(url, '_blank')
+      return
+    }
+
+    // Fallback: open modal for templates without OneDrive HTML
     const isSelected = isTemplateSelected(category, templateId)
     setPreviewModal({ open: true, templateName, isOmni, isSelected, templateId, category })
-    setPreviewTemplateData(null)
-    
-    // Fetch template data if it's not an Omni template
-    if (!isOmni && templateId) {
-      setIsLoadingPreview(true)
-      try {
-        const response = await fetch(`http://localhost:5001/api/templates/${templateId}`)
-        if (response.ok) {
-          const data = await response.json()
-          setPreviewTemplateData(data.template)
-        }
-      } catch (error) {
-        console.error('Failed to load template preview:', error)
-      } finally {
-        setIsLoadingPreview(false)
-      }
-    }
+    setPreviewTemplateData(tpl || null)
   }
 
   const handlePreviewClose = () => {
@@ -277,14 +272,14 @@ const Library = () => {
                             </div>
                           )}
                           {/* Thumbnail placeholder with hover preview */}
-                          <div 
+                          <div
                             className="relative h-20 bg-gradient-to-br from-gray-100 to-gray-50 flex items-center justify-center cursor-pointer"
                             onClick={() => handlePreviewClick(template.name, false, template.id, activeTemplate)}
                           >
                             {/* Always show document icon for thumbnail - full HTML preview is shown in modal */}
                             <div className="flex flex-col items-center gap-2">
                               <HiDocumentText className="text-2xl text-purple-400" />
-                              {template.layout_html && (
+                              {(template.has_layout_html || template.layout_html) && (
                                 <span className="text-xs text-purple-500 font-medium">HTML Template</span>
                               )}
                             </div>
@@ -467,7 +462,7 @@ const Library = () => {
                             className="w-full border-0"
                             style={{ minHeight: '800px', height: 'auto', display: 'block' }}
                             title="Template Preview"
-                            sandbox="allow-same-origin"
+                            sandbox="allow-scripts allow-same-origin"
                           />
                         </div>
                       </div>

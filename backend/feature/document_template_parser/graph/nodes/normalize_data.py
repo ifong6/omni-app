@@ -2,10 +2,7 @@ from typing import Dict, Any
 from pathlib import Path
 import json
 
-try:
-    from backend.util_services.llm_wrapper import invoke_llm
-except ImportError:
-    from util_services.llm_wrapper import invoke_llm
+from util_services.llm_wrapper import invoke_llm
 
 from ..DocumentState import DocumentState
 from ..models import ClaudeNormalizeOutput

@@ -125,7 +125,7 @@ def microsoft_authorize():
         "client_id": client_id,
         "redirect_uri": _microsoft_callback_uri(),
         "response_type": "code",
-        "scope": "Files.Read.All offline_access",
+        "scope": "Files.ReadWrite offline_access",
         "state": state,
     }
     return redirect(
@@ -165,12 +165,11 @@ def microsoft_callback():
     tokens = token_resp.json()
     user_id = session_data["user_id"]
 
-    # TODO: Persist token mapping to database
-    _ = (user_id, tokens)  # noqa: F841
+    # Persist tokens to Supabase so /api/onedrive/* endpoints can use them
+    from util_services.token_manager import TokenManager
+    TokenManager().save_token(user_id, "onedrive", tokens)
 
-    access_token = tokens.get("access_token", "")
-    expires_in = tokens.get("expires_in", 3600)
-    return redirect(f"{FRONTEND_CALLBACK}?provider=onedrive&status=success&access_token={access_token}&expires_in={expires_in}")
+    return redirect(f"{FRONTEND_CALLBACK}?provider=onedrive&status=success")
 
 
 def _microsoft_callback_uri() -> str:

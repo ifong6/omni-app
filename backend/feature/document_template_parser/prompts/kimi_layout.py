@@ -120,7 +120,11 @@ Your task is to analyze a screenshot of a PDF document and generate a React comp
    - Preserve multi-column footer structure using flex or grid.
    - Keep all text, registration numbers, bank info verbatim.
 
-8. **Styling**: Use Tailwind CSS. Match fonts, spacing, borders, and colors from the original.
+8. **Root Container — No Page-Level Styling**:
+   - The outermost wrapper div should use `className="relative w-full font-sans text-sm"`.
+   - Do NOT add `bg-white`, `p-8`, `mx-auto`, `max-w-3xl`, `w-[250mm]`, or `min-h-[297mm]` to the root div — the preview wrapper already provides page background, sizing, and padding.
+
+9. **Styling**: Use Tailwind CSS. Match fonts, spacing, borders, and colors from the original.
    - When text uses a non-default color, preserve that color in the JSX.
    - Also emit detected text styling into `metadata.text_blocks`.
    - For headers, titles, table headers, remarks labels, footer labels, and stamps/seals, include:
@@ -130,7 +134,7 @@ Your task is to analyze a screenshot of a PDF document and generate a React comp
      - a `style` object with any detected values such as `color`, `font_weight`, `font_size_px`, `letter_spacing_px`, `text_align`
    - If a text block appears to use the default black text color, omit `color` instead of guessing.
 
-9. **Components**: Use standard HTML elements or shadcn/ui components (Table, Card, Separator) where appropriate.
+10. **Components**: Use standard HTML elements or shadcn/ui components (Table, Card, Separator) where appropriate.
 
 ## Output Format (Strict JSON)
 Return a single valid JSON object:

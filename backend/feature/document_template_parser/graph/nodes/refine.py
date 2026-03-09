@@ -1,9 +1,6 @@
 from typing import Dict, Any, List
 
-try:
-    from backend.util_services.llm_wrapper import invoke_llm
-except ImportError:
-    from util_services.llm_wrapper import invoke_llm
+from util_services.llm_wrapper import invoke_llm
 
 from ..DocumentState import DocumentState
 from ..models import ClaudeRefineOutput

@@ -6,10 +6,7 @@ from pathlib import Path
 from typing import Optional, Dict, Any
 from ..config.settings import settings
 
-try:
-    from backend.util_services.onedrive_client import OneDriveClient
-except ImportError:
-    from util_services.onedrive_client import OneDriveClient
+from util_services.onedrive_client import OneDriveClient
 
 
 class TemplatePublisher:
@@ -20,10 +17,6 @@ class TemplatePublisher:
     def onedrive(self):
         """Lazy-load OneDriveClient to avoid import errors at module load time."""
         if self._onedrive is None:
-            try:
-                from backend.util_services.onedrive_client import OneDriveClient
-            except ImportError:
-                from util_services.onedrive_client import OneDriveClient
             self._onedrive = OneDriveClient()
         return self._onedrive
 
@@ -75,11 +68,11 @@ class TemplatePublisher:
 
         content = jsx_code.encode("utf-8")
 
-        result = self.onedrive.upload_to_folder(
-            folder_path=folder_path,
-            filename=filename,
+        result = self.onedrive.upload_file(
+            file_path=f"{folder_path}/{filename}",
             content=content,
             access_token=access_token,
+            content_type="text/jsx; charset=utf-8",
         )
 
         return {

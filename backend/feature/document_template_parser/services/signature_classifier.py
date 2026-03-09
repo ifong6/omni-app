@@ -5,10 +5,7 @@ Step 7.5a — Classify the signature pattern from the templatized footer JSX.
 import re
 from typing import Optional
 
-try:
-    from backend.util_services.llm_wrapper import invoke_llm
-except ImportError:
-    from util_services.llm_wrapper import invoke_llm
+from util_services.llm_wrapper import invoke_llm
 
 from ..prompts.claude_classify_signature import build_classify_signature_prompt
 from ..graph.models import SignatureClassification

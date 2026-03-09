@@ -24,7 +24,7 @@ COMPONENT_ARCHITECTURE_SECTION = """
       const Template = ({ props, setProps }) => {
         // ... helpers ...
         return (
-          <div className="relative w-[250mm] min-h-[297mm] mx-auto bg-white p-8 font-sans text-sm">
+          <div className="relative w-full font-sans text-sm">
             {/* Watermark — absolute overlay */}
             <div className="absolute inset-0 ...">...</div>
 

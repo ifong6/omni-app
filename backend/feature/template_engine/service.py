@@ -29,7 +29,7 @@ from feature.template_engine.models.template_models import FormField
 from feature.template_engine.validation.validation_service import ValidationService
 from shared.constants import DEFAULT_DOC_TYPE
 
-from shared.supabase_storage import upload_template_html
+from util_services.onedrive_client import OneDriveClient
 
 logger = logging.getLogger(__name__)
 
@@ -124,19 +124,19 @@ class TemplateService:
                 layout_html_path=None,  # Will be set after upload
             )
 
-            # Upload HTML to Supabase Storage (required)
+            # Upload HTML to OneDrive
             try:
-                object_path = upload_template_html(
+                onedrive = OneDriveClient()
+                onedrive_path = f"templates/{doc_type}/{template_id}.html"
+                onedrive.upload_for_user(
                     user_id=user_id,
-                    template_id=template_id,
-                    html=optimized_html,
+                    file_path=f"/{onedrive_path}",
+                    content=optimized_html.encode("utf-8"),
+                    content_type="text/html; charset=utf-8",
                 )
-                # Update template with storage path
-                self.template_repo.update(template_id, layout_html_path=object_path)
+                self.template_repo.update(template_id, layout_html_path=onedrive_path)
             except Exception as e:
-                logger.error(f"Failed to upload template HTML to storage: {e}")
-                # Template is created but without HTML - this is a critical error
-                # You may want to delete the template or mark it as incomplete
+                logger.error(f"Failed to upload template HTML to OneDrive: {e}")
                 raise RuntimeError(f"Template created but HTML upload failed: {e}") from e
 
             # 5. Return - Fetch and return the created template

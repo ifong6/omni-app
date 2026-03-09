@@ -34,6 +34,35 @@ def _serialize_default_prop(key: str, info: dict) -> str:
     return '""'
 
 
+_PAGE_LEVEL_CLASSES = {
+    "bg-white", "p-6", "p-8", "p-10", "mx-auto", "max-w-3xl",
+    "w-[250mm]", "min-h-[297mm]", "max-w-[250mm]",
+}
+
+
+def _strip_page_classes_from_root(jsx: str) -> str:
+    """Remove page-level Tailwind classes from the first className value only.
+
+    Uses plain string search — no regex — so it handles any whitespace or
+    attribute ordering in the opening tag.
+    """
+    marker = 'className="'
+    start = jsx.find(marker)
+    if start == -1:
+        return jsx
+    start += len(marker)
+    end = jsx.find('"', start)
+    if end == -1:
+        return jsx
+
+    original = jsx[start:end]
+    classes = original.split()
+    filtered = [c for c in classes if c not in _PAGE_LEVEL_CLASSES]
+    if len(filtered) == len(classes):
+        return jsx  # nothing to strip
+    return jsx[:start] + " ".join(filtered) + jsx[end:]
+
+
 def _clean_jsx_for_browser(template_jsx: str) -> str:
     """
     Sanitize LLM-generated JSX so it runs inside a <script type="text/babel"> block.
@@ -64,6 +93,12 @@ def _clean_jsx_for_browser(template_jsx: str) -> str:
     )
     # Convert `export default X` → `const Document = X`
     jsx = re.sub(r'export\s+default\s+', 'const Document = ', jsx)
+
+    # Strip page-level classes from the root div — the .page CSS wrapper already
+    # provides background, padding, sizing, and centering. Without this cleanup
+    # the template renders a white box inside a white box with double padding.
+    jsx = _strip_page_classes_from_root(jsx)
+
     return jsx.strip()
 
 
@@ -305,7 +340,7 @@ def generate_html_preview(
       const fileRef = React.useRef(null);
       const savedUrl = ((props.logo_map || {{}})[fieldKey]) || "";
       const cleanClass = savedUrl
-        ? className.replace(/border-\S*/g, "").replace(/rounded\S*/g, "").trim()
+        ? className.replace(/border-\\S*/g, "").replace(/rounded\\S*/g, "").trim()
         : className;
 
       const handleFile = (e) => {{

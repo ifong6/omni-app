@@ -241,55 +241,27 @@ export default function Uploader(props: UploaderProps) {
       formData.append('service_line', serviceLine)
       formData.append('template_name', `${docType} Template - ${file.file.name}`)
 
-      const endpoints = [
-        `${FLASK_API_BASE_URL}/api/extract/template-v3`,
-        `${FLASK_API_BASE_URL}/api/extract/template`,
-      ]
-
       let created = false
-      let lastError: Error | null = null
 
-      for (let index = 0; index < endpoints.length; index += 1) {
-        const endpoint = endpoints[index]
-        const isLastEndpoint = index === endpoints.length - 1
-        try {
-          const response = await fetch(endpoint, {
-            method: 'POST',
-            body: formData,
-          })
+      try {
+        const response = await fetch(
+          `${FLASK_API_BASE_URL}/api/extract/template-v3`,
+          { method: 'POST', body: formData },
+        )
 
-          if (!response.ok) {
-            const errorMessage = await getResponseErrorMessage(
-              response,
-              `Template creation failed (${response.status})`,
-            )
-            const error = new Error(errorMessage)
-
-            if (response.status >= 500 && !isLastEndpoint) {
-              console.warn(`Template extraction failed on ${endpoint}, retrying fallback endpoint.`, error)
-              lastError = error
-              continue
-            }
-
-            throw error
-          }
-
-          await response.json()
-          created = true
-          break
-        } catch (error) {
-          const normalizedError = new Error(getNetworkErrorMessage(error))
-          lastError = normalizedError
-          if (!isLastEndpoint) {
-            console.warn(`Template extraction request to ${endpoint} failed, retrying fallback endpoint.`, normalizedError)
-            continue
-          }
-          throw normalizedError
+        if (!response.ok) {
+          const errorMessage = await getResponseErrorMessage(
+            response,
+            `Template creation failed (${response.status})`,
+          )
+          throw new Error(errorMessage)
         }
-      }
 
-      if (!created) {
-        throw lastError || new Error('Template creation failed')
+        await response.json()
+        created = true
+      } catch (error) {
+        if (error instanceof Error) throw error
+        throw new Error(getNetworkErrorMessage(error))
       }
 
       // Call the callback to refresh the template catalog

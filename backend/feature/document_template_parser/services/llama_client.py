@@ -43,8 +43,6 @@ def parse_pdf_to_markdown(pdf_path: str) -> str:
         raise RuntimeError(
             "LlamaCloud SDK is not installed. Install with: pip install llama-cloud-services"
         )
-    client = LlamaParse(api_key=api_key, result_type="markdown")
-
     is_image = path.suffix.lower() in IMAGE_EXTENSIONS
     logger.info(
         "[llama_client] Parsing '%s' with parse_mode=%s (tier=%s)",
@@ -52,15 +50,14 @@ def parse_pdf_to_markdown(pdf_path: str) -> str:
         parse_mode,
         parse_mode,
     )
+
+    client_kwargs: dict[str, Any] = {"api_key": api_key, "result_type": "markdown"}
     if is_image:
         logger.info("[llama_client] Image input detected; applying image prompt supplement.")
+        client_kwargs["parsing_instruction"] = _IMAGE_PROMPT_SUPPLEMENT
 
-    parse_kwargs: dict[str, Any] = {}
-    if is_image:
-        # Many image PDFs benefit from extra guidance; pass as parsing_instruction when supported.
-        parse_kwargs["parsing_instruction"] = _IMAGE_PROMPT_SUPPLEMENT
-
-    result = client.parse(str(path), **parse_kwargs)
+    client = LlamaParse(**client_kwargs)
+    result = client.parse(str(path))
 
     md = _coerce_to_markdown(result)
     if not md:
