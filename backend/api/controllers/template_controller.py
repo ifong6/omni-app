@@ -12,7 +12,7 @@ from feature.template_engine.service import (
     delete_template_usecase,
     autofill_usecase,
 )
-from api.services.template_parser_v2_service import extract_template_v2
+from api.services.template_parser_v3_service import extract_template_v3
 from shared.constants import VALID_DOC_TYPES
 from api.utils import allowed_file, save_upload_to_temp, cleanup_file, is_valid_uuid
 
@@ -87,13 +87,13 @@ def extract_template():
         cleanup_file(temp_path)
 
 
-@template_bp.route("/extract/template-v2", methods=["POST"])
-def extract_template_v2():
+@template_bp.route("/extract/template-v3", methods=["POST"])
+def extract_template_v3_route():
     """
-    Extract template using document-template-parser LangGraph pipeline.
+    Extract template using V3 pipeline (pipeline.py).
 
     Form Data:
-        - file: PDF or image file (required)
+        - file: PDF file (required)
         - user_id: UUID of the user (required)
         - doc_type: Optional fallback document type
         - template_name: Optional template name
@@ -117,7 +117,7 @@ def extract_template_v2():
     temp_path = None
     try:
         temp_path = save_upload_to_temp(file)
-        payload, status = extract_template_v2(
+        payload, status = extract_template_v3(
             pdf_path=temp_path,
             user_id=user_id,
             doc_type=doc_type,

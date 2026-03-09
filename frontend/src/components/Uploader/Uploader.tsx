@@ -242,7 +242,7 @@ export default function Uploader(props: UploaderProps) {
       formData.append('template_name', `${docType} Template - ${file.file.name}`)
 
       const endpoints = [
-        `${FLASK_API_BASE_URL}/api/extract/template-v2`,
+        `${FLASK_API_BASE_URL}/api/extract/template-v3`,
         `${FLASK_API_BASE_URL}/api/extract/template`,
       ]
 
