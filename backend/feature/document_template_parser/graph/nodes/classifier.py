@@ -3,13 +3,11 @@ import re
 from typing import Dict, List
 
 from feature.document_template_parser.graph.DocumentState import DocumentState
+from shared.constants import DEFAULT_DOC_TYPE, DOC_TYPE_SCAN_CHARS
 
 logger = logging.getLogger(__name__)
 
-DOC_TYPE_SCAN_CHARS = 500
-DEFAULT_DOC_TYPE = "quotation"
-
-# More-specific types checked first; quotation is broadest fallback.
+# More-specific types checked first; fallback is DEFAULT_DOC_TYPE ("others").
 DOC_TYPE_PRIORITY: List[str] = ["invoice", "purchase", "receipt", "quotation"]
 
 DOC_TYPE_PATTERNS: Dict[str, List[re.Pattern[str]]] = {
@@ -34,8 +32,25 @@ DOC_TYPE_PATTERNS: Dict[str, List[re.Pattern[str]]] = {
 }
 
 
+def classify_doc_type(text: str) -> str:
+    """Pure function: classify document type from raw text.
+
+    Returns one of the known doc types or DEFAULT_DOC_TYPE ("others") as fallback.
+    """
+    head = (text or "")[:DOC_TYPE_SCAN_CHARS]
+
+    for doc_type in DOC_TYPE_PRIORITY:
+        for pattern in DOC_TYPE_PATTERNS[doc_type]:
+            if pattern.search(head):
+                logger.info("[classifier] Detected doc_type=%s", doc_type)
+                return doc_type
+
+    logger.info("[classifier] No match found, defaulting to %s", DEFAULT_DOC_TYPE)
+    return DEFAULT_DOC_TYPE
+
+
 def classifier_node(state: DocumentState) -> dict:
-    """Classify document type from first 500 chars of raw markdown."""
+    """Classify document type from first N chars of raw markdown."""
     try:
         print("[invoke][node][classifier_node]")
         raw_md = (
@@ -43,16 +58,8 @@ def classifier_node(state: DocumentState) -> dict:
             if isinstance(state, dict)
             else getattr(state, "raw_markdown", "")
         )
-        head = (raw_md or "")[:DOC_TYPE_SCAN_CHARS]
-
-        for doc_type in DOC_TYPE_PRIORITY:
-            for pattern in DOC_TYPE_PATTERNS[doc_type]:
-                if pattern.search(head):
-                    logger.info("[classifier] Detected doc_type=%s", doc_type)
-                    return {"doc_type": doc_type}
-
-        logger.info("[classifier] No match found, defaulting to %s", DEFAULT_DOC_TYPE)
-        return {"doc_type": DEFAULT_DOC_TYPE}
+        doc_type = classify_doc_type(raw_md)
+        return {"doc_type": doc_type}
     except Exception as e:
         print(f"[error][node][classifier_node] {str(e)}")
         raise e

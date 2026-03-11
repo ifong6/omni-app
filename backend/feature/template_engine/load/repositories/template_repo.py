@@ -154,7 +154,7 @@ class SupabaseTemplateRepository(ITemplateRepository):
 
     def update(self, template_id: str, **kwargs) -> Optional[Dict]:
         update_data = {"updated_at": datetime.utcnow().isoformat()}
-        allowed_updates = {"name", "layout_html", "layout_html_path"}
+        allowed_updates = {"name", "layout_html", "layout_html_path", "layout_jsx_path"}
         for key, value in kwargs.items():
             if key not in allowed_updates: 
                 continue

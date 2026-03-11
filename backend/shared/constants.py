@@ -18,6 +18,7 @@ VALID_DOC_TYPES: Set[str] = {
     "receipt",
     "report",
     "contract",
+    "others",
 }
 
 # Field types - data types for template fields
@@ -33,7 +34,7 @@ VALID_FIELD_TYPES: Set[str] = {
 # Default Values  (single source of truth — never hardcode these elsewhere)
 # =============================================================================
 
-DEFAULT_DOC_TYPE: str = "quotation"
+DEFAULT_DOC_TYPE: str = "others"
 DEFAULT_DOMAIN: str = "engineering_finance"
 DEFAULT_FIELD_TYPE: str = "text"
 
@@ -116,6 +117,7 @@ DOC_TYPE_TITLES: Dict[str, str] = {
     "receipt": "Receipt",
     "purchase": "Purchase Order",
     "contract": "Contract",
+    "others": "Others",
 }
 
 # Document type classification priority (more-specific types checked first)

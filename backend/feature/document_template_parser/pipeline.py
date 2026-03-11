@@ -16,6 +16,11 @@ from pathlib import Path
 from .services.templatize_service import run_templatize
 from .services.signature_normalizer import run_signature_normalize
 from .services.html_preview import generate_html_preview
+from .services.jsx_repair import repair_jsx
+from .graph.nodes.classifier import classify_doc_type
+
+# Persistent local storage (outside temp dirs)
+_TEMPLATE_STORAGE_DIR = Path(__file__).resolve().parent.parent.parent.parent / "template_storage"
 
 SCRIPTS_DIR = Path(__file__).parent / "scripts"
 PUPPETEER_SCRIPT = SCRIPTS_DIR / "puppeteer_render.js"
@@ -404,6 +409,12 @@ async def run_full(pdf_path: Path, output_dir: Path):
 
     await step_0_preprocess(pdf_path, output_dir, results)
     parsed_data = await step_1a_llamaparse(pdf_path, output_dir, results)
+
+    # Classify document type from parsed text
+    detected_doc_type = classify_doc_type(parsed_data.get("raw_text", ""))
+    results["doc_type"] = detected_doc_type
+    log("CLASSIFY", f"Document classified as: {detected_doc_type}")
+
     kimi_output = await step_1b_kimi_layout(output_dir, results)
     merge_output = step_2_claude_merge(parsed_data, kimi_output, output_dir, results)
 
@@ -421,6 +432,24 @@ async def run_full(pdf_path: Path, output_dir: Path):
     step_8_final_output(sig_result["template_jsx"], sig_result["props_schema"], output_dir)
 
     results["steps"].append({"step": "final_output", "status": "ok"})
+
+    # ── Repair common LLM JSX syntax errors ──
+    jsx_code = sig_result["template_jsx"]
+    jsx_code, jsx_fixes = repair_jsx(jsx_code)
+    if jsx_fixes:
+        log("JSX REPAIR", f"Applied {len(jsx_fixes)} fix(es)")
+        for fix in jsx_fixes:
+            print(f"  • {fix}")
+
+    # ── Persist JSX to template_storage/ (survives temp-dir cleanup) ──
+    original_name = pdf_path.stem
+    storage_dir = _TEMPLATE_STORAGE_DIR / detected_doc_type
+    storage_dir.mkdir(parents=True, exist_ok=True)
+    jsx_storage_path = storage_dir / f"{original_name}.jsx"
+    jsx_storage_path.write_text(jsx_code, encoding="utf-8")
+    results["jsx_storage_path"] = str(jsx_storage_path)
+    log("SAVE", f"Stored {jsx_storage_path.name} ({jsx_storage_path.stat().st_size} bytes) → {storage_dir}")
+
     total_time = round(time.time() - total_start, 2)
     results["timings"]["total"] = total_time
 

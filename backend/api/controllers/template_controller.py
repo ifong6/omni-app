@@ -1,7 +1,10 @@
 import os
+from pathlib import Path
 from typing import Optional
-from flask import Blueprint, request, jsonify
+from flask import Blueprint, request, jsonify, send_file
 from shared.constants import DEFAULT_DOC_TYPE
+
+TEMPLATE_STORAGE_DIR = Path(__file__).resolve().parent.parent.parent.parent / "template_storage"
 
 from feature.template_engine.debug_loggers.extract_debug_helpers import log_extract_debug
 
@@ -122,6 +125,7 @@ def extract_template_v3_route():
             user_id=user_id,
             doc_type=doc_type,
             template_name=template_name,
+            original_name=file.filename,
         )
         return jsonify(payload), status
     except Exception as e:
@@ -187,46 +191,44 @@ def autofill_template():
 @template_bp.route("/templates", methods=["GET"])
 def get_templates():
     """
-    List templates for a user with optional filtering.
+    List .jsx templates from local template_storage/.
 
     Query Parameters:
-        - user_id: UUID of the user (required)
-        - doc_type: Filter by document type (optional)
-
-    Returns:
-        JSON with list of templates
+        - doc_type: Filter by document type (default: quotation)
     """
-    user_id = _get_user_id_from_request(source="args")
-    if not user_id:
-        return jsonify({"error": "user_id is required"}), 400
+    doc_type = request.args.get("doc_type", DEFAULT_DOC_TYPE)
+    storage_dir = TEMPLATE_STORAGE_DIR / doc_type
 
-    doc_type = request.args.get("doc_type")
+    templates = []
+    if storage_dir.is_dir():
+        for f in sorted(storage_dir.iterdir()):
+            if f.suffix == ".jsx" and f.is_file():
+                templates.append({
+                    "id": f.stem,
+                    "name": f.stem,
+                    "doc_type": doc_type,
+                    "jsx_path": str(f),
+                    "size": f.stat().st_size,
+                })
 
-    payload, status = list_templates_usecase(
-        user_id=user_id,
-        doc_type=doc_type,
-    )
-    return jsonify(payload), status
+    return jsonify({"templates": templates}), 200
 
 
-@template_bp.route("/templates/<template_id>", methods=["GET"])
-def get_template(template_id: str):
+@template_bp.route("/templates/<path:template_name>/jsx", methods=["GET"])
+def get_template_jsx(template_name: str):
     """
-    Get a single template by ID.
+    Serve a single .jsx template file content.
 
-    Path Parameters:
-        - template_id: UUID of the template
-
-    Returns:
-        JSON with template details including fields
+    Query Parameters:
+        - doc_type: document type folder (default: quotation)
     """
-    if not is_valid_uuid(template_id):
-        return jsonify({
-            "error": "template_id must be a valid UUID",
-            "hint": "Did you pass template_name by accident?"
-        }), 400
-    payload, status = get_template_usecase(template_id=template_id)
-    return jsonify(payload), status
+    doc_type = request.args.get("doc_type", DEFAULT_DOC_TYPE)
+    jsx_path = TEMPLATE_STORAGE_DIR / doc_type / f"{template_name}.jsx"
+
+    if not jsx_path.is_file():
+        return jsonify({"error": f"Template not found: {template_name}"}), 404
+
+    return send_file(jsx_path, mimetype="text/jsx; charset=utf-8")
 
 
 # Health check for templates service
@@ -248,21 +250,19 @@ def templates_health():
 
 
 # DELETE routes
-@template_bp.route("/templates/<template_id>", methods=["DELETE"])
-def remove_template(template_id: str):
+@template_bp.route("/templates/<path:template_name>", methods=["DELETE"])
+def remove_template(template_name: str):
     """
-    Delete a template and all its fields.
+    Delete a .jsx template from local storage.
 
-    Path Parameters:
-        - template_id: UUID of the template
-
-    Returns:
-        JSON with success message
+    Query Parameters:
+        - doc_type: document type folder (default: quotation)
     """
-    if not is_valid_uuid(template_id):
-        return jsonify({
-            "error": "template_id must be a valid UUID",
-            "hint": "Did you pass template_name by accident?"
-        }), 400
-    payload, status = delete_template_usecase(template_id=template_id)
-    return jsonify(payload), status
+    doc_type = request.args.get("doc_type", DEFAULT_DOC_TYPE)
+    jsx_path = TEMPLATE_STORAGE_DIR / doc_type / f"{template_name}.jsx"
+
+    if not jsx_path.is_file():
+        return jsonify({"error": f"Template not found: {template_name}"}), 404
+
+    jsx_path.unlink()
+    return jsonify({"success": True}), 200

@@ -13,6 +13,7 @@
   "dependencies": {
     "pixelmatch": "^7.1.0",
     "pngjs": "^7.0.0",
-    "puppeteer": "^24.38.0"
+    "puppeteer": "^24.38.0",
+    "sucrase": "^3.35.1"
   }
 }
