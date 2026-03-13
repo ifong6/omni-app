@@ -139,6 +139,103 @@ export const callAgentOrchestrator = async (message) => {
 }
 
 /**
+ * 直接调用 Finance Agent（跳过 Orchestrator）
+ * @param {string} message - 用户消息
+ * @param {string} intent - 意图标识 (e.g. 'job:create', 'quotation:create')
+ * @returns {Promise} Finance Agent 的响应
+ */
+export const callFinanceDirect = async (message, intent) => {
+  try {
+    const endpoint = `${BACKEND_CONFIG.baseURL}/agent/finance`
+
+    console.log('🚀 调用 Finance Agent API:', endpoint)
+    console.log('📝 Session ID:', formatSessionId(currentSessionId))
+    console.log('💬 Message:', message)
+    console.log('🎯 Intent:', intent)
+
+    const response = await fetch(endpoint, {
+      method: 'POST',
+      headers: {
+        'Content-Type': 'application/json',
+        'Accept': 'application/json'
+      },
+      body: JSON.stringify({
+        message,
+        intent,
+        session_id: currentSessionId
+      }),
+      signal: AbortSignal.timeout(BACKEND_CONFIG.timeout)
+    })
+
+    if (!response.ok) {
+      const errorText = await response.text()
+      throw new Error(`❌ Finance Agent API 请求失败: ${response.status} ${response.statusText}\n详情: ${errorText}`)
+    }
+
+    const data = await response.json()
+
+    console.log('📦 Finance Agent 响应:', data)
+
+    // 处理不同的响应状态
+    if (data.status === 'success') {
+      let successMessage = data.result || 'No response'
+      if (typeof successMessage === 'object') {
+        successMessage = JSON.stringify(successMessage)
+      }
+
+      return {
+        success: true,
+        message: successMessage,
+        data: data.result,
+        needsHumanFeedback: false,
+        quotationData: null
+      }
+
+    } else if (data.status === 'interrupt') {
+      console.log('🛑 收到中断请求 (Interrupt):', data.result)
+
+      const resultObj = data.result || {}
+
+      let displayMessage = '需要您的确认'
+      if (typeof resultObj === 'string') {
+        displayMessage = resultObj
+      } else if (resultObj.messages) {
+        displayMessage = resultObj.messages
+      } else if (resultObj.message) {
+        displayMessage = resultObj.message
+      }
+
+      return {
+        success: true,
+        message: displayMessage,
+        data: resultObj,
+        needsHumanFeedback: true,
+        showQuoteForm: false,
+        quotationData: null
+      }
+
+    } else if (data.status === 'fail') {
+      throw new Error(data.result || 'Finance Agent 执行失败')
+    } else {
+      throw new Error(`未知的响应状态: ${data.status}`)
+    }
+
+  } catch (error) {
+    console.error('❌ Finance Agent API 调用失败:', error)
+
+    if (error.name === 'AbortError') {
+      throw new Error('请求超时，请检查后端服务是否正常运行')
+    } else if (error.message.includes('Failed to fetch')) {
+      throw new Error(`无法连接到后端服务，请确保 FastAPI 服务已启动（${BACKEND_CONFIG.baseURL}）`)
+    } else if (error.message.includes('Connection error')) {
+      throw new Error('后端服务连接失败。\n\n可能的原因：\n1. Worker Agent 服务器未启动（端口 8001）\n2. 后端服务配置问题\n\n请检查后端日志获取更多信息。')
+    } else {
+      throw error
+    }
+  }
+}
+
+/**
  * 发送人工反馈以恢复中断的流程
  * @param {string} feedback - 用户反馈内容
  * @returns {Promise} 反馈响应
@@ -249,6 +346,7 @@ export const extractProjectInfoFromMessages = (messages) => {
 
 export default {
   callAgentOrchestrator,
+  callFinanceDirect,
   sendHumanFeedback,
   resetSession,
   getSessionId,

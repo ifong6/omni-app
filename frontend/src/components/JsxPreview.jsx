@@ -1,4 +1,4 @@
-import { useMemo, useRef, useEffect, useState, forwardRef, useImperativeHandle } from 'react'
+import { useMemo, useRef, forwardRef, useImperativeHandle } from 'react'
 import { transform } from 'sucrase'
 
 /**
@@ -113,7 +113,6 @@ function buildPreviewHtml(jsxCode, interactive = false) {
  */
 const JsxPreview = forwardRef(function JsxPreview({ jsxCode, interactive = false }, ref) {
   const iframeRef = useRef(null)
-  const [iframeHeight, setIframeHeight] = useState(800)
 
   useImperativeHandle(ref, () => ({
     print: () => {
@@ -125,26 +124,6 @@ const JsxPreview = forwardRef(function JsxPreview({ jsxCode, interactive = false
     if (!jsxCode) return null
     return buildPreviewHtml(jsxCode, interactive)
   }, [jsxCode, interactive])
-
-  // Auto-resize iframe to fit content
-  useEffect(() => {
-    if (!iframeRef.current) return
-    const iframe = iframeRef.current
-
-    const onLoad = () => {
-      try {
-        const body = iframe.contentDocument?.body
-        if (body) {
-          setIframeHeight(body.scrollHeight + 48)
-        }
-      } catch {
-        // cross-origin — keep default
-      }
-    }
-
-    iframe.addEventListener('load', onLoad)
-    return () => iframe.removeEventListener('load', onLoad)
-  }, [html])
 
   if (!html) {
     return (
@@ -162,9 +141,9 @@ const JsxPreview = forwardRef(function JsxPreview({ jsxCode, interactive = false
       ref={iframeRef}
       srcDoc={html}
       className="w-full border-0 bg-white"
-      style={{ minHeight: `${iframeHeight}px`, display: 'block' }}
+      style={{ minHeight: '800px', display: 'block' }}
       title="Template Preview"
-      sandbox="allow-scripts allow-popups"
+      sandbox="allow-scripts"
     />
   )
 })

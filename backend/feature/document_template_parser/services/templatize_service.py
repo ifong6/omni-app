@@ -4,6 +4,9 @@ Orchestrates the 7b→7c→7d sub-pipeline:
   7b: Schema Inference (LLM) — extract table columns, types, widths, calculations
   7c: Templatize (LLM) — generate template using inferred schema as contract
   7d: Table Normalization — deterministic post-processing for table structure
+
+Note: Step 7.5 (signature normalize) is owned by the pipeline orchestrator,
+not this service. Do not call run_signature_normalize here.
 """
 
 import json
@@ -16,7 +19,6 @@ from ..prompts.claude_templatize import build_claude_templatize_prompt
 from ..prompts.claude_schema_inference import build_schema_inference_prompt
 from ..graph.models import ClaudeTemplatizeOutput, InferredTableSchema
 from ..graph.nodes.post_process import post_process_template_payload
-from .signature_normalizer import run_signature_normalize
 from ..config.settings import settings
 
 # Document types that use the schema-inference sub-pipeline
@@ -122,18 +124,9 @@ def run_templatize(
         table_schema=table_schema,
     )
 
-    # Step 7.5: Classify signature pattern and replace with pre-built template
-    sig_result = run_signature_normalize(
+    response = ClaudeTemplatizeOutput(
         template_jsx=processed["template_jsx"],
         props_schema=processed["props_schema"],
-        document_type=parsed_data.get("document_type", "unknown"),
-        signers=parsed_data.get("signatures", []),
-        output_dir=output_dir / "7_5_signature" if output_dir else None,
-    )
-
-    response = ClaudeTemplatizeOutput(
-        template_jsx=sig_result["template_jsx"],
-        props_schema=sig_result["props_schema"],
     )
 
     # Persist artifacts

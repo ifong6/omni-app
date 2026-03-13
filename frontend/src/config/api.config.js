@@ -26,11 +26,15 @@ export const apiConfig = {
       callReconciliation: '/agent/reconciliation',        // 对账引擎
       // ----- NEW CODE: Resume Flow Endpoint -----
       resumeAgentOrchestrator: '/agent/agent-orchestrator', // 恢复中断的流程（复用同一路由）
+      quickActions: '/agent/quick-actions',
       // ----- END NEW CODE -----
       quotations: '/quotations',
       search: '/quotations/search',
       save: '/quotations/save',
       delete: '/quotations/delete',
+      dashboardJobs: '/agent/dashboard/jobs',
+      dashboardJobDetail: '/agent/dashboard/jobs',
+      dashboardQuotations: '/agent/dashboard/quotations',
     }
   },
 

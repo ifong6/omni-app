@@ -19,8 +19,7 @@ from .services.html_preview import generate_html_preview
 from .services.jsx_repair import repair_jsx
 from .graph.nodes.classifier import classify_doc_type
 
-# Persistent local storage (outside temp dirs)
-_TEMPLATE_STORAGE_DIR = Path(__file__).resolve().parent.parent.parent.parent / "template_storage"
+from shared.constants import TEMPLATE_STORAGE_DIR as _TEMPLATE_STORAGE_DIR
 
 SCRIPTS_DIR = Path(__file__).parent / "scripts"
 PUPPETEER_SCRIPT = SCRIPTS_DIR / "puppeteer_render.js"
@@ -449,6 +448,15 @@ async def run_full(pdf_path: Path, output_dir: Path):
     jsx_storage_path.write_text(jsx_code, encoding="utf-8")
     results["jsx_storage_path"] = str(jsx_storage_path)
     log("SAVE", f"Stored {jsx_storage_path.name} ({jsx_storage_path.stat().st_size} bytes) → {storage_dir}")
+
+    # ── Persist props_schema alongside JSX (used by template filler service) ──
+    schema_storage_path = storage_dir / f"{original_name}.schema.json"
+    schema_storage_path.write_text(
+        json.dumps(sig_result["props_schema"], ensure_ascii=False, indent=2),
+        encoding="utf-8",
+    )
+    results["schema_storage_path"] = str(schema_storage_path)
+    log("SAVE", f"Stored {schema_storage_path.name} ({schema_storage_path.stat().st_size} bytes) → {storage_dir}")
 
     total_time = round(time.time() - total_start, 2)
     results["timings"]["total"] = total_time

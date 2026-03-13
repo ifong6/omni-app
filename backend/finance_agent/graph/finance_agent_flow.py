@@ -41,6 +41,8 @@ def finance_agent_flow(payload: dict) -> Dict[str, Any]:
         "user_input": payload["user_input"],
         "agent_type": payload.get("agent_type", "finance_agent"),
     }
+    if payload.get("intents"):
+        initial_state["intents"] = payload["intents"]
 
     session_id = payload.get("session_id", "default")
 

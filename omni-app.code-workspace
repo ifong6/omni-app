@@ -1,16 +1,7 @@
 {
-	"folders": [
-		{
-			"name": "omni-app",
-			"path": "."
-		},
-		{
-			"name": "omnigence-ai",
-			"path": "../omnigence-ai"
-		},
-		{
-			"path": "../signature_pad-master"
-		}
-	],
-	"settings": {}
+    "folders": [
+        {
+            "path": "backend"
+        }
+    ]
 }

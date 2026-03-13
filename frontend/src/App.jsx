@@ -3,6 +3,7 @@ import { Suspense, lazy } from 'react'
 import MainLayout from './layouts/MainLayout'
 import Home from './pages/Home'
 import Dashboard from './pages/Dashboard'
+import JobDetail from './pages/JobDetail'
 import Library from './pages/Library'
 import Settings from './pages/Settings'
 import UseTemplatePage from './pages/UseTemplatePage'
@@ -52,6 +53,7 @@ function App() {
       >
         <Route path="/" element={<Home />} />
         <Route path="/dashboard" element={<Dashboard />} />
+        <Route path="/dashboard/jobs/:jobId" element={<JobDetail />} />
         <Route path="/library" element={<Library />} />
         <Route path="/settings" element={<Settings />} />
         <Route path="/profile" element={<Profile />} />

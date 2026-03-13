@@ -73,6 +73,17 @@ OPENROUTER_API_URL: str = os.getenv(
 USER_AGENT: str = "omnigence-template-engine/1.0"
 
 # =============================================================================
+# Template Storage
+# =============================================================================
+
+from pathlib import Path as _Path
+
+TEMPLATE_STORAGE_DIR: _Path = _Path(__file__).resolve().parent.parent.parent / "template_storage"
+
+# Props controlled by the frontend — never filled by the backend pipeline
+SKIP_PROPS: set = {"interactive", "signature_map", "logo_map", "setProps"}
+
+# =============================================================================
 # Field Type Mappings
 # =============================================================================
 

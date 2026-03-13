@@ -1,0 +1,92 @@
+{
+  "type": "object",
+  "properties": {
+    "customer_name": {
+      "type": "string",
+      "default": "{{customer_name}}",
+      "source": "user"
+    },
+    "customer_address": {
+      "type": "string",
+      "default": "{{customer_address}}",
+      "source": "user"
+    },
+    "quotation_number": {
+      "type": "string",
+      "default": "{{quotation_number}}",
+      "source": "user"
+    },
+    "date": {
+      "type": "string",
+      "default": "{{date}}",
+      "source": "backend"
+    },
+    "project_name": {
+      "type": "string",
+      "default": "{{project_name}}",
+      "source": "user"
+    },
+    "signatory_name": {
+      "type": "string",
+      "default": "{{signatory_name}}",
+      "source": "preview"
+    },
+    "signatory_date": {
+      "type": "string",
+      "default": "{{signatory_date}}",
+      "source": "preview"
+    },
+    "items": {
+      "type": "array",
+      "source": "user",
+      "items": {
+        "type": "object",
+        "properties": {
+          "description": {
+            "type": "string",
+            "default": "{{item_description}}"
+          },
+          "quantity": {
+            "type": "number",
+            "default": 0
+          },
+          "unit": {
+            "type": "string",
+            "default": "{{unit}}"
+          },
+          "unit_price": {
+            "type": "number",
+            "default": 0
+          }
+        }
+      },
+      "default": [
+        {
+          "description": "{{item_description}}",
+          "quantity": 0,
+          "unit": "{{unit}}",
+          "unit_price": 0
+        }
+      ]
+    },
+    "remarks": {
+      "type": "string",
+      "default": "1. 本報價不包括任何文件運輸及提交工作；\n2. 本報價不包括文件打印服務；\n3. 本報價在發出日起60天有效；\n4. 如對本報價有何問題請與我司聯繫。",
+      "source": "default"
+    },
+    "interactive": {
+      "type": "boolean",
+      "default": false,
+      "source": "frontend"
+    },
+    "signature_map": {
+      "type": "object",
+      "description": "Map of signature field keys to PNG data URLs",
+      "additionalProperties": {
+        "type": "string"
+      },
+      "default": {},
+      "source": "frontend"
+    }
+  }
+}

@@ -1,7 +1,17 @@
 from typing import List
 
 # ============================================================================
-# INTENT → REQUIRED FIELDS MAPPING
+# INTENT → DOC TYPE MAPPING (for template-driven fields)
+# ============================================================================
+
+INTENT_DOC_TYPE_MAP = {
+    "quotation:create": "quotation",
+    "invoice:create": "invoice",
+    "receipt:create": "receipt",
+}
+
+# ============================================================================
+# INTENT → REQUIRED FIELDS MAPPING (fallback for non-template intents)
 # ============================================================================
 
 INTENT_REQUIRED_FIELDS = {
@@ -49,6 +59,8 @@ FIELD_EXTRACTION_INSTRUCTIONS = {
         "CRITICAL: Do NOT extract generic intent phrases like 'new job', 'job order', 'create project'. "
         "If no specific technical title or service is provided, leave this field empty."
     ),
+
+    "job_no": "The job number (e.g., JCP-25-01 or JICP-25-01)",
 
     # Quotation fields
     "quotation_items": "List of quotation items, each with: description, quantity (optional, defaults to 1), and subtotal. Total will be calculated automatically.",

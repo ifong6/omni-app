@@ -10,11 +10,9 @@ import logging
 from pathlib import Path
 from typing import Any, Dict
 
-from shared.constants import DEFAULT_DOC_TYPE
+from shared.constants import DEFAULT_DOC_TYPE, TEMPLATE_STORAGE_DIR
 
 logger = logging.getLogger(__name__)
-
-TEMPLATE_STORAGE_DIR = Path(__file__).resolve().parent.parent.parent.parent / "template_storage"
 
 
 def _local_dir(doc_type: str) -> Path:

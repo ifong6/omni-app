@@ -1,5 +1,6 @@
 from langgraph.constants import END
 from finance_agent.nodes.intent_analyzer import intent_analyzer_node
+from finance_agent.nodes.template_field_resolver import template_field_resolver_node
 from finance_agent.nodes.info_extractor import info_extractor_node
 from finance_agent.nodes.clarifier import clarifier_node
 from finance_agent.nodes.planner import planner_node
@@ -11,6 +12,7 @@ from finance_agent.state.FinanceAgentState import FinanceAgentState
 
 AGENT_NODES = {
     "intent_analyzer": intent_analyzer_node,
+    "template_field_resolver": template_field_resolver_node,
     "info_extractor": info_extractor_node,
     "clarifier": clarifier_node,
     "planner": planner_node,
@@ -21,7 +23,8 @@ AGENT_NODES = {
 }
 
 STATIC_EDGES = [
-    ("intent_analyzer", "info_extractor"),
+    ("intent_analyzer", "template_field_resolver"),
+    ("template_field_resolver", "info_extractor"),
     ("clarifier", "info_extractor"),  # Always loops back after user provides more info
     ("final_response_node", END),
 ]
@@ -30,7 +33,7 @@ CONDITIONAL_EDGES = [
     # info_extractor routes based on completeness
     {
         "source": "info_extractor",
-        "path": lambda state: "clarifier" if state.get("human_clarification_flag") else "planner",
+        "path": lambda state: "clarifier" if state.human_clarification_flag else "planner",
         "path_map": {
             "clarifier": "clarifier",
             "planner": "planner",
@@ -82,8 +85,8 @@ CONDITIONAL_EDGES = [
 
 def route_to_next_handler(state: FinanceAgentState):
     print(f"  [DEBUG] route_to_next_handler called")
-    next_handlers = state.get("next_handlers")
-    index = state.get("index", 0)
+    next_handlers = state.next_handlers
+    index = state.index
     print(f"  [DEBUG] next_handlers: {next_handlers}")
     print(f"  [DEBUG] index: {index}")
 

@@ -1,4 +1,4 @@
-import { useMemo, useState, useEffect, useRef } from 'react'
+import { useMemo, useState, useEffect, useRef, useCallback } from 'react'
 import {
   HiBookOpen,
   HiClipboardList,
@@ -9,6 +9,7 @@ import {
 } from 'react-icons/hi'
 import Uploader from '../components/Uploader/Uploader'
 import TemplatePipelineOverlay from '../components/TemplatePipelineOverlay'
+import TemplateFieldConfig from '../components/TemplateFieldConfig'
 import JsxPreview from '../components/JsxPreview'
 import { useAuth } from '../auth/AuthContext'
 import { useActiveTemplateStore } from '../state/activeTemplateStore'
@@ -57,7 +58,9 @@ const Library = () => {
   const [isLoadingPreview, setIsLoadingPreview] = useState(false)
   const [isUploaderOpen, setIsUploaderOpen] = useState(false)
   const [pipelineRunning, setPipelineRunning] = useState(false)
+  const [fieldConfigModal, setFieldConfigModal] = useState({ open: false, docType: '', templateName: '' })
   const pipelineOverlayRef = useRef(null)
+  const previewAbortRef = useRef(null)
 
   
   // Only one template can be "in use" at a time (globally, via Zustand store)
@@ -72,14 +75,9 @@ const Library = () => {
   // Backend integration state
   const [templates, setTemplates] = useState([])
   const [isLoading, setIsLoading] = useState(true)
+  const [schemaStatus, setSchemaStatus] = useState({}) // { [docType]: { hasSchema, fieldCount } }
 
-  useEffect(() => {
-    if (activeTab === 'templates') {
-      loadTemplates()
-    }
-  }, [activeTab, activeTemplate, user?.id])
-
-  const loadTemplates = async () => {
+  const loadTemplates = useCallback(async () => {
     try {
       setIsLoading(true)
       const response = await fetch(
@@ -89,12 +87,34 @@ const Library = () => {
         const data = await response.json()
         setTemplates(data.templates || [])
       }
+      // Fetch schema status for this docType (fire-and-forget, don't block loading)
+      if (!schemaStatus[activeTemplate]) {
+        fetch(`${FLASK_API_BASE_URL}/api/templates/${encodeURIComponent(activeTemplate)}/fields`)
+          .then(res => res.ok ? res.json() : null)
+          .then(data => {
+            if (data?.fields) {
+              const fieldCount = Object.keys(data.fields).length
+              setSchemaStatus(prev => ({ ...prev, [activeTemplate]: { hasSchema: true, fieldCount } }))
+            } else {
+              setSchemaStatus(prev => ({ ...prev, [activeTemplate]: { hasSchema: false, fieldCount: 0 } }))
+            }
+          })
+          .catch(() => {
+            setSchemaStatus(prev => ({ ...prev, [activeTemplate]: { hasSchema: false, fieldCount: 0 } }))
+          })
+      }
     } catch (error) {
       console.error('Failed to load templates:', error)
     } finally {
       setIsLoading(false)
     }
-  }
+  }, [activeTemplate, schemaStatus])
+
+  useEffect(() => {
+    if (activeTab === 'templates') {
+      loadTemplates()
+    }
+  }, [activeTab, activeTemplate, user?.id, loadTemplates])
 
   const handleCreateTemplate = () => {
     setIsUploaderOpen(true)
@@ -155,8 +175,6 @@ const Library = () => {
   }
 
   const handleRemoveTemplate = async (templateId) => {
-    if (!confirm('Are you sure you want to remove this template?')) return
-
     try {
       const tpl = templates.find(t => t.id === templateId)
       const docType = tpl?.doc_type || activeTemplate
@@ -169,7 +187,6 @@ const Library = () => {
       }
     } catch (error) {
       console.error('Failed to remove template:', error)
-      alert('Failed to remove template')
     }
   }
 
@@ -178,6 +195,11 @@ const Library = () => {
   }
 
   const handlePreviewClick = async (templateName, isOmni = false, templateId, category) => {
+    // Abort any in-flight preview request
+    if (previewAbortRef.current) previewAbortRef.current.abort()
+    const controller = new AbortController()
+    previewAbortRef.current = controller
+
     const tpl = templates.find(t => t.id === templateId)
     const isSelected = isTemplateSelected(templateId)
     const docType = tpl?.doc_type || activeTemplate
@@ -185,23 +207,25 @@ const Library = () => {
     setPreviewModal({ open: true, templateName, isOmni, isSelected, templateId, category })
     setIsLoadingPreview(true)
 
-    if (!isOmni) {
-      try {
+    try {
+      if (!isOmni) {
         const url = `${FLASK_API_BASE_URL}/api/templates/${encodeURIComponent(templateId)}/jsx?doc_type=${encodeURIComponent(docType)}`
-        const res = await fetch(url)
+        const res = await fetch(url, { signal: controller.signal })
         if (res.ok) {
           const jsxCode = await res.text()
           setPreviewTemplateData({ ...tpl, jsx_code: jsxCode })
         } else {
           setPreviewTemplateData(tpl || null)
         }
-      } catch {
+      } else {
         setPreviewTemplateData(tpl || null)
       }
-    } else {
+    } catch (err) {
+      if (err.name === 'AbortError') return
       setPreviewTemplateData(tpl || null)
+    } finally {
+      setIsLoadingPreview(false)
     }
-    setIsLoadingPreview(false)
   }
 
   const handlePreviewClose = () => {
@@ -357,8 +381,13 @@ const Library = () => {
                             <p className="text-xs font-medium text-gray-900">
                               {template.name}
                             </p>
-                            <p className="text-xs text-gray-500 mt-1">
-                              Your custom template{template.doc_type ? ` • ${template.doc_type}` : ''}
+                            <p className="text-xs text-gray-500 mt-1 flex items-center gap-1.5">
+                              <span>Your custom template{template.doc_type ? ` • ${template.doc_type}` : ''}</span>
+                              {schemaStatus[template.doc_type || activeTemplate]?.hasSchema && (
+                                <span className="inline-flex items-center px-1.5 py-0.5 text-[10px] font-medium rounded bg-emerald-50 text-emerald-600 border border-emerald-200">
+                                  Schema
+                                </span>
+                              )}
                             </p>
                             <div className="mt-2 flex items-center gap-2">
                               <button
@@ -374,8 +403,15 @@ const Library = () => {
                               </button>
                               <button
                                 type="button"
+                                onClick={() => setFieldConfigModal({ open: true, docType: template.doc_type || activeTemplate, templateName: template.name })}
+                                className="px-3 py-1.5 text-xs font-medium rounded-lg bg-gray-100 text-[#6E6B9E] border border-[#D4D3E0] hover:bg-gray-200 transition-colors"
+                              >
+                                Fields
+                              </button>
+                              <button
+                                type="button"
                                 disabled={isSelected}
-                                onClick={() => handleRemoveTemplate(template.id)}
+                                onClick={() => handleRemoveClick(template.id, template.name)}
                                 className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-colors ${
                                   isSelected
                                     ? 'bg-gray-100 text-gray-300 border border-gray-200 cursor-not-allowed'
@@ -496,6 +532,7 @@ const Library = () => {
             <button
               type="button"
               onClick={handlePreviewClose}
+              aria-label="Close preview"
               className="absolute -top-12 right-0 p-2 rounded-full bg-white/10 hover:bg-white/20 text-white transition-colors duration-200"
             >
               <HiX className="text-xl" />
@@ -530,7 +567,7 @@ const Library = () => {
                             className="w-full border-0"
                             style={{ minHeight: '800px', height: 'auto', display: 'block' }}
                             title="Template Preview"
-                            sandbox="allow-scripts allow-same-origin"
+                            sandbox="allow-same-origin"
                           />
                         </div>
                       </div>
@@ -662,7 +699,7 @@ const Library = () => {
                             onClick={() => {
                               if (!isCurrentlySelected) {
                                 handlePreviewClose()
-                                handleRemoveClick(previewModal.templateName, previewModal.templateName)
+                                handleRemoveClick(previewModal.templateId, previewModal.templateName)
                               }
                             }}
                             className={`px-5 py-2.5 text-sm font-medium rounded-xl border transition-colors duration-200 ${
@@ -718,6 +755,15 @@ const Library = () => {
         </div>
       )}
 
+      {/* Field Config Modal */}
+      {fieldConfigModal.open && (
+        <TemplateFieldConfig
+          docType={fieldConfigModal.docType}
+          templateName={fieldConfigModal.templateName}
+          onClose={() => setFieldConfigModal({ open: false, docType: '', templateName: '' })}
+        />
+      )}
+
       {/* Uploader Modal for creating templates */}
       {isUploaderOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
@@ -737,6 +783,7 @@ const Library = () => {
               <button
                 type="button"
                 onClick={() => setIsUploaderOpen(false)}
+                aria-label="Close uploader"
                 className="text-gray-400 hover:text-gray-600 p-1"
               >
                 <HiX className="text-2xl" />

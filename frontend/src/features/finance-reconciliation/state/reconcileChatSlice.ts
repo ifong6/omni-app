@@ -1,6 +1,6 @@
 import { create } from "zustand";
 import type { ChatMessage } from "../types";
-import { callAgentOrchestrator } from "../../../services/agentOrchestratorService";
+import { callAgentOrchestrator, callFinanceDirect } from "../../../services/agentOrchestratorService";
 
 interface ReconcileChatState {
   messages: ChatMessage[];
@@ -8,11 +8,13 @@ interface ReconcileChatState {
   panelHeight: number;
   panelWidth: number;
   loading: boolean;
+  pendingIntent: string | null;
 
   sendMessage: (text: string) => Promise<void>;
   toggleExpand: () => void;
   setPanelHeight: (h: number) => void;
   setPanelWidth: (w: number) => void;
+  setPendingIntent: (intent: string | null) => void;
 }
 
 const DEFAULT_PANEL_HEIGHT = Math.round(window.innerHeight * 0.4); // ~40vh
@@ -32,6 +34,9 @@ export const useReconcileChatStore = create<ReconcileChatState>(
     panelHeight: DEFAULT_PANEL_HEIGHT,
     panelWidth: DEFAULT_PANEL_WIDTH,
     loading: false,
+    pendingIntent: null,
+
+    setPendingIntent: (intent) => set({ pendingIntent: intent }),
 
     sendMessage: async (text) => {
       const userMsg: ChatMessage = {
@@ -47,9 +52,13 @@ export const useReconcileChatStore = create<ReconcileChatState>(
         isExpanded: true,
       });
 
+      const intent = get().pendingIntent;
+
       try {
-        const response = await callAgentOrchestrator(text);
-        
+        const response = intent
+          ? await callFinanceDirect(text, intent)
+          : await callAgentOrchestrator(text);
+
         const agentMsg: ChatMessage = {
           id: `msg-${++_msgCounter}`,
           role: "agent",
@@ -72,6 +81,10 @@ export const useReconcileChatStore = create<ReconcileChatState>(
           messages: [...get().messages, errorMsg],
           loading: false,
         });
+      } finally {
+        if (intent) {
+          set({ pendingIntent: null });
+        }
       }
     },
 

@@ -1,4 +1,4 @@
-import { useState, useRef, useCallback } from "react";
+import { useState, useRef, useCallback, useImperativeHandle, forwardRef } from "react";
 import { ArrowUp } from "lucide-react";
 import { useReconcileChatStore } from "../../state/reconcileChatSlice";
 import {
@@ -12,15 +12,23 @@ interface ReconcileChatBarProps {
   variant?: "default" | "home";
 }
 
-export function ReconcileChatBar({
+export interface ReconcileChatBarHandle {
+  focus: () => void;
+}
+
+export const ReconcileChatBar = forwardRef<ReconcileChatBarHandle, ReconcileChatBarProps>(function ReconcileChatBar({
   placeholder = "Ask Omnigence agent...",
   variant = "default",
-}: ReconcileChatBarProps) {
+}, ref) {
   const [input, setInput] = useState("");
   const [attachedFiles, setAttachedFiles] = useState<AttachedFile[]>([]);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const { sendMessage, loading, toggleExpand, isExpanded, messages } =
+  const { sendMessage, loading, toggleExpand, isExpanded, messages, pendingIntent, setPendingIntent } =
     useReconcileChatStore();
+
+  useImperativeHandle(ref, () => ({
+    focus: () => textareaRef.current?.focus(),
+  }));
 
   const canSend = input.trim().length > 0 && !loading;
 
@@ -64,6 +72,23 @@ export function ReconcileChatBar({
               setAttachedFiles((prev) => prev.filter((f) => f.id !== id))
             }
           />
+
+          {/* Intent badge */}
+          {pendingIntent && isHome && (
+            <div className="flex items-center gap-1.5 mb-2">
+              <span className="inline-flex items-center gap-1 rounded-full bg-purple-50 border border-purple-200 px-2.5 py-0.5 text-xs font-medium text-purple-700">
+                {pendingIntent.replace(':', ' → ')}
+                <button
+                  type="button"
+                  onClick={() => setPendingIntent(null)}
+                  className="ml-0.5 text-purple-400 hover:text-purple-600"
+                  aria-label="Clear intent"
+                >
+                  ✕
+                </button>
+              </span>
+            </div>
+          )}
 
           {/* Textarea */}
           <textarea
@@ -117,7 +142,7 @@ export function ReconcileChatBar({
                   isHome ? "h-10 w-10" : "h-9 w-9"
                 } ${
                   canSend
-                    ? "bg-gray-200 text-gray-600 hover:bg-gray-300"
+                    ? "bg-emerald-400 text-white hover:bg-emerald-500"
                     : "bg-gray-100 text-gray-400 cursor-not-allowed"
                 }`}
                 aria-label="Send message"
@@ -130,4 +155,4 @@ export function ReconcileChatBar({
       </div>
     </div>
   );
-}
+});

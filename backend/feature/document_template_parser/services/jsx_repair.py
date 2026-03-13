@@ -74,6 +74,7 @@ def _build_repair_prompt(jsx_code: str, error_msg: str) -> str:
 - Fix ONLY the syntax error(s) described above.
 - Do NOT change the component logic, layout, styling, or structure.
 - Do NOT add or remove features.
+- PRESERVE all custom components exactly as-is: <SignatureField>, <LogoUploader>, and any other non-HTML JSX tags. These are valid React components defined externally — do NOT replace them with plain HTML.
 - Return the complete, corrected JSX component.
 """
 

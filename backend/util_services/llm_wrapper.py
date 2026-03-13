@@ -1,6 +1,7 @@
 import os
-from typing import Optional, TypeVar, Type
+from typing import Optional, TypeVar, Type, cast
 from pydantic import BaseModel
+from pydantic.v1 import SecretStr
 from langchain_openai import ChatOpenAI
 from dotenv import load_dotenv
 
@@ -14,14 +15,14 @@ def get_llm(llm_model: Optional[str] = None) -> ChatOpenAI:
         raise ValueError("OPENROUTER_API_KEY is required")
 
     return ChatOpenAI(
-        model=llm_model or os.getenv("OPENAI_MODEL", "gpt-4o"),
+        model=llm_model or os.getenv("OPENAI_MODEL", "openai/gpt-4o"),
         temperature=0,
-        openai_api_key=api_key,
-        openai_api_base=os.getenv("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1"),
+        api_key=SecretStr(api_key),
+        base_url=os.getenv("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1"),
     )
 
 
 def invoke_llm(prompt: str, response_model: Type[T], llm_model: Optional[str] = None) -> T:
     llm = get_llm(llm_model)
     structured_llm = llm.with_structured_output(response_model)
-    return structured_llm.invoke(prompt)
+    return cast(T, structured_llm.invoke(prompt))

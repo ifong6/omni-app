@@ -29,8 +29,16 @@ const TemplatePipelineOverlay = forwardRef(function TemplatePipelineOverlay({ on
   }))
 
   useEffect(() => {
+    const MAX_ELAPSED = 600 // 10 minutes — treat as timeout
     intervalRef.current = setInterval(() => {
-      setElapsed((prev) => prev + 1)
+      setElapsed((prev) => {
+        if (prev + 1 >= MAX_ELAPSED) {
+          clearInterval(intervalRef.current)
+          setErrorMsg('Pipeline timed out. Please try again.')
+          setStatus('error')
+        }
+        return prev + 1
+      })
     }, 1000)
     return () => clearInterval(intervalRef.current)
   }, [])
@@ -92,6 +100,7 @@ const TemplatePipelineOverlay = forwardRef(function TemplatePipelineOverlay({ on
           <button
             type="button"
             onClick={handleClose}
+            aria-label="Close overlay"
             className="absolute top-4 right-4 text-gray-400 hover:text-gray-600 transition-colors"
           >
             <HiX className="text-xl" />
