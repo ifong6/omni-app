@@ -36,18 +36,24 @@ def _serialize_default_prop(key: str, info: dict) -> str:
 
 _PAGE_LEVEL_CLASSES = {
     "bg-white", "p-6", "p-8", "p-10", "mx-auto", "max-w-3xl",
-    "w-[250mm]", "min-h-[297mm]", "max-w-[250mm]",
+    "w-[250mm]", "w-[868px]", "min-h-[297mm]", "max-w-[250mm]", "max-w-[868px]",
 }
 
 
 def _strip_page_classes_from_root(jsx: str) -> str:
-    """Remove page-level Tailwind classes from the first className value only.
+    """Remove page-level Tailwind classes from the root element's className.
 
-    Uses plain string search — no regex — so it handles any whitespace or
-    attribute ordering in the opening tag.
+    Only searches after `return (` to find the actual root element, avoiding
+    false matches on helper functions or inner components.
     """
     marker = 'className="'
-    start = jsx.find(marker)
+    # Only search after return statement to find the root element
+    return_idx = jsx.find('return (')
+    if return_idx == -1:
+        return_idx = jsx.find('return(')
+    search_start = return_idx if return_idx != -1 else 0
+
+    start = jsx.find(marker, search_start)
     if start == -1:
         return jsx
     start += len(marker)
@@ -72,17 +78,34 @@ def _clean_jsx_for_browser(template_jsx: str) -> str:
       2. Strip `export default` / `export {` lines
       3. Rename default-exported component to `Document` alias
     """
+    _EXTERNAL_COMPONENTS = ("const SignatureField", "const LogoUploader")
+
     lines = template_jsx.splitlines()
     cleaned: list[str] = []
-    for line in lines:
-        stripped = line.strip()
+    i = 0
+    while i < len(lines):
+        stripped = lines[i].strip()
         # Remove import statements
         if re.match(r'^import\s+', stripped):
+            i += 1
             continue
         # Remove export { ... } statements
         if re.match(r'^export\s*\{', stripped):
+            i += 1
             continue
-        cleaned.append(line)
+        # Remove LLM-generated external component definitions — the preview
+        # HTML provides its own SignatureField/LogoUploader implementations.
+        if stripped.startswith(_EXTERNAL_COMPONENTS):
+            depth = lines[i].count("{") - lines[i].count("}")
+            i += 1
+            while i < len(lines) and depth > 0:
+                depth += lines[i].count("{") - lines[i].count("}")
+                i += 1
+            while i < len(lines) and lines[i].strip() == "":
+                i += 1
+            continue
+        cleaned.append(lines[i])
+        i += 1
 
     jsx = "\n".join(cleaned)
     # Convert `export default function X` → `const Document = function`
@@ -123,9 +146,16 @@ def generate_html_preview(
   <script src="https://cdn.tailwindcss.com"></script>
   <script src="https://cdn.jsdelivr.net/npm/signature_pad@4.1.7/dist/signature_pad.umd.min.js"></script>
   <style>
-    body {{ margin: 0; padding: 20px; background: #e8e8e8; font-family: sans-serif; }}
-    .page {{ background: white; box-shadow: 0 2px 8px rgba(0,0,0,0.15); max-width: 250mm; min-height: 297mm; margin: 0 auto; padding: 15mm; }}
-    .toolbar {{ position: fixed; top: 20px; right: 20px; background: white; padding: 10px; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.2); display: flex; gap: 10px; z-index: 1000; }}
+    body {{ margin: 0; padding: 20px; background: #e8e8e8;
+           font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC",
+                        system-ui, -apple-system, sans-serif; }}
+    .page {{ background: white; box-shadow: 0 2px 8px rgba(0,0,0,0.15); width: 868px; min-height: 297mm; margin: 0 auto; padding: 15mm; }}
+    .toolbar {{ position: sticky; top: 0; right: 0; margin-left: auto; width: fit-content;
+                background: white; padding: 10px; border-radius: 8px;
+                box-shadow: 0 2px 10px rgba(0,0,0,0.2); display: flex; gap: 10px; z-index: 1000; }}
+    /* Ghost input styles — inputs that look like plain text */
+    .ghost-input {{ background: transparent; border: none; outline: none; font: inherit; color: inherit; padding: 0; width: 100%; }}
+    .ghost-input:focus {{ border-bottom: 1px solid #93c5fd; background: rgba(219,234,254,0.3); }}
     .btn {{ padding: 6px 12px; background: #3b82f6; color: white; border-radius: 4px; border: none; cursor: pointer; font-size: 14px; font-weight: bold; }}
     .btn:hover {{ background: #2563eb; }}
     .btn-print {{ background: #10b981; }}
@@ -137,7 +167,7 @@ def generate_html_preview(
       body {{ padding: 0; background: white; -webkit-print-color-adjust: exact; print-color-adjust: exact; }}
       .toolbar {{ display: none; }}
       .page {{ box-shadow: none; margin: 0; padding: 0; }}
-      input, textarea {{ background: transparent !important; outline: none !important; }}
+      input, textarea {{ background: transparent !important; outline: none !important; border: none !important; }}
       tr, .totals-block, footer, section {{ page-break-inside: avoid; }}
     }}
   </style>

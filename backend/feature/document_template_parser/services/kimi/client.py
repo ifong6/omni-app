@@ -132,6 +132,8 @@ class KimiClient:
                 )
                 raise
             content = result["choices"][0]["message"]["content"]
+            if content is None:
+                raise ValueError("Kimi returned empty content (None) in response")
 
             # Clean up potential markdown code blocks
             content = self._clean_json_string(content)

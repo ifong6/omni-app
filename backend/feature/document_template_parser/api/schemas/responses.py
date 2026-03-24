@@ -14,9 +14,13 @@ class JobStatusResponse(BaseModel):
     status: str
     current_step: str = ""
     iteration: int = 0
-    ssim_score: float = 0.0
+    pixel_match_score: float = Field(default=0.0, alias="ssim_score")  # Backward compatibility
     pixel_diff_pct: float = 0.0
-    error: Optional[str] = None
+    error: Optional[str | Dict[str, Any]] = None  # Can be structured error dict
+    layout_editor_ready: bool = False
+
+    class Config:
+        populate_by_name = True  # Allow both pixel_match_score and ssim_score
 
 
 class PublishInfo(BaseModel):
@@ -33,7 +37,10 @@ class JobResultResponse(BaseModel):
     job_id: str
     status: str
     jsx: Optional[str] = None
-    ssim_score: float = 0.0
+    pixel_match_score: float = Field(default=0.0, alias="ssim_score")  # Backward compatibility
     iterations: int = 0
     publish_info: Optional[PublishInfo] = None
-    error: Optional[str] = None
+    error: Optional[str | Dict[str, Any]] = None  # Can be structured error dict
+
+    class Config:
+        populate_by_name = True  # Allow both pixel_match_score and ssim_score

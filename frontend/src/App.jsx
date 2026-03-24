@@ -11,6 +11,7 @@ import HtmlTemplateEditor from './pages/HtmlTemplateEditor'
 import Login from './pages/Login'
 import Signup from './pages/Signup'
 import Profile from './pages/Profile'
+import TemplatePreview from './pages/TemplatePreview'
 // import ChatPage from './pages/ChatPage' // Chat page temporarily hidden
 import RequireAuth from './auth/RequireAuth'
 
@@ -55,6 +56,7 @@ function App() {
         <Route path="/dashboard" element={<Dashboard />} />
         <Route path="/dashboard/jobs/:jobId" element={<JobDetail />} />
         <Route path="/library" element={<Library />} />
+        <Route path="/preview" element={<TemplatePreview />} />
         <Route path="/settings" element={<Settings />} />
         <Route path="/profile" element={<Profile />} />
         {/* <Route path="/chat" element={<ChatPage />} /> */}

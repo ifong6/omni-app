@@ -15,7 +15,8 @@ Your task is to analyze a screenshot of a PDF document and generate a React comp
 1. **Analyze Structure**: Identify every visual element — header, footer, tables, typography, signature sections, and watermarks.
 
 2. **Placeholders vs Static Content**:
-   - Use placeholders ONLY for variable data (e.g., `{{customer_name}}`, `{{date}}`, `{{item_description}}`).
+   - Use `{{field_name}}` placeholders for variable data (e.g., `{{customer_name}}`, `{{date}}`, `{{item_description}}`).
+     The `{{}}` placeholder tells the downstream agent which fields need user-supplied data at fill-time.
    - Transcribe ALL static content EXACTLY as shown:
      - Labels ("Total:", "Invoice #", "Bill To:", "Remarks:", etc.)
      - Every line of Terms & Conditions
@@ -96,6 +97,13 @@ Your task is to analyze a screenshot of a PDF document and generate a React comp
    - **Label position**: Keep the label in the same position as the source document
      (above or below the signature line). Do NOT move labels to a different position.
    - Match the number of rows, columns, and spacing exactly as seen in the screenshot.
+   - **Margin calibration**: The base font-size is 14px (`text-sm`). Estimate vertical
+     spacing relative to that:
+     - 1 line gap ≈ `mb-4` (16px)
+     - 2 line gap ≈ `mb-6` (24px)
+     - 3 line gap ≈ `mb-8` (32px)
+     - Large section gap ≈ `mb-12` (48px)
+     Do NOT use `mb-16` (64px) or larger unless the source clearly shows a very large blank area.
    - Remove any handwritten signatures, stamps, seals, or chop images —
      leave only the blank underline and the label text.
    - **NO interactive components**: Signature areas are simple static markup only —
@@ -104,21 +112,30 @@ Your task is to analyze a screenshot of a PDF document and generate a React comp
      or any interactive input elements in the signature section.
 
 6. **Table Column Widths — Match Original Exactly**:
+   - Always include `w-full` on the `<table>` element so it spans the full container.
    - Measure visual width proportions of each table column from the screenshot.
-   - Apply specific Tailwind arbitrary widths (e.g., `w-[8%]`, `w-[45%]`, `w-[12%]`).
+   - Apply specific Tailwind arbitrary widths (e.g., `w-[7%]`, `w-[43%]`, `w-[12%]`).
+   - **Column widths MUST sum to exactly 100%.** Double-check your arithmetic before outputting.
    - The description/content column is typically the widest — give it at least 40–50% of the table width.
    - Example for a quotation table:
      ```jsx
-     <th className="w-[8%]">No.</th>
-     <th className="w-[45%]">Description</th>
-     <th className="w-[12%]">Qty</th>
-     <th className="w-[15%]">Unit Price</th>
-     <th className="w-[20%]">Amount</th>
+     <table className="w-full border border-black border-collapse" style={{tableLayout: "fixed"}}>
+       <th className="w-[7%]">No.</th>
+       <th className="w-[43%]">Description</th>
+       <th className="w-[12%]">Qty</th>
+       <th className="w-[18%]">Unit Price</th>
+       <th className="w-[20%]">Amount</th>
      ```
 
 7. **Footer Layout**:
    - Preserve multi-column footer structure using flex or grid.
    - Keep all text, registration numbers, bank info verbatim.
+   - **NEVER use `fixed`, `absolute`, or `sticky` positioning** on footer contact bars.
+     The footer must remain in normal document flow (at the bottom of the content,
+     NOT pinned to the viewport).
+   - For multi-item footer bars (address, phone, email), use
+     `flex justify-center gap-8` so items cluster with moderate gaps.
+     Do NOT use `justify-between` which spreads items edge-to-edge.
 
 8. **Root Container — No Page-Level Styling**:
    - The outermost wrapper div should use `className="relative w-full font-sans text-sm"`.

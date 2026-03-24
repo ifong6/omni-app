@@ -27,8 +27,9 @@ EXTRACTION_RULES = """
 
 ### 1. COLUMNS
 Scan `<th>`, `<TableHead>`, or header-row elements to extract:
-- **key**: Derive a snake_case key from the label (e.g. "物料代码" → "material_code",
-  "Description" → "description", "Qty" → "quantity", "Unit Price" → "unit_price").
+- **key**: Use the Canonical Key Normalization table below when the label matches
+  a common column type. For non-standard columns, derive a snake_case key from the
+  label (e.g. "物料代码" → "material_code", "備註" → "remarks").
 - **label**: The exact display text as it appears in the JSX.
 - **type**: "string" for text, "number" for numeric values, "computed" for calculated
   values (e.g. amount = qty × price).
@@ -37,6 +38,29 @@ Scan `<th>`, `<TableHead>`, or header-row elements to extract:
 - **editable**: true for user-input fields, false for computed/read-only columns
   (like row number, line total).
 - **computation**: For computed columns, provide the JS expression (e.g. "quantity * unit_price").
+
+#### Canonical Key Normalization
+Regardless of the literal text or language (Chinese/English/Portuguese/etc.) of column headers,
+you MUST map common column types to these standard canonical keys:
+
+| Canonical Key   | Common Labels (any language)                                                |
+|-----------------|-----------------------------------------------------------------------------|
+| `description`   | 內容, 項目, 描述, Description, Items, Content, Work performed, 品名, 摘要   |
+| `quantity`      | 數量, 份數, Qty, Quantity, Hours, 数量                                       |
+| `unit`          | 單位, Unit, UOM, 单位                                                       |
+| `unit_price`    | 單價, Unit Price, Rate, Price, 单价                                          |
+| `amount`        | 小計, 金額, Subtotal, Amount, Total, Line Total, 合計, 金额                  |
+
+If a column header matches any of these common labels (case-insensitive, any language),
+use the canonical key from the left column. For example:
+- Header "內容" → key must be `description` (NOT `content`)
+- Header "數量" → key must be `quantity` (NOT `count` or `number`)
+- Header "單價" → key must be `unit_price` (NOT `price`)
+
+The `label` field should still contain the original display text as-is.
+Only the `key` field must use the canonical name.
+
+For columns that do NOT match any canonical key, derive a snake_case key from the label as before.
 
 ### 2. CALCULATION RULES
 Scan the summary/totals section below the table for patterns like:
@@ -53,9 +77,23 @@ Report as a list of snake_case identifiers.
 
 ### 4. ITEMS DEFAULT
 Build a default item object where:
+- Add an `id` field with a placeholder string: `"id": "{{item_id}}"`
 - Text fields get `"{{key_name}}"` placeholder markers
 - Number fields get `0`
+- Do NOT include a `sequence_number` or `line_number` field — line numbers are derived from the array index at render time
 This becomes the template for new rows in the interactive table.
+
+### 5. CURRENCY FORMAT
+Scan the JSX for currency symbols or formatting functions. Extract:
+- `currency_symbol`: The symbol used (e.g. "$", "MOP$", "HK$", "¥", "€")
+- `currency_locale`: The locale for number formatting (e.g. "en-US", "zh-HK", "pt-MO")
+If no explicit currency is found, default to "$" and "en-US".
+
+### 6. EXTERNAL COMPONENTS
+Scan the JSX for external component references that are NOT defined in the template itself:
+- `SignatureField` — interactive signature pad component
+- `LogoUploader` — logo upload/display component
+Report as a list of component name strings. If none found, return an empty list.
 """
 
 OUTPUT_FORMAT = """
@@ -66,6 +104,44 @@ Return a JSON object with:
 - `calculation_rules`: Dict mapping summary field names to rule descriptions
 - `extra_sections`: List of extra section identifiers (empty list if none)
 - `items_default`: Default item object with placeholder values
+- `currency_symbol`: Currency symbol string (e.g. "$", "MOP$", "HK$", "¥", "€")
+- `currency_locale`: Locale for number formatting (e.g. "en-US", "zh-HK")
+- `external_components`: List of external component names used (e.g. ["SignatureField", "LogoUploader"])
+"""
+
+EXAMPLE_QUOTATION_SCHEMA = """
+## Example: Quotation Document
+
+For a quotation with columns: No., Description, Quantity, Unit, Unit Price, Amount
+
+Expected output:
+```json
+{
+  "document_type": "quotation",
+  "columns": [
+    {"key": "line_number", "label": "No.", "type": "number", "width_pct": 8, "editable": false, "computation": null},
+    {"key": "description", "label": "Description", "type": "string", "width_pct": 40, "editable": true, "computation": null},
+    {"key": "quantity", "label": "Quantity", "type": "number", "width_pct": 12, "editable": true, "computation": null},
+    {"key": "unit", "label": "Unit", "type": "string", "width_pct": 10, "editable": true, "computation": null},
+    {"key": "unit_price", "label": "Unit Price", "type": "number", "width_pct": 15, "editable": true, "computation": null},
+    {"key": "amount", "label": "Amount", "type": "computed", "width_pct": 15, "editable": false, "computation": "quantity * unit_price"}
+  ],
+  "calculation_rules": {
+    "subtotal": "sum of all line amounts",
+    "tax": "subtotal * tax_rate",
+    "total": "subtotal + tax"
+  },
+  "extra_sections": [],
+  "items_default": {
+    "line_number": 0,
+    "description": "{{description}}",
+    "quantity": 0,
+    "unit": "{{unit}}",
+    "unit_price": 0,
+    "amount": 0
+  }
+}
+```
 """
 
 
@@ -103,9 +179,18 @@ def build_schema_inference_prompt(
 ```
 """
 
-    return "\n\n".join([
+    # Include quotation example if document is a quotation
+    sections = [
         SYSTEM_INSTRUCTION.strip(),
         EXTRACTION_RULES.strip(),
+    ]
+
+    if document_type == "quotation":
+        sections.append(EXAMPLE_QUOTATION_SCHEMA.strip())
+
+    sections.extend([
         context.strip(),
         OUTPUT_FORMAT.strip(),
     ])
+
+    return "\n\n".join(sections)

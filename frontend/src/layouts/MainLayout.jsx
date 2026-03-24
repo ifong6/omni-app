@@ -8,7 +8,7 @@ import { NotificationCenter } from '../components/Notification/NotificationCente
 import TemplatePreviewPanel from '../components/TemplatePreviewPanel'
 import { useActiveTemplateStore } from '../state/activeTemplateStore'
 
-const HIDE_CHAT_ROUTES = ['/', '/chat']
+const HIDE_CHAT_ROUTES = ['/', '/chat', '/library', '/preview']
 
 const MainLayout = () => {
   const [isSidebarExpanded, setIsSidebarExpanded] = useState(false)

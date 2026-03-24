@@ -2,51 +2,100 @@ from __future__ import annotations
 
 import asyncio
 import logging
-import tempfile
+import shutil
+import threading
+import uuid
 from pathlib import Path
 from typing import Any, Dict, Optional, Tuple
 
 from feature.document_template_parser.pipeline import run_full
-from shared.constants import DEFAULT_DOC_TYPE
+from feature.document_template_parser.services.job_manager import job_manager, JobStatus
+from feature.document_template_parser.config.settings import settings
 
 logger = logging.getLogger(__name__)
+
+
 
 def extract_template_v3(
     pdf_path: Path,
     user_id: str,
-    doc_type: str = DEFAULT_DOC_TYPE,
+    doc_type: str = "quotation",
     template_name: Optional[str] = None,
     original_name: Optional[str] = None,
+    override_numbering_rules: Optional[Dict[str, Any]] = None,
 ) -> Tuple[Dict[str, Any], int]:
     """
-    Create template using the V3 pipeline (pipeline.py).
-    JSX is persisted to template_storage/ by the pipeline itself (last step).
-    """
-    try:
-        if not pdf_path.exists():
-            raise FileNotFoundError(str(pdf_path))
+    Start the V3 pipeline in a background thread.
 
-        with tempfile.TemporaryDirectory(prefix="template_v3_") as tmp_dir:
-            output_dir = Path(tmp_dir)
-            results = asyncio.run(run_full(pdf_path, output_dir))
+    Returns immediately with a job_id (HTTP 202). The frontend polls
+    GET /api/templates/jobs/{job_id} for status updates.
+    """
+    if not pdf_path.exists():
+        return {"error": f"PDF file not found: {pdf_path}"}, 404
+
+    job_id = str(uuid.uuid4())
+
+    # Persistent output dir (survives beyond this request)
+    output_dir = settings.STORAGE_ROOT / job_id
+    output_dir.mkdir(parents=True, exist_ok=True)
+
+    # Copy PDF to persistent location (caller's temp file may be cleaned up)
+    persistent_pdf = output_dir / "source.pdf"
+    shutil.copy2(str(pdf_path), str(persistent_pdf))
+
+    # Register job in job_manager
+    job_manager.create_job(job_id)
+
+    def _run_pipeline():
+        try:
+            job_manager.update_job(
+                job_id, status=JobStatus.PROCESSING, current_step="preprocess",
+            )
+            results = asyncio.run(run_full(
+                persistent_pdf,
+                output_dir,
+                template_name=template_name,
+                override_numbering_rules=override_numbering_rules,
+                job_id=job_id,
+            ))
 
             if not results or not results.get("steps"):
-                return {"error": "V3 pipeline produced no results."}, 500
+                job_manager.update_job(
+                    job_id, status=JobStatus.FAILED,
+                    error="Pipeline produced no results.",
+                )
+                return
 
+            result_jsx = results.get("result_jsx")
+            result_schema = results.get("result_schema")
             classified_doc_type = results.get("doc_type", doc_type)
-            jsx_storage_path = results.get("jsx_storage_path")
 
-        if not jsx_storage_path:
-            return {"error": "V3 pipeline did not produce stored JSX."}, 500
+            if not result_jsx:
+                job_manager.update_job(
+                    job_id, status=JobStatus.FAILED,
+                    error="Pipeline did not produce JSX.",
+                )
+                return
 
-        return {
-            "success": True,
-            "jsx_path": jsx_storage_path,
-            "doc_type": classified_doc_type,
-        }, 201
+            job_manager.update_job(
+                job_id,
+                status=JobStatus.COMPLETED,
+                current_step="done",
+                result_jsx=result_jsx,
+                result_schema=result_schema,
+                doc_type=classified_doc_type,
+            )
+            logger.info("Pipeline completed: job_id=%s", job_id)
 
-    except FileNotFoundError:
-        return {"error": f"PDF file not found: {pdf_path}"}, 404
-    except Exception as exc:
-        logger.exception("Template creation via V3 pipeline failed.")
-        return {"error": f"An unexpected error occurred: {exc}"}, 500
+        except Exception as exc:
+            logger.exception("Background pipeline failed for job %s", job_id)
+            job_manager.update_job(
+                job_id, status=JobStatus.FAILED, error=str(exc),
+            )
+        finally:
+            pass
+
+    thread = threading.Thread(target=_run_pipeline, daemon=True, name=f"pipeline-{job_id[:8]}")
+    thread.start()
+
+    return {"job_id": job_id, "status": "pending"}, 202

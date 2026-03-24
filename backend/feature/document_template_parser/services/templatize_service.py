@@ -22,13 +22,16 @@ from ..graph.nodes.post_process import post_process_template_payload
 from ..config.settings import settings
 
 # Document types that use the schema-inference sub-pipeline
-_SCHEMA_INFERENCE_TYPES = {"purchase_order"}
+_SCHEMA_INFERENCE_TYPES = {"purchase", "quotation"}
 
 # Heuristic keywords to detect document type from JSX when parsed_data lacks it
 _DOC_TYPE_KEYWORDS = {
-    "purchase_order": [
+    "purchase": [
         "purchase order", "p.o.", "po no", "po number",
         "採購單", "采购单", "采购订单", "訂購單", "订购单",
+    ],
+    "quotation": [
+        "quotation", "quote", "報價單", "報價", "报价单", "报价",
     ],
 }
 
@@ -67,11 +70,13 @@ def run_templatize(
     output_dir: Path,
     validation_report: Optional[dict] = None,
     layout_metadata: Optional[dict] = None,
+    numbering_rules: Optional[dict] = None,
+    table_schema: Optional["InferredTableSchema"] = None,
 ) -> ClaudeTemplatizeOutput:
     """
     Run the templatize step: build prompt, call Claude, save artifacts.
 
-    For supported document types (purchase_order), this runs the 7b→7c→7d
+    For supported document types (purchase, quotation), this runs the 7b→7c→7d
     sub-pipeline with schema inference. For other types, falls back to the
     generic single-prompt approach.
 
@@ -81,12 +86,13 @@ def run_templatize(
         output_dir: Directory to save template.jsx and props_schema.json.
         validation_report: Optional validation report from visual diff step.
         layout_metadata: Optional kimi layout metadata with authoritative style info.
+        numbering_rules: Optional numbering rules for document number formatting.
+        table_schema: Optional pre-computed table schema (skips 7b inference).
 
     Returns:
         ClaudeTemplatizeOutput with template_jsx and props_schema.
     """
     document_type = parsed_data.get("document_type") or "unknown"
-    table_schema = None
 
     # Fallback: detect document type from JSX content if not in parsed_data
     if document_type in ("unknown", "other", None):
@@ -97,8 +103,10 @@ def run_templatize(
                 print(f"  [7a] Auto-detected document_type: {document_type} (from JSX keywords)")
                 break
 
-    # Step 7b: Schema Inference (only for supported document types)
-    if document_type in _SCHEMA_INFERENCE_TYPES:
+    # Step 7b: Schema Inference (skip if pre-computed schema was provided)
+    if table_schema is not None:
+        print(f"  [7b] Using pre-computed table schema ({len(table_schema.columns)} columns)")
+    elif document_type in _SCHEMA_INFERENCE_TYPES:
         print(f"  [7b] Running schema inference for {document_type}...")
         table_schema = _run_schema_inference(merged_jsx, parsed_data, output_dir)
     else:
@@ -108,6 +116,7 @@ def run_templatize(
     prompt = build_claude_templatize_prompt(
         merged_jsx, parsed_data, validation_report or {},
         layout_metadata, table_schema=table_schema,
+        numbering_rules=numbering_rules,
     )
 
     response: ClaudeTemplatizeOutput = invoke_llm(

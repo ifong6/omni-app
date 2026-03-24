@@ -1,4 +1,4 @@
-import { useMemo, useRef, forwardRef, useImperativeHandle } from 'react'
+import { useCallback, useEffect, useMemo, useRef, forwardRef, useImperativeHandle } from 'react'
 import { transform } from 'sucrase'
 
 /**
@@ -6,7 +6,11 @@ import { transform } from 'sucrase'
  */
 function compileToJs(jsxCode) {
   try {
-    return transform(jsxCode, {
+    // Convert {{placeholder}} in JSX text children to {"{{placeholder}}"} so
+    // Sucrase doesn't parse the double-braces as a JSX expression + object literal.
+    // Negative lookbehind/lookahead for quotes avoids breaking string literals like '{{content}}'.
+    const sanitized = jsxCode.replace(/(?<!')(?<!")\{\{(\w+)\}\}(?!')(?!")/g, '{"{{$1}}"}')
+    return transform(sanitized, {
       transforms: ['jsx'],
       jsxRuntime: 'classic',
       production: true,
@@ -33,6 +37,10 @@ function buildPlaceholderProps(jsxCode) {
       props.items = [
         { description: '{{item_description}}', quantity: 1, unit: '{{unit}}', unit_price: 0, amount: 0 },
       ]
+    } else if (key === 'signature_map') {
+      props.signature_map = {}
+    } else if (key === 'logo_map') {
+      props.logo_map = {}
     } else {
       props[key] = `{{${key}}}`
     }
@@ -43,14 +51,27 @@ function buildPlaceholderProps(jsxCode) {
 
 /**
  * Build a self-contained HTML document with Tailwind CDN + React.
- * Includes a postMessage listener for print commands from parent.
+ * Includes a postMessage listener for print commands and layout adjustments.
  */
-function buildPreviewHtml(jsxCode, interactive = false) {
+function buildPreviewHtml(jsxCode, interactive = false, fitToHeight = false, schemaDefaults = null) {
   const compiled = compileToJs(jsxCode)
   if (!compiled) return null
 
   const placeholderProps = buildPlaceholderProps(jsxCode)
   if (interactive) placeholderProps.interactive = true
+
+  // Merge schema defaults — apply real values from the schema over the
+  // generic {{placeholder}} markers from buildPlaceholderProps.
+  if (schemaDefaults && typeof schemaDefaults === 'object') {
+    for (const [key, val] of Object.entries(schemaDefaults)) {
+      if (val === undefined || val === null) continue
+      // Always apply non-string types (arrays, objects, booleans)
+      if (typeof val !== 'string') { placeholderProps[key] = val; continue }
+      // For strings: apply if not a {{placeholder}} marker (real values like
+      // "TAI WAI KIT", remarks text, numbering patterns, etc.)
+      if (!val.startsWith('{{')) placeholderProps[key] = val
+    }
+  }
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -60,27 +81,340 @@ function buildPreviewHtml(jsxCode, interactive = false) {
   <script src="https://cdn.tailwindcss.com"><\/script>
   <script src="https://unpkg.com/react@18/umd/react.production.min.js"><\/script>
   <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"><\/script>
+  <script src="https://cdn.jsdelivr.net/npm/signature_pad@4.1.7/dist/signature_pad.umd.min.js"><\/script>
   <style>
-    body { margin: 0; padding: 24px; background: white; font-family: system-ui, -apple-system, sans-serif; }
+    body { margin: 0; padding: 48px 56px; background: white;
+           font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC",
+                        system-ui, -apple-system, sans-serif; }
+    input, textarea {
+      background: transparent;
+      border: none;
+      outline: none;
+      font: inherit;
+      color: inherit;
+      width: 100%;
+      padding: 0;
+    }
+    input:focus, textarea:focus {
+      border-bottom: 1px dashed #3b82f6;
+      background: rgba(59, 130, 246, 0.03);
+    }
+    input[data-ghost="true"] {
+      pointer-events: none;
+      background: transparent;
+      border: none;
+      outline: none;
+      box-shadow: none;
+    }
+    /* Layout-mode visual indicators (applied via JS) */
+    [data-layout-id].__layout-active {
+      outline: 2px dashed rgba(59,130,246,0.45) !important;
+      outline-offset: 3px !important;
+      cursor: grab !important;
+      border-radius: 3px;
+    }
+    [data-layout-id].__layout-active:active {
+      cursor: grabbing !important;
+      outline-color: #3b82f6 !important;
+      z-index: 100 !important;
+      position: relative;
+    }
+    .__layout-badge {
+      position: fixed; top: 10px; left: 50%; transform: translateX(-50%);
+      background: #3b82f6; color: white; font-size: 11px; padding: 5px 16px;
+      border-radius: 20px; font-family: system-ui; z-index: 9999;
+      pointer-events: none; font-weight: 500;
+      box-shadow: 0 2px 8px rgba(59,130,246,0.3);
+    }
     @media print {
       body { padding: 0; }
       @page { margin: 12mm; }
+      input, textarea { border: none !important; background: none !important; }
+      [data-layout-id].__layout-active { outline: none !important; }
+      .__layout-badge { display: none !important; }
     }
   </style>
 </head>
 <body>
   <div id="root"></div>
   <script>
-    // Listen for print command from parent
+    // ── Layout Adjustment System ──────────────────────────────────────
+    var __adj = {};
+    var __layoutMode = false;
+    var __layoutCleanup = null;
+    var GRID = 4;
+
+    function __snap(v) { return Math.round(v / GRID) * GRID; }
+
+    function __applyAdj() {
+      var els = document.querySelectorAll('[data-layout-id]');
+      els.forEach(function(el) {
+        var id = el.getAttribute('data-layout-id');
+        var d = __adj[id];
+        if (d && (d.dx || d.dy)) {
+          el.style.transform = 'translate(' + (d.dx||0) + 'px, ' + (d.dy||0) + 'px)';
+        } else {
+          el.style.transform = '';
+        }
+      });
+    }
+
+    function __enableLayout() {
+      if (__layoutMode) return;
+      __layoutMode = true;
+
+      // Disable inputs so dragging doesn't trigger focus
+      var inputs = document.querySelectorAll('input, textarea, button, canvas');
+      inputs.forEach(function(el) { el.style.pointerEvents = 'none'; });
+
+      var draggables = document.querySelectorAll('[data-layout-id]');
+      var handlers = [];
+
+      draggables.forEach(function(el) {
+        var id = el.getAttribute('data-layout-id');
+        var curr = __adj[id] || { dx: 0, dy: 0 };
+        var dx = curr.dx || 0;
+        var dy = curr.dy || 0;
+
+        el.classList.add('__layout-active');
+        el.title = id;
+
+        var handler = function(e) {
+          e.preventDefault();
+          e.stopPropagation();
+          el.setPointerCapture(e.pointerId);
+
+          var startMx = e.clientX, startMy = e.clientY;
+          var startDx = dx, startDy = dy;
+
+          var onMove = function(ev) {
+            dx = __snap(startDx + (ev.clientX - startMx));
+            dy = __snap(startDy + (ev.clientY - startMy));
+            el.style.transform = 'translate(' + dx + 'px, ' + dy + 'px)';
+          };
+
+          var onUp = function() {
+            el.removeEventListener('pointermove', onMove);
+            el.removeEventListener('pointerup', onUp);
+
+            // Persist locally
+            if (!__adj[id]) __adj[id] = {};
+            __adj[id].dx = dx;
+            __adj[id].dy = dy;
+
+            // Notify parent
+            window.parent.postMessage({
+              type: 'layout-adjustment',
+              id: id,
+              dx: dx,
+              dy: dy
+            }, '*');
+          };
+
+          el.addEventListener('pointermove', onMove);
+          el.addEventListener('pointerup', onUp);
+        };
+
+        el.addEventListener('pointerdown', handler);
+        handlers.push({ el: el, handler: handler });
+      });
+
+      // Floating badge
+      var badge = document.createElement('div');
+      badge.id = '__layout_badge';
+      badge.className = '__layout-badge';
+      badge.textContent = '\\u2726 Drag elements to adjust position';
+      document.body.appendChild(badge);
+
+      __layoutCleanup = function() {
+        handlers.forEach(function(h) {
+          h.el.removeEventListener('pointerdown', h.handler);
+          h.el.classList.remove('__layout-active');
+          h.el.title = '';
+        });
+        inputs.forEach(function(el) { el.style.pointerEvents = ''; });
+        var b = document.getElementById('__layout_badge');
+        if (b) b.remove();
+      };
+    }
+
+    function __disableLayout() {
+      if (!__layoutMode) return;
+      __layoutMode = false;
+      if (__layoutCleanup) { __layoutCleanup(); __layoutCleanup = null; }
+    }
+
+    // ── Message listener ─────────────────────────────────────────────
     window.addEventListener('message', function(e) {
-      if (e.data === 'print') window.print();
+      if (e.data === 'print') { window.print(); return; }
+      if (e.data === 'enable-layout') { __enableLayout(); return; }
+      if (e.data === 'disable-layout') { __disableLayout(); return; }
+      if (e.data && e.data.type === 'set-adjustments') {
+        __adj = e.data.adjustments || {};
+        __applyAdj();
+        // Re-sync drag state if layout mode is on
+        if (__layoutMode) { __disableLayout(); __enableLayout(); }
+        return;
+      }
     });
 
-    // Mock SignatureField
+    // SignatureField — real canvas-based signing pad using signature_pad library
     var SignatureField = function(p) {
-      return React.createElement('div', {
-        className: 'border border-dashed border-gray-300 rounded h-20 flex items-center justify-center text-sm text-gray-400'
-      }, p.label || 'Signature');
+      var fieldKey = p.fieldKey;
+      var label = p.label || "";
+      var props = p.props;
+      var setProps = p.setProps;
+      var height = p.height || 96;
+      var className = p.className || "";
+
+      var canvasRef = React.useRef(null);
+      var padRef = React.useRef(null);
+      var savedValue = ((props.signature_map || {})[fieldKey]) || "";
+
+      React.useEffect(function() {
+        if (!props.interactive || !canvasRef.current || typeof SignaturePad === "undefined") {
+          return undefined;
+        }
+
+        var canvas = canvasRef.current;
+
+        var resizeCanvas = function() {
+          var ratio = Math.max(window.devicePixelRatio || 1, 1);
+          var width = canvas.offsetWidth || (canvas.parentElement ? canvas.parentElement.offsetWidth : 300) || 300;
+          var existingValue = padRef.current && !padRef.current.isEmpty()
+            ? padRef.current.toDataURL("image/png")
+            : savedValue;
+
+          canvas.width = width * ratio;
+          canvas.height = height * ratio;
+          canvas.style.width = width + "px";
+          canvas.style.height = height + "px";
+
+          var context = canvas.getContext("2d");
+          if (context) { context.setTransform(ratio, 0, 0, ratio, 0, 0); }
+
+          if (padRef.current) { padRef.current.off(); }
+
+          var pad = new SignaturePad(canvas, {
+            minWidth: 0.8, maxWidth: 2.2,
+            penColor: "black",
+            backgroundColor: "rgba(255,255,255,0)"
+          });
+
+          pad.addEventListener("endStroke", function() {
+            if (pad.isEmpty()) return;
+            setProps(function(prev) {
+              return Object.assign({}, prev, {
+                signature_map: Object.assign({}, prev.signature_map || {}, (function() {
+                  var o = {}; o[fieldKey] = pad.toDataURL("image/png"); return o;
+                })())
+              });
+            });
+          });
+
+          padRef.current = pad;
+
+          if (existingValue) {
+            try { pad.fromDataURL(existingValue); } catch(e) { console.warn("Failed to restore signature", e); }
+          }
+        };
+
+        resizeCanvas();
+        window.addEventListener("resize", resizeCanvas);
+
+        return function() {
+          window.removeEventListener("resize", resizeCanvas);
+          if (padRef.current) { padRef.current.off(); padRef.current = null; }
+        };
+      }, [fieldKey, height, props.interactive, savedValue, setProps]);
+
+      var clearSignature = function() {
+        if (padRef.current) { padRef.current.clear(); }
+        setProps(function(prev) {
+          var nextMap = Object.assign({}, prev.signature_map || {});
+          delete nextMap[fieldKey];
+          return Object.assign({}, prev, { signature_map: nextMap });
+        });
+      };
+
+      // Non-interactive: show saved signature or placeholder
+      if (!props.interactive) {
+        return React.createElement('div', { className: className, style: { marginBottom: "4px" } },
+          React.createElement('div', { style: { borderBottom: "1px solid #000", height: height + "px", position: "relative" } },
+            savedValue
+              ? React.createElement('img', { src: savedValue, alt: label || fieldKey, style: { width: "100%", height: "100%", objectFit: "contain", display: "block" } })
+              : React.createElement('div', { style: { width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: "center", color: "#d1d5db", fontSize: "14px" } }, label || "Signature")
+          ),
+          label ? React.createElement('div', { style: { textAlign: "center", fontSize: "12px", marginTop: "4px" } }, label) : null
+        );
+      }
+
+      // Interactive: canvas + clear button
+      return React.createElement('div', { className: className, style: { marginBottom: "4px" } },
+        React.createElement('div', { style: { borderBottom: "1px solid #000", height: height + "px", position: "relative", background: "#f9fafb" } },
+          React.createElement('canvas', { ref: canvasRef, style: { width: "100%", height: "100%", display: "block", touchAction: "none", cursor: "crosshair" } })
+        ),
+        React.createElement('div', { style: { textAlign: "right" } },
+          React.createElement('button', {
+            type: "button", onClick: clearSignature,
+            style: { fontSize: "11px", color: "#6b7280", background: "transparent", border: "none", cursor: "pointer", padding: "2px 0" }
+          }, "Clear")
+        ),
+        label ? React.createElement('div', { style: { textAlign: "center", fontSize: "12px" } }, label) : null
+      );
+    };
+
+    // LogoUploader — image upload for company seals / logos
+    var LogoUploader = function(p) {
+      var fieldKey = p.fieldKey;
+      var props = p.props;
+      var setProps = p.setProps;
+      var className = p.className || "";
+
+      var fileRef = React.useRef(null);
+      var savedUrl = ((props.logo_map || {})[fieldKey]) || "";
+      var cleanClass = savedUrl
+        ? className.replace(/border-\\S*/g, "").replace(/rounded\\S*/g, "").trim()
+        : className;
+
+      var handleFile = function(e) {
+        var file = e.target.files[0];
+        if (!file) return;
+        var reader = new FileReader();
+        reader.onload = function() {
+          setProps(function(prev) {
+            var nextMap = Object.assign({}, prev.logo_map || {});
+            nextMap[fieldKey] = reader.result;
+            return Object.assign({}, prev, { logo_map: nextMap });
+          });
+        };
+        reader.readAsDataURL(file);
+      };
+
+      return React.createElement('div', { className: cleanClass, style: { position: "relative" } },
+        savedUrl
+          ? React.createElement('div', { style: { position: "relative", display: "inline-block" } },
+              React.createElement('img', { src: savedUrl, alt: fieldKey, style: { width: "100%", objectFit: "contain", display: "block" } }),
+              props.interactive
+                ? React.createElement('button', {
+                    type: "button",
+                    onClick: function() {
+                      setProps(function(prev) {
+                        var next = Object.assign({}, prev.logo_map || {});
+                        delete next[fieldKey];
+                        return Object.assign({}, prev, { logo_map: next });
+                      });
+                    },
+                    style: { position: "absolute", top: 2, right: 2, background: "rgba(0,0,0,0.5)", color: "#fff", border: "none", borderRadius: "50%", width: 20, height: 20, fontSize: 12, cursor: "pointer", lineHeight: "18px", textAlign: "center" }
+                  }, "\\u00d7")
+                : null
+            )
+          : React.createElement('div', {
+              onClick: function() { if (props.interactive && fileRef.current) fileRef.current.click(); },
+              style: { width: "100%", height: "100%", minHeight: 48, border: "2px dashed #d1d5db", borderRadius: 6, display: "flex", alignItems: "center", justifyContent: "center", cursor: props.interactive ? "pointer" : "default", color: "#9ca3af", fontSize: 12 }
+            }, props.interactive ? "Click to insert logo" : "Logo"),
+        React.createElement('input', { ref: fileRef, type: "file", accept: "image/*", onChange: handleFile, style: { display: "none" } })
+      );
     };
 
     // Compiled template
@@ -96,6 +430,29 @@ function buildPreviewHtml(jsxCode, interactive = false) {
 
     var root = ReactDOM.createRoot(document.getElementById('root'));
     root.render(React.createElement(App));
+
+    // Signal parent that iframe content is ready
+    requestAnimationFrame(function() {
+      setTimeout(function() {
+        window.parent.postMessage({ type: 'iframe-ready' }, '*');
+      }, 100);
+    });
+    ${fitToHeight ? `
+    // Zoom-to-fit: scale body so entire content fits viewport height
+    requestAnimationFrame(function() {
+      setTimeout(function() {
+        var el = document.getElementById('root');
+        var contentH = el.scrollHeight + 96; // body padding top+bottom
+        var viewH = window.innerHeight;
+        if (contentH > viewH && viewH > 0) {
+          var scale = viewH / contentH;
+          document.body.style.transformOrigin = 'top left';
+          document.body.style.transform = 'scale(' + scale + ')';
+          document.body.style.width = (100 / scale) + '%';
+          document.body.style.overflow = 'hidden';
+        }
+      }, 150);
+    });` : ''}
   <\/script>
 </body>
 </html>`
@@ -107,23 +464,121 @@ function buildPreviewHtml(jsxCode, interactive = false) {
  * Props:
  *   jsxCode: string — raw JSX source
  *   interactive: boolean — enable editing mode
+ *   layoutMode: boolean — enable drag-to-adjust mode
+ *   layoutAdjustments: object — stored { layoutId → { dx, dy } }
+ *   onLayoutAdjust: (id, dx, dy) => void — called when user drags an element
  *
  * Ref methods:
  *   print() — trigger print on the iframe content
  */
-const JsxPreview = forwardRef(function JsxPreview({ jsxCode, interactive = false }, ref) {
+const JsxPreview = forwardRef(function JsxPreview({
+  jsxCode,
+  interactive = false,
+  fitToHeight = false,
+  schemaDefaults = null,
+  layoutMode = false,
+  layoutAdjustments = null,
+  onLayoutAdjust = null,
+  onLayoutReset = null,
+}, ref) {
   const iframeRef = useRef(null)
+  const iframeReady = useRef(false)
+  const pendingMessages = useRef([])
 
   useImperativeHandle(ref, () => ({
     print: () => {
       iframeRef.current?.contentWindow?.postMessage('print', '*')
     },
+    enableLayout: () => {
+      iframeRef.current?.contentWindow?.postMessage('enable-layout', '*')
+    },
+    disableLayout: () => {
+      iframeRef.current?.contentWindow?.postMessage('disable-layout', '*')
+    },
   }))
 
+  // Send a message to the iframe, queuing if not ready yet
+  const sendToIframe = useCallback((msg) => {
+    const win = iframeRef.current?.contentWindow
+    if (!win) return
+    if (iframeReady.current) {
+      win.postMessage(msg, '*')
+    } else {
+      pendingMessages.current.push(msg)
+    }
+  }, [])
+
+  // Listen for messages FROM the iframe
+  useEffect(() => {
+    const handler = (e) => {
+      if (!e.data || typeof e.data !== 'object') return
+
+      // Iframe ready — flush queued messages
+      if (e.data.type === 'iframe-ready') {
+        iframeReady.current = true
+        const win = iframeRef.current?.contentWindow
+        if (win) {
+          pendingMessages.current.forEach((msg) => win.postMessage(msg, '*'))
+          pendingMessages.current = []
+        }
+        return
+      }
+
+      // Layout adjustment from drag
+      if (e.data.type === 'layout-adjustment' && onLayoutAdjust) {
+        onLayoutAdjust(e.data.id, e.data.dx, e.data.dy)
+      }
+
+      // Layout reset from iframe FAB
+      if (e.data.type === 'layout-reset' && onLayoutReset) {
+        onLayoutReset()
+      }
+
+    }
+    window.addEventListener('message', handler)
+    return () => window.removeEventListener('message', handler)
+  }, [onLayoutAdjust, onLayoutReset])
+
+  // Reset ready flag when HTML changes (iframe reloads)
   const html = useMemo(() => {
     if (!jsxCode) return null
-    return buildPreviewHtml(jsxCode, interactive)
-  }, [jsxCode, interactive])
+    iframeReady.current = false
+    pendingMessages.current = []
+    return buildPreviewHtml(jsxCode, interactive, fitToHeight, schemaDefaults)
+  }, [jsxCode, interactive, fitToHeight, schemaDefaults])
+
+  // Send layout mode toggle to iframe
+  useEffect(() => {
+    sendToIframe(layoutMode ? 'enable-layout' : 'disable-layout')
+  }, [layoutMode, sendToIframe])
+
+  // Send stored adjustments to iframe
+  useEffect(() => {
+    if (layoutAdjustments && Object.keys(layoutAdjustments).length > 0) {
+      sendToIframe({ type: 'set-adjustments', adjustments: layoutAdjustments })
+    }
+  }, [layoutAdjustments, sendToIframe])
+
+  // When iframe becomes ready, push current state
+  useEffect(() => {
+    const handler = (e) => {
+      if (e.data?.type === 'iframe-ready') {
+        const win = iframeRef.current?.contentWindow
+        if (!win) return
+        // Apply stored adjustments
+        if (layoutAdjustments && Object.keys(layoutAdjustments).length > 0) {
+          win.postMessage({ type: 'set-adjustments', adjustments: layoutAdjustments }, '*')
+        }
+        // Restore layout mode if active
+        if (layoutMode) {
+          // Small delay so adjustments apply first
+          setTimeout(() => win.postMessage('enable-layout', '*'), 50)
+        }
+      }
+    }
+    window.addEventListener('message', handler)
+    return () => window.removeEventListener('message', handler)
+  }, [layoutMode, layoutAdjustments])
 
   if (!html) {
     return (
@@ -141,7 +596,7 @@ const JsxPreview = forwardRef(function JsxPreview({ jsxCode, interactive = false
       ref={iframeRef}
       srcDoc={html}
       className="w-full border-0 bg-white"
-      style={{ minHeight: '800px', display: 'block' }}
+      style={fitToHeight ? { height: '100%', display: 'block' } : { minHeight: '800px', display: 'block' }}
       title="Template Preview"
       sandbox="allow-scripts"
     />

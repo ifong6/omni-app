@@ -123,6 +123,18 @@ class InferredTableSchema(BaseModel):
     items_default: Dict[str, Any] = Field(
         description="Default item object for schema, e.g. {'material_code': '{{material_code}}', 'quantity': 0}"
     )
+    currency_symbol: str = Field(
+        default="$",
+        description="Currency symbol detected from JSX, e.g. '$', 'MOP$', 'HK$', '¥', '€'"
+    )
+    currency_locale: str = Field(
+        default="en-US",
+        description="Locale for number formatting, e.g. 'en-US', 'zh-HK', 'pt-MO'"
+    )
+    external_components: List[str] = Field(
+        default_factory=list,
+        description="External component names used in the template, e.g. ['SignatureField', 'LogoUploader']"
+    )
 
 
 # --- Layer 4b: Templatization (Step 7c) ---

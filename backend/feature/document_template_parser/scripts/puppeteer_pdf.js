@@ -52,13 +52,13 @@ const htmlContent = fs.readFileSync(inputFile, 'utf-8');
         });
     });
 
-    // Generate PDF with A4 dimensions
+    // Generate PDF with A4 dimensions and margins
     await page.pdf({
       path: outputFile,
       format: 'A4',
       printBackground: true,
-      preferCSSPageSize: true,
-      margin: { top: '0px', right: '0px', bottom: '0px', left: '0px' },
+      preferCSSPageSize: false, // Use explicit margins instead of CSS
+      margin: { top: '15mm', right: '15mm', bottom: '15mm', left: '15mm' },
     });
 
     console.log(`PDF generated: ${outputFile}`);

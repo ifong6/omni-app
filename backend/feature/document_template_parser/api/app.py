@@ -9,7 +9,6 @@ Usage:
     # uvicorn backend.feature.document_template_parser.api.app:app --reload
 """
 from fastapi import FastAPI
-from .routes.convert import router as convert_router
 from .routes.jobs import router as jobs_router
 
 
@@ -20,7 +19,6 @@ def create_app() -> FastAPI:
         version="1.0.0",
     )
 
-    app.include_router(convert_router, prefix="/api/v1")
     app.include_router(jobs_router, prefix="/api/v1")
 
     @app.get("/api/v1/health")

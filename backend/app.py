@@ -75,4 +75,4 @@ if __name__ == "__main__":
     import os
     port = int(os.environ.get('PORT', 5001))
     print(f"Starting Flask server on http://127.0.0.1:{port}")
-    app.run(debug=True, port=port, host='127.0.0.1')
+    app.run(debug=True, port=port, host='127.0.0.1', threaded=True)

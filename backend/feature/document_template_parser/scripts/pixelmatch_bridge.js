@@ -63,5 +63,5 @@ console.log(JSON.stringify({
     mismatchCount: numDiffPixels,
     totalPixels: totalPixels,
     diffRatio: diffRatio,
-    ssimScore: 1.0 - diffRatio // Crude approximation of SSIM for now
+    pixelMatchScore: 1.0 - diffRatio
 }));

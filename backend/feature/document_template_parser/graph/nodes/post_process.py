@@ -5,8 +5,6 @@ Post-process the templatize output with deterministic fixes.
 import re
 from typing import Any, Dict, Optional, Set
 
-from ..DocumentState import DocumentState
-
 
 # ---------------------------------------------------------------------------
 # Color sanitizer — strip hallucinated text colors not backed by metadata
@@ -101,9 +99,275 @@ def _sanitize_colors(jsx: str, layout_metadata: Optional[Dict[str, Any]]) -> str
     return jsx
 
 
+# ---------------------------------------------------------------------------
+# Dual-styling stripper — remove Tailwind classes that duplicate inline styles
+# ---------------------------------------------------------------------------
+
+_TW_TO_CSS = {
+    "text-[":       "fontSize",
+    "font-bold":    "fontWeight",
+    "font-semibold":"fontWeight",
+    "font-normal":  "fontWeight",
+    "tracking-[":   "letterSpacing",
+    "leading-[":    "lineHeight",
+}
+
+_TW_CLASS_RE = re.compile(
+    r"(text-\[\d+px\]|font-bold|font-semibold|font-normal|tracking-\[[^\]]+\]|leading-\[[^\]]+\])"
+)
+
+
+def _strip_redundant_tailwind(jsx: str) -> str:
+    """When an element has both a Tailwind class and an inline style for the
+    same property, strip the Tailwind class. Inline style wins."""
+
+    def _process_element(m: re.Match) -> str:
+        full = m.group(0)
+        class_m = re.search(r'className="([^"]*)"', full)
+        style_m = re.search(r'style=\{\{([^}]*)\}\}', full)
+        if not class_m or not style_m:
+            return full
+
+        style_text = style_m.group(1)
+        classes = class_m.group(1).split()
+        filtered = []
+        for cls in classes:
+            # Check if any TW prefix matches and the CSS equivalent exists in style
+            redundant = False
+            for tw_prefix, css_prop in _TW_TO_CSS.items():
+                if cls.startswith(tw_prefix) or cls == tw_prefix:
+                    if css_prop in style_text:
+                        redundant = True
+                        break
+            if not redundant:
+                filtered.append(cls)
+
+        if len(filtered) == len(classes):
+            return full
+        new_classname = 'className="' + " ".join(filtered) + '"'
+        return full[:class_m.start()] + new_classname + full[class_m.end():]
+
+    # Match opening JSX tags that have both className and style
+    return re.sub(r'<\w+\b[^>]*className="[^"]*"[^>]*style=\{\{[^}]*\}\}[^>]*/?>',
+                  _process_element, jsx)
+
+
+# ---------------------------------------------------------------------------
+# Root font-weight stripper — remove font-bold/font-semibold from root div
+# ---------------------------------------------------------------------------
+
+def _strip_root_font_weight(jsx: str) -> str:
+    """Remove font-bold/font-semibold from the root div's className."""
+    return_idx = jsx.find('return (')
+    if return_idx == -1:
+        return_idx = jsx.find('return(')
+    if return_idx == -1:
+        return jsx
+
+    marker = 'className="'
+    start = jsx.find(marker, return_idx)
+    if start == -1:
+        return jsx
+    start += len(marker)
+    end = jsx.find('"', start)
+    if end == -1:
+        return jsx
+
+    classes = jsx[start:end].split()
+    filtered = [c for c in classes if c not in ("font-bold", "font-semibold")]
+    if len(filtered) == len(classes):
+        return jsx
+    print("  [POST] Stripped root font-weight class")
+    return jsx[:start] + " ".join(filtered) + jsx[end:]
+
+
+def _ensure_root_bottom_padding(jsx: str) -> str:
+    """Ensure the root container has pb-20 bottom padding for footer visibility."""
+    return_idx = jsx.find('return (')
+    if return_idx == -1:
+        return_idx = jsx.find('return(')
+    if return_idx == -1:
+        return jsx
+
+    marker = 'className="'
+    start = jsx.find(marker, return_idx)
+    if start == -1:
+        return jsx
+    start += len(marker)
+    end = jsx.find('"', start)
+    if end == -1:
+        return jsx
+
+    classes = jsx[start:end]
+    # Check if any pb- class already exists
+    if re.search(r'\bpb-\d+\b', classes):
+        return jsx
+    
+    new_classes = classes.rstrip() + " pb-20"
+    print("  [POST] Injected pb-20 on root container for footer visibility")
+    return jsx[:start] + new_classes + jsx[end:]
+
+
+def _ensure_footer_spacing(jsx: str) -> str:
+    """Ensure footer has proper top margin (mt-8) instead of mt-auto."""
+    # Replace mt-auto on footer with mt-8 pt-4
+    jsx = re.sub(
+        r'(<footer\s+className="[^"]*)\bmt-auto\b([^"]*")',
+        lambda m: m.group(1) + 'mt-8 pt-4' + m.group(2),
+        jsx,
+    )
+    
+    # If footer has no margin class at all, add mt-8
+    footer_re = re.compile(r'<footer\s+className="([^"]*)"')
+    match = footer_re.search(jsx)
+    if match:
+        classes = match.group(1)
+        if not re.search(r'\bmt-\d+\b', classes) and 'mt-auto' not in classes:
+            new_classes = classes.rstrip() + " mt-8"
+            jsx = jsx[:match.start(1)] + new_classes + jsx[match.end(1):]
+            print("  [POST] Injected mt-8 on footer for spacing")
+    
+    return jsx
+
+
+def _fix_footer_contact_position(jsx: str) -> str:
+    """Convert viewport-fixed footer contact bars to normal document flow.
+
+    Kimi sometimes generates ``fixed bottom-0 left-0 right-0`` for footer
+    contact bars, which pins them to the browser viewport instead of
+    sitting at the bottom of the document content.  Convert to normal flow
+    and replace ``justify-between`` with ``justify-center gap-8`` so items
+    cluster with moderate gaps rather than stretching edge-to-edge.
+    """
+    fixed_pattern = r'\bfixed\s+bottom-0\s+left-0\s+right-0\b'
+    if not re.search(fixed_pattern, jsx):
+        return jsx
+
+    jsx = re.sub(fixed_pattern, 'mt-8', jsx)
+
+    # Replace justify-between → justify-center gap-8 and drop narrow px-*
+    # padding on the same footer bar so body padding is inherited instead.
+    jsx = re.sub(
+        r'(mt-8\s+flex\s+)justify-between(\s+text-xs\s+)px-\d+',
+        r'\1justify-center gap-8\2',
+        jsx,
+    )
+    print("  [POST] Fixed footer contact bar: removed fixed positioning, adjusted spacing")
+    return jsx
+
+
+# ---------------------------------------------------------------------------
+# Item mutation fixer — rewrite direct property assignment to spread syntax
+# ---------------------------------------------------------------------------
+
+_MUTATION_BUG_RE = re.compile(
+    r"(new\w*Items)\[(\w+)\]\.(\w+)\s*=\s*([^;]+);",
+)
+
+
+def _fix_item_mutation_pattern(jsx: str) -> str:
+    """Fix direct mutation: newItems[i].field = val → newItems[i] = {...newItems[i], field: val}"""
+    def _repl(m: re.Match) -> str:
+        arr, idx, field, val = m.group(1), m.group(2), m.group(3), m.group(4).strip()
+        return f"{arr}[{idx}] = {{ ...{arr}[{idx}], {field}: {val} }};"
+
+    result = _MUTATION_BUG_RE.sub(_repl, jsx)
+    if result != jsx:
+        count = len(_MUTATION_BUG_RE.findall(jsx))
+        print(f"  [POST] Fixed {count} direct mutation pattern(s)")
+    return result
+
+
+# ---------------------------------------------------------------------------
+# setProps functional updater fixer — convert object form to functional form
+# ---------------------------------------------------------------------------
+
+def _fix_setprops_object_form(jsx: str) -> str:
+    """Convert setProps({ ...props, X }) → setProps(prev => ({ ...prev, X }))
+
+    Uses brace-depth tracking to find the matching closing `})` and rewrite
+    with correct parenthesisation: `setProps(prev => ({ ...prev, X }))`.
+    """
+    result = jsx
+    search_start = 0
+    count = 0
+
+    while True:
+        # Find next occurrence of the pattern
+        idx = result.find("setProps({ ...props,", search_start)
+        if idx == -1:
+            idx = result.find("setProps({...props,", search_start)
+        if idx == -1:
+            break
+
+        # Find the opening brace of the object literal
+        brace_start = result.index("{", idx + len("setProps("))
+        depth = 0
+        i = brace_start
+        while i < len(result):
+            if result[i] == "{":
+                depth += 1
+            elif result[i] == "}":
+                depth -= 1
+                if depth == 0:
+                    # i points to the closing }, result[i+1] should be ")"
+                    inner = result[brace_start + 1 : i]  # object contents
+                    inner = inner.replace("...props,", "...prev,", 1)
+                    inner = inner.replace("...props ", "...prev ", 1)
+                    replacement = f"setProps(prev => ({{{inner}}}))"
+                    # +2 to skip the original `})`
+                    result = result[:idx] + replacement + result[i + 2 :]
+                    count += 1
+                    search_start = idx + len(replacement)
+                    break
+            i += 1
+        else:
+            break  # unterminated — stop to avoid infinite loop
+
+    if count:
+        print(f"  [POST] Converted {count} setProps({{...props}}) to functional form")
+    return result
+
+
+# ---------------------------------------------------------------------------
+# Ghost input ternary stripper — replace interactive ternaries with always-on
+# ---------------------------------------------------------------------------
+
+_DATA_FIELD_TERNARY_RE = re.compile(
+    r"\{props\.interactive\s*\?\s*\(\s*<input\b[^>]*"
+    r"value=\{props\.(\w+)\}"
+    r"[^>]*/>\s*\)\s*:\s*\(\s*<span[^>]*>\{props\.\1\}</span>\s*\)\s*\}",
+    flags=re.DOTALL,
+)
+
+# Data field keys that should NOT be converted (they need interactive gating)
+_EXEMPT_FIELDS = {"items", "signature_map", "logo_map", "interactive"}
+
+
+def _strip_data_field_ternaries(jsx: str) -> str:
+    """Replace props.interactive ternary for data fields with always-on ghost inputs."""
+    def _repl(m: re.Match) -> str:
+        field = m.group(1)
+        if field in _EXEMPT_FIELDS:
+            return m.group(0)
+        return (
+            f'<input value={{props.{field}}} '
+            f'onChange={{(e) => setProps(prev => ({{ ...prev, {field}: e.target.value }}))}} '
+            f'className="bg-transparent border-none outline-none w-full '
+            f'focus:border-b focus:border-blue-300 focus:bg-blue-50/30" '
+            f'style={{{{ font: "inherit", color: "inherit", padding: 0 }}}} />'
+        )
+
+    result = _DATA_FIELD_TERNARY_RE.sub(_repl, jsx)
+    if result != jsx:
+        print("  [POST] Converted data-field ternaries to ghost inputs")
+    return result
+
+
 FORMAT_CURRENCY_HELPER = """  const formatCurrency = (amount) => {
-    if (!amount || Number(amount) === 0) return '\u2014';
-    return '$' + Number(amount).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+    const num = Number(amount);
+    if (isNaN(num)) return '\u2014';
+    return '$' + num.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
   };"""
 
 STATIC_PROP_KEYS = {
@@ -113,6 +377,72 @@ STATIC_PROP_KEYS = {
     "company_phone",
     "company_email",
 }
+
+# Fields whose schema defaults should keep original values (not be replaced
+# with {{placeholder}} markers).
+_SCHEMA_KEEP_ORIGINAL = {
+    "remarks", "terms_and_conditions",
+    "interactive", "signature_map", "logo_map",
+}
+_SCHEMA_NUMBER_SUFFIXES = ("_number", "_no")
+
+# Signer-name field patterns — company signer names keep original values.
+_SIGNER_NAME_RE = re.compile(
+    r"_signature_name$|_by$|_by_name$|_signer_name$|_signer$"
+)
+
+
+def _is_signer_name_field(key: str) -> bool:
+    """Check if a field key matches the signer-name pattern."""
+    return bool(_SIGNER_NAME_RE.search(key))
+
+
+def _sanitize_schema_defaults(props_schema: dict) -> dict:
+    """Replace original document values with {{placeholder}} markers.
+
+    Exempt: remarks, terms_and_conditions, document number fields (*_number,
+    *_no), boolean/object fields, and fields already using {{...}} placeholders.
+    """
+    properties = props_schema.get("properties", {})
+    for key, prop in properties.items():
+        if key in _SCHEMA_KEEP_ORIGINAL:
+            continue
+        if key.endswith(_SCHEMA_NUMBER_SUFFIXES):
+            continue
+        if prop.get("x-ui-state"):
+            continue
+        prop_type = prop.get("type")
+        if prop_type == "string" and "default" in prop:
+            val = prop["default"]
+            if isinstance(val, str) and not val.startswith("{{"):
+                # Trust Claude's non-placeholder default for signer name fields.
+                # Company-side signer names are fixed (same person signs all docs)
+                # and should keep the original value as a pre-filled default.
+                # Empty/blank values still get placeholdered (customer side).
+                if _is_signer_name_field(key) and val.strip():
+                    print(f"  [POST] Schema default kept (company signer): {key} = {val!r}")
+                    continue
+                prop["default"] = "{{" + key + "}}"
+                print(f"  [POST] Schema default → placeholder: {key}")
+        elif prop_type == "array" and key == "items" and "default" in prop:
+            new_default = []
+            for item in prop["default"]:
+                sanitized = {}
+                for item_key, item_val in item.items():
+                    if item_key == "id":
+                        sanitized[item_key] = item_val
+                    elif isinstance(item_val, str) and not item_val.startswith("{{"):
+                        sanitized[item_key] = "{{" + item_key + "}}"
+                    elif isinstance(item_val, (int, float)) and item_key != "id":
+                        sanitized[item_key] = 0
+                    else:
+                        sanitized[item_key] = item_val
+                new_default.append(sanitized)
+            if new_default != prop["default"]:
+                print("  [POST] Schema default → placeholder: items array")
+            prop["default"] = new_default
+    return props_schema
+
 
 SIGNATURE_MAP_SCHEMA = {
     "type": "object",
@@ -265,11 +595,145 @@ def _replace_logo_placeholders(jsx_content: str) -> str:
     return pattern.sub(repl, jsx_content)
 
 
+def _detect_missing_signature_fields(jsx_content: str) -> list[tuple[str, str]]:
+    """
+    Scan for signature-related text labels that lack a corresponding <SignatureField>.
+    Returns list of (label_text, suggested_field_key) tuples for missing fields.
+    """
+    # Common signature label patterns across languages
+    sig_labels = [
+        (r'審核[：:]', 'reviewed_by_signature'),
+        (r'審批[：:]', 'approved_by_signature'),
+        (r'制單人[：:]', 'prepared_by_signature'),
+        (r'廠商核實[：:]', 'vendor_verified_signature'),
+        (r'Prepared By[：:]?', 'prepared_by_signature'),
+        (r'Checked By[：:]?', 'checked_by_signature'),
+        (r'Approved By[：:]?', 'approved_by_signature'),
+        (r'Authorized Signature[：:]?', 'authorized_signature'),
+        (r'Customer Signature[：:]?', 'customer_signature'),
+        (r'Received By[：:]?', 'received_by_signature'),
+    ]
+
+    missing = []
+    for pattern, field_key in sig_labels:
+        matches = list(re.finditer(pattern, jsx_content, re.IGNORECASE))
+        for m in matches:
+            # Check if there's a SignatureField within ~500 chars after this label
+            search_region = jsx_content[m.start():m.start() + 500]
+            if f'fieldKey="{field_key}"' not in search_region and \
+               '<SignatureField' not in search_region and \
+               'data-signature-field' not in search_region:
+                missing.append((m.group(0), field_key))
+
+    return missing
+
+
+def _repair_asymmetric_signatures(jsx_content: str) -> str:
+    """
+    Detect dual-signature footers where one side has a <SignatureField> but the
+    other side only has a decorative border-b line (signature underline) without
+    a pad.  Inject a <SignatureField> before the orphan line.
+    """
+    footer_pattern = re.compile(
+        r"(<footer\b[^>]*>)(.*?)(</footer>)", flags=re.DOTALL
+    )
+    footer_match = footer_pattern.search(jsx_content)
+    if not footer_match:
+        return jsx_content
+
+    footer_inner = footer_match.group(2)
+
+    # Only repair when exactly 1 SignatureField exists (asymmetric)
+    if footer_inner.count("<SignatureField") != 1:
+        return jsx_content
+
+    # Look for empty divs with border-b + border-black — signature lines
+    sig_line_re = re.compile(
+        r"<div\s[^>]*?className=\"[^\"]*\bborder-b\b[^\"]*\bborder-black\b[^\"]*\"[^>]*>\s*</div>",
+        flags=re.DOTALL,
+    )
+    sig_lines = list(sig_line_re.finditer(footer_inner))
+    if not sig_lines:
+        return jsx_content
+
+    # Find the position of the existing SignatureField
+    sf_pos = footer_inner.index("<SignatureField")
+
+    for sig_line in sig_lines:
+        # Check if this sig line is in the same container as the existing
+        # SignatureField.  Look for a </div>...<div boundary between them.
+        between_start = min(sf_pos, sig_line.start())
+        between_end = max(sf_pos, sig_line.start())
+        between = footer_inner[between_start:between_end]
+
+        # Count container boundaries: if there's a </div> followed by a <div
+        # between them, they're in separate sibling containers.
+        if "</div>" in between and re.search(r"</div>\s*<div", between, re.DOTALL):
+            pass  # different containers — this sig line needs a pad
+        else:
+            continue  # same container — skip
+
+        # Infer field key from surrounding context
+        before = footer_inner[max(0, sig_line.start() - 300) : sig_line.start()]
+        after = footer_inner[sig_line.end() : min(len(footer_inner), sig_line.end() + 300)]
+        context = (before + after).lower()
+        if "prepared_by" in context or "制單人" in context or "制单人" in context:
+            field_key = "prepared_by_signature"
+        elif "approved" in context or "審批" in context or "审批" in context:
+            field_key = "approved_by_signature"
+        elif "reviewed" in context or "審核" in context or "审核" in context:
+            field_key = "reviewed_by_signature"
+        elif "customer" in context or "客戶" in context or "客户" in context:
+            field_key = "customer_signature"
+        else:
+            field_key = "authorized_signature"
+
+        # Check if the existing SignatureField's side has a label with
+        # vertical spacing (mb-X).  Add a matching spacer so both sides
+        # align at the same height — prevents 錯位 (misalignment).
+        sf_context = footer_inner[max(0, sf_pos - 300) : sf_pos]
+        label_mb = re.search(r'<p\b[^>]*\bmb-(\d+)\b[^>]*>', sf_context)
+        spacer = ""
+        if label_mb:
+            spacer = f'<div className="mb-{label_mb.group(1)}"></div>\n          '
+
+        sig_field = (
+            spacer
+            + '<SignatureField fieldKey="' + field_key + '" label="" '
+            + "props={props} setProps={setProps} />\n          "
+        )
+        footer_inner = (
+            footer_inner[: sig_line.start()]
+            + sig_field
+            + footer_inner[sig_line.end() :]
+        )
+        print(f"  [SIG_NORMALIZE] Injected missing <SignatureField> (fieldKey={field_key})")
+        break  # one repair per pass to keep indices valid
+
+    return (
+        jsx_content[: footer_match.start(2)]
+        + footer_inner
+        + jsx_content[footer_match.end(2) :]
+    )
+
+
 def normalize_signature_markup(jsx_content: str) -> str:
     jsx_content = _replace_signature_placeholders(jsx_content)
     jsx_content = _replace_legacy_signature_conditionals(jsx_content)
     jsx_content = _replace_legacy_signature_zones(jsx_content)
     jsx_content = _normalize_signature_field_usage(jsx_content)
+
+    # NEW: Auto-repair missing signature fields
+    missing = _detect_missing_signature_fields(jsx_content)
+    if missing:
+        print(f"  [SIG_NORMALIZE] Auto-repairing {len(missing)} missing signature fields")
+        for label, field_key in missing:
+            # Find the label and inject a SignatureField right after it
+            pattern = re.escape(label) + r'(\s*)'
+            replacement = label + r'\1\n          <SignatureField fieldKey="' + field_key + \
+                         r'" label="" props={props} setProps={setProps} />'
+            jsx_content = re.sub(pattern, replacement, jsx_content, count=1)
+
     return jsx_content
 
 
@@ -292,6 +756,37 @@ def ensure_logo_schema(props_schema: Dict[str, Any]) -> Dict[str, Any]:
         props_schema["properties"] = {}
     props_schema["properties"]["logo_map"] = dict(LOGO_MAP_SCHEMA)
     return props_schema
+
+
+# ---------------------------------------------------------------------------
+# Shadcn table component replacement — native HTML equivalents
+# ---------------------------------------------------------------------------
+
+_SHADCN_REPLACEMENTS = [
+    ("<Table ", "<table "),  ("<Table>", "<table>"),
+    ("</Table>", "</table>"),
+    ("<TableHeader ", "<thead "), ("<TableHeader>", "<thead>"),
+    ("</TableHeader>", "</thead>"),
+    ("<TableBody ", "<tbody "),  ("<TableBody>", "<tbody>"),
+    ("</TableBody>", "</tbody>"),
+    ("<TableFooter ", "<tfoot "), ("<TableFooter>", "<tfoot>"),
+    ("</TableFooter>", "</tfoot>"),
+    ("<TableRow ", "<tr "),      ("<TableRow>", "<tr>"),
+    ("</TableRow>", "</tr>"),
+    ("<TableHead ", "<th "),     ("<TableHead>", "<th>"),
+    ("</TableHead>", "</th>"),
+    ("<TableCell ", "<td "),     ("<TableCell>", "<td>"),
+    ("</TableCell>", "</td>"),
+    ("<TableCaption ", "<caption "), ("<TableCaption>", "<caption>"),
+    ("</TableCaption>", "</caption>"),
+]
+
+
+def _replace_shadcn_table_components(jsx: str) -> str:
+    """Replace shadcn/ui Table components with native HTML table elements."""
+    for old, new in _SHADCN_REPLACEMENTS:
+        jsx = jsx.replace(old, new)
+    return jsx
 
 
 def _normalize_table_markup(jsx: str, table_schema=None) -> str:
@@ -355,6 +850,19 @@ def _normalize_table_markup(jsx: str, table_schema=None) -> str:
         if final_widths and abs(width_sum - 100) > 5:
             print(f"  [TABLE NORM] Warning: column widths sum to {width_sum}% (expected ~100%)")
 
+        # Inject table-layout: fixed when percentage widths are present
+        if any(w is not None for w in current_widths):
+            table_style_re = re.compile(r'(<(?:Table|table)\b[^>]*?)(/?>)')
+            def _inject_fixed_layout(m):
+                attrs = m.group(1)
+                if 'tableLayout' in attrs or 'table-layout' in attrs:
+                    return m.group(0)
+                if 'style={{' in attrs:
+                    return attrs.replace('style={{', 'style={{ tableLayout: "fixed", ') + m.group(2)
+                return attrs + ' style={{ tableLayout: "fixed" }}' + m.group(2)
+            jsx = table_style_re.sub(_inject_fixed_layout, jsx, count=1)
+            print("  [TABLE NORM] Injected table-layout: fixed")
+
     # 2. Border integrity check — warn about missing border classes
     _BORDER_CLASSES = {"border", "border-r", "border-b", "border-t", "border-l", "border-black"}
     border_intent = False  # does the JSX intend to have bordered cells?
@@ -410,6 +918,40 @@ def _normalize_table_markup(jsx: str, table_schema=None) -> str:
     return jsx
 
 
+# Components provided by the rendering environment — strip if LLM generates them.
+_EXTERNAL_COMPONENT_PREFIXES = ("const SignatureField", "const LogoUploader")
+
+
+def _strip_external_component_definitions(jsx: str) -> str:
+    """Remove LLM-generated SignatureField/LogoUploader definitions.
+
+    The rendering environments (JsxPreview iframe, template_preview.html)
+    provide their own implementations. Duplicate ``const`` declarations
+    cause Babel/Sucrase compilation errors (blank page).
+    """
+    lines = jsx.split("\n")
+    cleaned: list[str] = []
+    i = 0
+    while i < len(lines):
+        stripped = lines[i].strip()
+        if stripped.startswith(_EXTERNAL_COMPONENT_PREFIXES):
+            label = stripped[:40]
+            # Skip the entire function body via brace-depth tracking
+            depth = lines[i].count("{") - lines[i].count("}")
+            i += 1
+            while i < len(lines) and depth > 0:
+                depth += lines[i].count("{") - lines[i].count("}")
+                i += 1
+            # Skip trailing blank lines
+            while i < len(lines) and lines[i].strip() == "":
+                i += 1
+            print(f"  [POST] Stripped external component: {label}...")
+            continue
+        cleaned.append(lines[i])
+        i += 1
+    return "\n".join(cleaned)
+
+
 def post_process_template_payload(
     template_jsx: str,
     props_schema: Dict[str, Any],
@@ -419,8 +961,25 @@ def post_process_template_payload(
     template_jsx = template_jsx or ""
     props_schema = props_schema or {}
 
+    # Strip ES module import/export lines — the JSX runs in a self-contained
+    # iframe with all dependencies (React, SignatureField, etc.) pre-loaded,
+    # so import/export statements break Sucrase compilation.
+    template_jsx = re.sub(r'^import\s+.*;\s*\n?', '', template_jsx, flags=re.MULTILINE)
+    template_jsx = re.sub(r'^export\s+default\s+\w+;\s*\n?', '', template_jsx, flags=re.MULTILINE)
+
+    # Strip LLM-generated external component definitions (SignatureField,
+    # LogoUploader).  The rendering environments (JsxPreview iframe,
+    # template_preview.html) provide their own implementations; duplicate
+    # `const` declarations cause Babel/Sucrase compilation errors.
+    template_jsx = _strip_external_component_definitions(template_jsx)
+
     # Strip hallucinated colors before any other transforms
     template_jsx = _sanitize_colors(template_jsx, layout_metadata)
+    template_jsx = _strip_redundant_tailwind(template_jsx)
+    template_jsx = _strip_root_font_weight(template_jsx)
+    template_jsx = _ensure_root_bottom_padding(template_jsx)
+    template_jsx = _ensure_footer_spacing(template_jsx)
+    template_jsx = _fix_footer_contact_position(template_jsx)
 
     # Always replace any existing formatCurrency definition with the known-good
     # helper.  Models often produce broken implementations (recursive self-calls,
@@ -450,7 +1009,7 @@ def post_process_template_payload(
     result_lines = []
     for line in lines:
         result_lines.append(line)
-        if not injected and "=> {" in line and ("const Template" in line or "props" in line):
+        if not injected and "const Template" in line and "=> {" in line:
             result_lines.append(FORMAT_CURRENCY_HELPER)
             injected = True
     if not injected:
@@ -481,29 +1040,13 @@ def post_process_template_payload(
     # literal interpolation, including inside the formatCurrency helper itself,
     # causing double-wrapping corruption.
 
-    sig_markers = (
-        "Prepared By",
-        "Approved By",
-        "Authorized Signature",
-        "Checked By",
-        "Received By",
-    )
-    if any(marker in template_jsx for marker in sig_markers):
+    # Repair asymmetric dual-signature footers (inject missing SignatureField pads)
+    template_jsx = _repair_asymmetric_signatures(template_jsx)
 
-        def ensure_flex(match: re.Match) -> str:
-            classes = match.group(1)
-            if "flex" in classes or "grid" in classes:
-                return match.group(0)
-            return match.group(0).replace(
-                classes, classes + " flex justify-between items-end", 1
-            )
-
-        template_jsx = re.sub(
-            r'<div\s+className="([^"]*)"(?=[^<]{0,500}(?:Prepared By|Approved By|Authorized Signature))',
-            ensure_flex,
-            template_jsx,
-            count=1,
-        )
+    # Fix direct mutation patterns and setProps object form
+    template_jsx = _fix_item_mutation_pattern(template_jsx)
+    template_jsx = _fix_setprops_object_form(template_jsx)
+    template_jsx = _strip_data_field_ternaries(template_jsx)
 
     watermark_comment = (
         "{/* Watermark */}" in template_jsx or "/* Watermark */" in template_jsx
@@ -528,6 +1071,13 @@ def post_process_template_payload(
                 key for key in required if key not in STATIC_PROP_KEYS
             ]
 
+        # Mark interactive as UI-state, not document data
+        if "interactive" in props_schema.get("properties", {}):
+            props_schema["properties"]["interactive"]["x-ui-state"] = True
+
+    # Replace original document values with {{placeholder}} markers
+    props_schema = _sanitize_schema_defaults(props_schema)
+
     props_schema = ensure_signature_schema(props_schema)
     template_jsx = normalize_signature_markup(template_jsx)
 
@@ -542,8 +1092,20 @@ def post_process_template_payload(
         'className="terms"', 'className="terms" style={{ whiteSpace: "pre-wrap" }}'
     )
 
+    # Replace shadcn Table components with native HTML before normalization
+    template_jsx = _replace_shadcn_table_components(template_jsx)
+
     # Step 7d: Deterministic table normalization
     template_jsx = _normalize_table_markup(template_jsx, table_schema)
+
+    # Detect external component dependencies
+    external_components = []
+    if "SignatureField" in template_jsx:
+        external_components.append("SignatureField")
+    if "LogoUploader" in template_jsx:
+        external_components.append("LogoUploader")
+    if external_components:
+        props_schema["x-external-components"] = external_components
 
     return {
         "template_jsx": template_jsx,
@@ -551,8 +1113,3 @@ def post_process_template_payload(
     }
 
 
-async def post_process_template(state: DocumentState) -> Dict[str, Any]:
-    return post_process_template_payload(
-        template_jsx=state.get("template_jsx") or "",
-        props_schema=state.get("props_schema") or {},
-    )

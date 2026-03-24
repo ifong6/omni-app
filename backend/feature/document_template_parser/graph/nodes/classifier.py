@@ -2,7 +2,6 @@ import logging
 import re
 from typing import Dict, List
 
-from feature.document_template_parser.graph.DocumentState import DocumentState
 from shared.constants import DEFAULT_DOC_TYPE, DOC_TYPE_SCAN_CHARS
 
 logger = logging.getLogger(__name__)
@@ -49,17 +48,3 @@ def classify_doc_type(text: str) -> str:
     return DEFAULT_DOC_TYPE
 
 
-def classifier_node(state: DocumentState) -> dict:
-    """Classify document type from first N chars of raw markdown."""
-    try:
-        print("[invoke][node][classifier_node]")
-        raw_md = (
-            state.get("raw_markdown", "")
-            if isinstance(state, dict)
-            else getattr(state, "raw_markdown", "")
-        )
-        doc_type = classify_doc_type(raw_md)
-        return {"doc_type": doc_type}
-    except Exception as e:
-        print(f"[error][node][classifier_node] {str(e)}")
-        raise e

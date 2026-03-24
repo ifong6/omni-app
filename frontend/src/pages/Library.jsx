@@ -1,4 +1,5 @@
 import { useMemo, useState, useEffect, useRef, useCallback } from 'react'
+import { useNavigate } from 'react-router-dom'
 import {
   HiBookOpen,
   HiClipboardList,
@@ -9,8 +10,8 @@ import {
 } from 'react-icons/hi'
 import Uploader from '../components/Uploader/Uploader'
 import TemplatePipelineOverlay from '../components/TemplatePipelineOverlay'
-import TemplateFieldConfig from '../components/TemplateFieldConfig'
 import JsxPreview from '../components/JsxPreview'
+import NumberingConfirmationModal from '../components/NumberingConfirmationModal'
 import { useAuth } from '../auth/AuthContext'
 import { useActiveTemplateStore } from '../state/activeTemplateStore'
 
@@ -49,6 +50,7 @@ const TabButton = ({ tab, isActive, onClick, size = 'md' }) => {
 
 const Library = () => {
   const { user } = useAuth()
+  const navigate = useNavigate()
   const [activeTab, setActiveTab] = useState('templates')
   const [activeTemplate, setActiveTemplate] = useState('quotation')
   const [activeOmniTemplate, setActiveOmniTemplate] = useState('quotation')
@@ -57,19 +59,20 @@ const Library = () => {
   const [previewTemplateData, setPreviewTemplateData] = useState(null)
   const [isLoadingPreview, setIsLoadingPreview] = useState(false)
   const [isUploaderOpen, setIsUploaderOpen] = useState(false)
-  const [pipelineRunning, setPipelineRunning] = useState(false)
-  const [fieldConfigModal, setFieldConfigModal] = useState({ open: false, docType: '', templateName: '' })
-  const pipelineOverlayRef = useRef(null)
+  const [pipelineRunning, setPipelineRunning] = useState(null) // null = off, string = jobId
+  const [confirmationData, setConfirmationData] = useState(null)
+  const [showConfirmation, setShowConfirmation] = useState(false)
+  const [isLoadingDetection, setIsLoadingDetection] = useState(false)
+  const [detectionError, setDetectionError] = useState('')
+  const lastConfirmedRef = useRef(null)
   const previewAbortRef = useRef(null)
+  const isSubmittingRef = useRef(false)
 
   
   // Only one template can be "in use" at a time (globally, via Zustand store)
   const {
     template: globalActiveTemplate,
-    setTemplate: setGlobalTemplate,
     clearTemplate,
-    setJsxCode,
-    openPanel,
   } = useActiveTemplateStore()
   
   // Backend integration state
@@ -120,56 +123,128 @@ const Library = () => {
     setIsUploaderOpen(true)
   }
 
+  /**
+   * Stage 1: Quick detection. Uploads PDF, extracts numbering pattern and
+   * suggested template name, then shows a confirmation modal for the user.
+   */
   const handlePipelineStart = async (formData) => {
     setIsUploaderOpen(false)
-    setPipelineRunning(true)
+    setIsLoadingDetection(true)
+    setDetectionError('')
+
     try {
       const response = await fetch(
-        `${FLASK_API_BASE_URL}/api/extract/template-v3`,
+        `${FLASK_API_BASE_URL}/api/extract/template-v3/detect-numbering`,
         { method: 'POST', body: formData },
       )
+
       if (!response.ok) {
-        const data = await response.json().catch(() => ({}))
-        throw new Error(data.error || `Failed (${response.status})`)
+        const errData = await response.json().catch(() => ({}))
+        throw new Error(errData.error || `Detection failed (${response.status})`)
       }
-      // Signal success to the overlay
-      if (pipelineOverlayRef.current) pipelineOverlayRef.current.setSuccess()
+
+      const data = await response.json()
+
+      // Show the confirmation modal with detected results
+      setConfirmationData(data)
+      setShowConfirmation(true)
     } catch (err) {
-      if (pipelineOverlayRef.current) pipelineOverlayRef.current.setError(err.message)
+      console.error('Numbering detection error:', err)
+      setDetectionError(err.message || 'Failed to analyze document. Please try again.')
+    } finally {
+      setIsLoadingDetection(false)
     }
   }
 
+  /**
+   * Stage 2: User confirmed the pattern and template name. Kick off the full
+   * pipeline (returns immediately with job_id). Polling is handled by the
+   * overlay's useTemplateJob hook.
+   */
+  const runStage2 = async (payload) => {
+    // Guard against double-submit while POST is in flight
+    if (isSubmittingRef.current) return
+    isSubmittingRef.current = true
+
+    try {
+      const response = await fetch(
+        `${FLASK_API_BASE_URL}/api/extract/template-v3/complete`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        },
+      )
+
+      if (!response.ok) {
+        const errData = await response.json().catch(() => ({}))
+        throw new Error(errData.error || `Pipeline failed (${response.status})`)
+      }
+
+      const data = await response.json()
+      const jobId = data.job_id
+
+      if (!jobId) {
+        throw new Error('No job_id returned from pipeline')
+      }
+
+      // Set the job ID — the overlay's useTemplateJob hook handles polling
+      setPipelineRunning(jobId)
+    } catch (err) {
+      // Show detection error if pipeline couldn't start
+      setDetectionError(err.message || 'Failed to start pipeline')
+      setPipelineRunning(null)
+    } finally {
+      isSubmittingRef.current = false
+    }
+  }
+
+  const handleConfirmPattern = async (confirmed) => {
+    setShowConfirmation(false)
+
+    const payload = {
+      job_id: confirmationData.job_id,
+      template_name: confirmed.templateName,
+      numbering: confirmed.numbering,
+    }
+    lastConfirmedRef.current = payload
+    setConfirmationData(null)
+
+    // runStage2 sets pipelineRunning to the jobId (or null on error)
+    await runStage2(payload)
+  }
+
+  const handleRetryPipeline = () => {
+    if (lastConfirmedRef.current) {
+      setDetectionError('')
+      runStage2(lastConfirmedRef.current)
+    }
+  }
+
+  const handleConfirmationCancel = () => {
+    setShowConfirmation(false)
+    setConfirmationData(null)
+  }
+
+  const handlePipelineCancel = () => {
+    // Unmounting the overlay causes the hook to abort its poll automatically
+    setPipelineRunning(null)
+  }
+
   const handlePipelineClose = () => {
-    setPipelineRunning(false)
+    setPipelineRunning(null)
     loadTemplates()
   }
 
-  const handleUseTemplate = async (templateId) => {
+  const handleUseTemplate = (templateId) => {
     if (globalActiveTemplate?.id === templateId) {
       // Toggle off
       clearTemplate()
     } else {
       const tpl = templates.find(t => t.id === templateId)
       if (tpl) {
-        setGlobalTemplate({
-          id: tpl.id,
-          name: tpl.name,
-          doc_type: tpl.doc_type,
-        })
-        // Fetch JSX and open the preview panel
-        try {
-          const docType = tpl.doc_type || activeTemplate
-          const res = await fetch(
-            `${FLASK_API_BASE_URL}/api/templates/${encodeURIComponent(tpl.id)}/jsx?doc_type=${encodeURIComponent(docType)}`
-          )
-          if (res.ok) {
-            const jsxCode = await res.text()
-            setJsxCode(jsxCode)
-            openPanel()
-          }
-        } catch {
-          // Panel stays open with "no preview" state
-        }
+        const docType = tpl.doc_type || activeTemplate
+        navigate(`/preview?template_id=${encodeURIComponent(tpl.id)}&doc_type=${encodeURIComponent(docType)}`)
       }
     }
   }
@@ -178,12 +253,20 @@ const Library = () => {
     try {
       const tpl = templates.find(t => t.id === templateId)
       const docType = tpl?.doc_type || activeTemplate
-      const response = await fetch(
-        `${FLASK_API_BASE_URL}/api/templates/${encodeURIComponent(templateId)}?doc_type=${encodeURIComponent(docType)}`,
-        { method: 'DELETE' }
-      )
+
+      // Build URL with user_id if available
+      let url = `${FLASK_API_BASE_URL}/api/templates/${encodeURIComponent(templateId)}?doc_type=${encodeURIComponent(docType)}`
+      if (user?.id) {
+        url += `&user_id=${encodeURIComponent(user.id)}`
+      }
+
+      const response = await fetch(url, { method: 'DELETE' })
+
       if (response.ok) {
         loadTemplates()
+      } else {
+        const error = await response.json().catch(() => ({}))
+        console.error('Failed to remove template:', error)
       }
     } catch (error) {
       console.error('Failed to remove template:', error)
@@ -209,11 +292,11 @@ const Library = () => {
 
     try {
       if (!isOmni) {
-        const url = `${FLASK_API_BASE_URL}/api/templates/${encodeURIComponent(templateId)}/jsx?doc_type=${encodeURIComponent(docType)}`
+        const url = `${FLASK_API_BASE_URL}/api/templates/${encodeURIComponent(templateId)}/preview?doc_type=${encodeURIComponent(docType)}`
         const res = await fetch(url, { signal: controller.signal })
         if (res.ok) {
-          const jsxCode = await res.text()
-          setPreviewTemplateData({ ...tpl, jsx_code: jsxCode })
+          const data = await res.json()
+          setPreviewTemplateData({ ...tpl, jsx_code: data.jsx, schema: data.schema, layout_adjustments: data.layout_adjustments })
         } else {
           setPreviewTemplateData(tpl || null)
         }
@@ -271,9 +354,13 @@ const Library = () => {
     <div className="relative min-h-screen p-8 bg-[#F5F5F7]">
       {pipelineRunning && (
         <TemplatePipelineOverlay
-          ref={pipelineOverlayRef}
+          jobId={pipelineRunning}
+          templateName={lastConfirmedRef.current?.template_name || ''}
+          numberingPattern={lastConfirmedRef.current?.numbering?.pattern || ''}
           onClose={handlePipelineClose}
           onComplete={handlePipelineClose}
+          onCancel={handlePipelineCancel}
+          onRetry={handleRetryPipeline}
         />
       )}
       <h1 className="text-3xl font-bold text-gray-900 mb-4 tracking-tight">Library</h1>
@@ -367,7 +454,10 @@ const Library = () => {
                           {/* Thumbnail placeholder with hover preview */}
                           <div
                             className="relative h-20 bg-gradient-to-br from-gray-100 to-gray-50 flex items-center justify-center cursor-pointer"
-                            onClick={() => handlePreviewClick(template.name, false, template.id, activeTemplate)}
+                            onClick={() => {
+                              const docType = template.doc_type || activeTemplate
+                              navigate(`/preview?template_id=${encodeURIComponent(template.id)}&doc_type=${encodeURIComponent(docType)}`)
+                            }}
                           >
                             <div className="flex flex-col items-center gap-2">
                               <HiDocumentText className="text-2xl text-purple-400" />
@@ -400,13 +490,6 @@ const Library = () => {
                                 }`}
                               >
                                 {isSelected ? 'In Use' : 'Use'}
-                              </button>
-                              <button
-                                type="button"
-                                onClick={() => setFieldConfigModal({ open: true, docType: template.doc_type || activeTemplate, templateName: template.name })}
-                                className="px-3 py-1.5 text-xs font-medium rounded-lg bg-gray-100 text-[#6E6B9E] border border-[#D4D3E0] hover:bg-gray-200 transition-colors"
-                              >
-                                Fields
                               </button>
                               <button
                                 type="button"
@@ -755,14 +838,6 @@ const Library = () => {
         </div>
       )}
 
-      {/* Field Config Modal */}
-      {fieldConfigModal.open && (
-        <TemplateFieldConfig
-          docType={fieldConfigModal.docType}
-          templateName={fieldConfigModal.templateName}
-          onClose={() => setFieldConfigModal({ open: false, docType: '', templateName: '' })}
-        />
-      )}
 
       {/* Uploader Modal for creating templates */}
       {isUploaderOpen && (
@@ -802,6 +877,53 @@ const Library = () => {
             </div>
           </div>
         </div>
+      )}
+
+      {/* Stage 1 Detection Loading Overlay */}
+      {isLoadingDetection && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center">
+          <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" />
+          <div className="relative bg-white rounded-2xl shadow-2xl p-8 max-w-sm w-full mx-4 text-center">
+            <div className="inline-block animate-spin rounded-full h-12 w-12 border-b-2 border-purple-600 mb-4" />
+            <h3 className="text-lg font-semibold text-gray-900 mb-1">Analyzing Document...</h3>
+            <p className="text-sm text-gray-500">
+              Detecting numbering pattern and extracting key fields. This takes about 5-10 seconds.
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* Detection Error Modal */}
+      {detectionError && !isLoadingDetection && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 backdrop-blur-sm">
+          <div className="bg-white rounded-xl p-6 shadow-xl max-w-md w-full mx-4 flex flex-col items-center gap-4">
+            <div className="w-10 h-10 rounded-full bg-red-100 flex items-center justify-center">
+              <HiX className="text-red-500 text-lg" />
+            </div>
+            <div className="text-center">
+              <p className="text-base font-semibold text-red-800">Detection Failed</p>
+              <p className="text-sm text-red-600 mt-1">{detectionError}</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setDetectionError('')}
+              className="mt-2 px-5 py-2 bg-red-600 text-white text-sm font-medium rounded-lg hover:bg-red-700 transition-colors"
+            >
+              Close
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Numbering Confirmation Modal */}
+      {showConfirmation && confirmationData && (
+        <NumberingConfirmationModal
+          jobId={confirmationData.job_id}
+          detectedNumbering={Object.values(confirmationData.detected_numbering || {})[0] || null}
+          suggestedName={confirmationData.suggested_template_name}
+          onConfirm={handleConfirmPattern}
+          onCancel={handleConfirmationCancel}
+        />
       )}
     </div>
   )

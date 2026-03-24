@@ -13,6 +13,7 @@ from ..config.settings import settings
 class JobStatus(str, Enum):
     PENDING = "pending"
     PROCESSING = "processing"
+    AWAITING_LAYOUT = "awaiting_layout"
     COMPLETED = "completed"
     FAILED = "failed"
 
@@ -22,13 +23,15 @@ class JobRecord(BaseModel):
     status: JobStatus = JobStatus.PENDING
     current_step: str = ""
     iteration: int = 0
-    ssim_score: float = 0.0
+    pixel_match_score: float = 0.0
     pixel_diff_pct: float = 0.0
-    error: Optional[str] = None
+    error: Optional[str | Dict[str, Any]] = None  # Can be string or structured error dict
     created_at: float = Field(default_factory=time.time)
     updated_at: float = Field(default_factory=time.time)
     # Result fields (populated on completion)
     result_jsx: Optional[str] = None
+    result_schema: Optional[Dict[str, Any]] = None
+    doc_type: Optional[str] = None
     publish_info: Optional[Dict[str, Any]] = None
 
 
@@ -60,10 +63,12 @@ class JobManager:
         status: Optional[JobStatus] = None,
         current_step: Optional[str] = None,
         iteration: Optional[int] = None,
-        ssim_score: Optional[float] = None,
+        pixel_match_score: Optional[float] = None,
         pixel_diff_pct: Optional[float] = None,
-        error: Optional[str] = None,
+        error: Optional[str | Dict[str, Any]] = None,
         result_jsx: Optional[str] = None,
+        result_schema: Optional[Dict[str, Any]] = None,
+        doc_type: Optional[str] = None,
         publish_info: Optional[Dict[str, Any]] = None,
     ) -> JobRecord:
         record = self._jobs.get(job_id)
@@ -78,14 +83,18 @@ class JobManager:
             record.current_step = current_step
         if iteration is not None:
             record.iteration = iteration
-        if ssim_score is not None:
-            record.ssim_score = ssim_score
+        if pixel_match_score is not None:
+            record.pixel_match_score = pixel_match_score
         if pixel_diff_pct is not None:
             record.pixel_diff_pct = pixel_diff_pct
         if error is not None:
             record.error = error
         if result_jsx is not None:
             record.result_jsx = result_jsx
+        if result_schema is not None:
+            record.result_schema = result_schema
+        if doc_type is not None:
+            record.doc_type = doc_type
         if publish_info is not None:
             record.publish_info = publish_info
 

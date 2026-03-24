@@ -4,7 +4,7 @@ Template Engine Service
 Orchestrates the template processing pipeline (Extract → Transform → Load)
 by delegating to specialized components.
 """
-from typing import Optional, Tuple, Dict, Any, List
+from typing import Optional, Tuple, Dict, Any
 from pathlib import Path
 from datetime import datetime
 import logging
@@ -16,7 +16,7 @@ from feature.template_engine.interfaces.base_interfaces import (
     ITemplateRepository,
     IDocumentHydrator,
 )
-from feature.template_engine.extract.llama_pdf_extractor import LlamaPDFParser
+from feature.document_template_parser.services.llama_pdf_parser import LlamaPDFParser
 from feature.template_engine.extract.strategies import AutofillStrategy
 from feature.template_engine.transform.html_postprocess import HTMLPostprocessor
 from feature.template_engine.load.template_hydrator import TemplateHydrator
@@ -25,11 +25,8 @@ from feature.template_engine.load.repositories.exceptions import (
     TemplateRepositoryError,
     ValidationError,
 )
-from feature.template_engine.models.template_models import FormField
 from feature.template_engine.validation.validation_service import ValidationService
 from shared.constants import DEFAULT_DOC_TYPE
-
-from util_services.onedrive_client import OneDriveClient
 
 logger = logging.getLogger(__name__)
 
@@ -53,103 +50,6 @@ class TemplateService:
         self.template_repo = template_repo
         self.document_hydrator = document_hydrator
         self.validation_service = validation_service
-
-    def create_template_from_pdf(
-        self,
-        pdf_path: Path,
-        user_id: str,
-        doc_type: str = DEFAULT_DOC_TYPE,
-        template_name: Optional[str] = None,
-    ) -> Tuple[Dict[str, Any], int]:
-        """
-        Orchestrates the template creation workflow following the E-T-L pattern:
-            1. Validates inputs.
-            2. Extract: Extracts structure from PDF using the IPDFParser.
-            3. Transform: Optimizes HTML and maps data.
-            4. Validate: Runs comprehensive validation on structure before load.
-            5. Load: Persists the new template definition.
-        """
-        try:
-            # 1. Extract - Get raw structure from PDF (pass doc_type for tailored prompt)
-            raw_structure = self.pdf_parser.analyze_pdf_vision(pdf_path, doc_type=doc_type)
-            raw_html = raw_structure.get("layout_html", "")
-            raw_fields = raw_structure.get("fields", [])
-
-            # Use the doc_type detected by the extractor (keyword-based classification
-            # on the PDF heading).  The caller's value is only a fallback.
-            detected_doc_type = raw_structure.get("doc_type", doc_type)
-            logger.info(f"Using detected doc_type: {detected_doc_type} (caller passed: {doc_type})")
-            doc_type = detected_doc_type
-
-            # Validate the detected doc_type
-            validation_error, status = self.validation_service.validate_doc_type(doc_type)
-            if validation_error:
-                return validation_error, status
-
-            # 2. Transform - Optimize HTML
-            optimized_html = self.html_transformer.optimize_to_grid(raw_html)
-
-            # 2b. Templatize — strip variable data (customer values, line-item
-            #     content, amounts) so the saved template is a blank skeleton.
-            optimized_html = self.html_transformer.templatize_html(optimized_html)
-
-            # If extractor returned no fields, derive from HTML
-            if not raw_fields and hasattr(self.html_transformer, "extract_fields_from_html"):
-                raw_fields = self.html_transformer.extract_fields_from_html(optimized_html)
-            validated_fields = self.html_transformer.map_to_pydantic(raw_fields)
-
-            # Logo Injection — temporarily disabled for pitching / generic demos.
-            # logo_data_uri = raw_structure.get("logo_data_uri")
-            # if logo_data_uri and hasattr(self.html_transformer, "inject_logo"):
-            #     optimized_html = self.html_transformer.inject_logo(optimized_html, logo_data_uri)
-            #     logger.info("Company logo injected into template HTML.")
-
-            # 3. Validate - Comprehensive validation before persisting
-            validation_error, status = self.validation_service.validate_template_structure(
-                layout_html=optimized_html,
-                fields=validated_fields,
-                doc_type=doc_type
-            )
-            if validation_error:
-                return validation_error, status
-
-            # 4. Load - Persist template definition first to get template_id, then upload HTML to storage
-            # Save template without HTML (we'll add the path after upload)
-            template_id = self.template_repo.save_template_definition(
-                user_id=user_id,
-                html="",  # Not stored in DB anymore
-                fields=validated_fields,
-                name=template_name,
-                doc_type=doc_type,
-                layout_html_path=None,  # Will be set after upload
-            )
-
-            # Upload HTML to OneDrive
-            try:
-                onedrive = OneDriveClient()
-                onedrive_path = f"templates/{doc_type}/{template_id}.html"
-                onedrive.upload_for_user(
-                    user_id=user_id,
-                    file_path=f"/{onedrive_path}",
-                    content=optimized_html.encode("utf-8"),
-                    content_type="text/html; charset=utf-8",
-                )
-                self.template_repo.update(template_id, layout_html_path=onedrive_path)
-            except Exception as e:
-                logger.error(f"Failed to upload template HTML to OneDrive: {e}")
-                raise RuntimeError(f"Template created but HTML upload failed: {e}") from e
-
-            # 5. Return - Fetch and return the created template
-            new_template = self.template_repo.fetch_template(template_id)
-
-            return {"success": True, "template": new_template}, 201
-
-        except FileNotFoundError as e:
-            logger.error(f"PDF not found for template creation: {e}")
-            return {"error": f"PDF file not found: {pdf_path}"}, 404
-        except Exception as e:
-            logger.exception("Template extraction and creation failed.")
-            return {"error": f"An unexpected error occurred: {str(e)}"}, 500
 
     def autofill_existing_template(
         self,
@@ -298,52 +198,6 @@ def _get_template_service(
         document_hydrator=TemplateHydrator(),
         validation_service=ValidationService(),
     )
-
-
-def extract_template_usecase(
-    pdf_path: Path,
-    user_id: str,
-    doc_type: str = DEFAULT_DOC_TYPE,
-    template_name: Optional[str] = None,
-) -> Tuple[Dict[str, Any], int]:
-    service = _get_template_service()
-    return service.create_template_from_pdf(
-        pdf_path=pdf_path,
-        user_id=user_id,
-        doc_type=doc_type,
-        template_name=template_name,
-    )
-
-
-def list_templates_usecase(
-    user_id: str,
-    doc_type: Optional[str] = None,
-) -> Tuple[Dict[str, Any], int]:
-    try:
-        templates = _get_default_repo().get_by_user(user_id=user_id, doc_type=doc_type)
-        return {"templates": templates}, 200
-    except ValidationError as exc:
-        return {"error": str(exc)}, 400
-    except TemplateRepositoryError as exc:
-        logger.exception("Failed to list templates.")
-        return {"error": str(exc)}, 500
-    except Exception as exc:
-        logger.exception("Failed to list templates.")
-        return {"error": f"An unexpected error occurred: {str(exc)}"}, 500
-
-
-def get_template_usecase(template_id: str) -> Tuple[Dict[str, Any], int]:
-    try:
-        template = _get_default_repo().get_with_fields(template_id)
-        if not template:
-            return {"error": f"Template with id {template_id} not found"}, 404
-        return {"template": template}, 200
-    except TemplateRepositoryError as exc:
-        logger.exception("Failed to get template.")
-        return {"error": str(exc)}, 500
-    except Exception as exc:
-        logger.exception("Failed to get template.")
-        return {"error": f"An unexpected error occurred: {str(exc)}"}, 500
 
 
 def delete_template_usecase(template_id: str) -> Tuple[Dict[str, Any], int]:

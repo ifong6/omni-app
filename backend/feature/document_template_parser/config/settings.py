@@ -44,8 +44,8 @@ class Settings(BaseModel):
     )
 
     # Thresholds
-    SSIM_PASS_THRESHOLD: float = Field(default=0.999)
-    SSIM_REVIEW_THRESHOLD: float = Field(default=0.99)
+    PIXEL_MATCH_PASS_THRESHOLD: float = Field(default=0.999)
+    PIXEL_MATCH_REVIEW_THRESHOLD: float = Field(default=0.99)
     MAX_ITERATIONS: int = Field(default=5)
     PIXELMATCH_THRESHOLD: float = Field(default=0.1)
 
