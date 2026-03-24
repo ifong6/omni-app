@@ -1,0 +1,607 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <title>Interactive Template Preview</title>
+  <script crossorigin src="https://unpkg.com/react@18/umd/react.development.js"></script>
+  <script crossorigin src="https://unpkg.com/react-dom@18/umd/react-dom.development.js"></script>
+  <script src="https://unpkg.com/@babel/standalone/babel.min.js"></script>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/signature_pad@4.1.7/dist/signature_pad.umd.min.js"></script>
+  <style>
+    body { margin: 0; padding: 20px; background: #e8e8e8; font-family: sans-serif; }
+    .page { background: white; box-shadow: 0 2px 8px rgba(0,0,0,0.15); max-width: 250mm; min-height: 297mm; margin: 0 auto; padding: 15mm; }
+    .toolbar { position: fixed; top: 20px; right: 20px; background: white; padding: 10px; border-radius: 8px; box-shadow: 0 2px 10px rgba(0,0,0,0.2); display: flex; gap: 10px; z-index: 1000; }
+    .btn { padding: 6px 12px; background: #3b82f6; color: white; border-radius: 4px; border: none; cursor: pointer; font-size: 14px; font-weight: bold; }
+    .btn:hover { background: #2563eb; }
+    .btn-print { background: #10b981; }
+    .interactive input, .interactive textarea { transition: background 0.2s; border: none; border-bottom: 1px dashed #cbd5e1; background: #fafafa; min-height: 1.5em; }
+    .interactive input:focus, .interactive textarea:focus { background: #eff6ff; outline: 2px solid #3b82f6; border-radius: 2px; }
+    .interactive input:hover, .interactive textarea:hover { background: #f0f4ff; }
+    @page { margin: 1.5cm; }
+    @media print {
+      body { padding: 0; background: white; -webkit-print-color-adjust: exact; print-color-adjust: exact; }
+      .toolbar { display: none; }
+      .page { box-shadow: none; margin: 0; padding: 0; }
+      input, textarea { background: transparent !important; outline: none !important; }
+      tr, .totals-block, footer, section { page-break-inside: avoid; }
+    }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+
+  <!-- Catch script/Babel errors BEFORE React mounts -->
+  <script>
+    window.onerror = function(msg, src, line, col, err) {
+      var root = document.getElementById("root");
+      if (root && !root.dataset.hasError) {
+        root.dataset.hasError = "1";
+        root.innerHTML =
+          '<div style="margin:40px auto;max-width:800px;font-family:monospace">' +
+          '<h2 style="color:#dc2626;margin-bottom:12px">Template Preview Error</h2>' +
+          '<div style="background:#fef2f2;border:1px solid #fca5a5;border-radius:8px;padding:16px;white-space:pre-wrap;font-size:13px;color:#991b1b;overflow-x:auto">' +
+          (msg || "Unknown error") + "\n\nLine: " + (line || "?") + ", Col: " + (col || "?") +
+          (err && err.stack ? "\n\n" + err.stack : "") +
+          '</div>' +
+          '<p style="margin-top:12px;font-size:12px;color:#6b7280">Check the browser console for details.</p>' +
+          '</div>';
+      }
+    };
+  </script>
+
+  <script type="text/babel">
+    const { useState } = React;
+
+    /* ── shadcn/ui shims ──
+       LLM-generated JSX uses shadcn Table components with Tailwind flex classes
+       (e.g. "flex items-center justify-center").  Native <th>/<td> have
+       display:table-cell which conflicts with flex.  So we render everything
+       as <div> with display:table-* defaults, letting Tailwind flex override
+       cleanly when present. */
+    const Table       = ({children, className = "", ...rest}) => <div {...rest} className={`table w-full ${className}`} style={{ display: "table", width: "100%", borderCollapse: "collapse", ...rest.style }} >{children}</div>;
+    const TableHeader = ({children, className = "", ...rest}) => <div {...rest} className={className} style={{ display: "table-header-group", ...rest.style }}>{children}</div>;
+    const TableBody   = ({children, className = "", ...rest}) => <div {...rest} className={className} style={{ display: "table-row-group", ...rest.style }}>{children}</div>;
+    const TableFooter = ({children, className = "", ...rest}) => <div {...rest} className={className} style={{ display: "table-footer-group", ...rest.style }}>{children}</div>;
+    const TableRow    = ({children, className = "", ...rest}) => <div {...rest} className={className} style={{ display: "table-row", ...rest.style }}>{children}</div>;
+    const TableHead   = ({children, className = "", ...rest}) => <div {...rest} className={className} style={{ display: "table-cell", verticalAlign: "middle", fontWeight: 600, padding: "8px", ...rest.style }}>{children}</div>;
+    const TableCell   = ({children, className = "", ...rest}) => <div {...rest} className={className} style={{ display: "table-cell", verticalAlign: "middle", padding: "8px", ...rest.style }}>{children}</div>;
+    const TableCaption = (p) => <div {...p} />;
+    const Card        = (p) => <div {...p} />;
+    const CardContent = (p) => <div {...p} />;
+    const CardHeader  = (p) => <div {...p} />;
+    const CardTitle   = (p) => <h3 {...p} />;
+    const Separator   = (p) => <hr {...p} />;
+
+    const Template = ({ props, setProps }) => {
+  const formatCurrency = (amount) => {
+    if (!amount || Number(amount) === 0) return '—';
+    return '$' + Number(amount).toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
+  };
+  // Auto-calculate totals
+  const subtotal = props.items?.reduce((sum, item) => sum + (item.quantity * item.unit_price), 0) || 0;
+  const total = subtotal;
+
+  // Helper for updating table items
+  const updateItem = (index, field, value) => {
+    const newItems = [...(props.items || [])];
+    newItems[index] = { ...newItems[index], [field]: value };
+    setProps({ ...props, items: newItems });
+  };
+
+  const deleteItem = (index) => {
+    const newItems = props.items?.filter((_, i) => i !== index) || [];
+    setProps({ ...props, items: newItems });
+  };
+
+  const addItem = () => {
+    const newItems = [...(props.items || [])];
+    newItems.push({
+      description: "{{item_description}}",
+      quantity: 0,
+      unit: "{{unit}}",
+      unit_price: 0
+    });
+    setProps({ ...props, items: newItems });
+  };
+
+  return (
+    <div className="relative w-full max-w-4xl font-sans text-sm">
+      <header className="text-center mb-6">
+        <h1 className="text-[28px] font-bold tracking-[0.15em] text-gray-900 mb-1" style={{ fontWeight: 700, fontSize: '28px', letterSpacing: '4px', textAlign: 'center' }}>浚珀工程顧問有限公司</h1>
+        <p className="text-base font-bold text-gray-800 tracking-wide" style={{ fontWeight: 700, fontSize: '16px', textAlign: 'center' }}>CHUNPAK ENGINEERING CONSULTANCY, LTD.</p>
+      </header>
+
+      <section className="meta-info mb-8">
+        <div className="flex justify-between text-sm">
+          <div className="space-y-1">
+            <div className="flex">
+              <span className="w-12">客戶：</span>
+              <span style={{ whiteSpace: "pre-wrap" }}>{props.customer_name}</span>
+            </div>
+            <div className="flex">
+              <span className="w-12">地址：</span>
+              <span style={{ whiteSpace: "pre-wrap" }}>{props.customer_address}</span>
+            </div>
+          </div>
+          <div className="space-y-1 text-right">
+            <div className="flex justify-end">
+              <span className="w-12 text-left">編號：</span>
+              <span>{props.quotation_number}</span>
+            </div>
+            <div className="flex justify-end">
+              <span className="w-12 text-left">日期：</span>
+              <span>{props.date}</span>
+            </div>
+          </div>
+        </div>
+
+        <div className="text-center mb-6 mt-6">
+          <h2 className="text-2xl font-bold" style={{ fontWeight: 700, fontSize: '24px', textAlign: 'center' }}>報價單 Quotation</h2>
+        </div>
+
+        <div className="mb-3">
+          <span>項目名稱：{props.project_name}</span>
+        </div>
+      </section>
+
+      <section className="quotation-table mb-6">
+        <table className="w-full border-collapse border border-black">
+          <thead>
+            <tr className="bg-gray-100">
+              <th className="border border-black px-2 py-2 w-[8%] font-bold" style={{ fontWeight: 700, textAlign: 'center' }}>序號</th>
+              <th className="border border-black px-2 py-2 w-[45%] font-bold" style={{ fontWeight: 700, textAlign: 'center' }}>內容</th>
+              <th className="border border-black px-2 py-2 w-[8%] font-bold" style={{ fontWeight: 700, textAlign: 'center' }}>數量</th>
+              <th className="border border-black px-2 py-2 w-[8%] font-bold" style={{ fontWeight: 700, textAlign: 'center' }}>單位</th>
+              <th className="border border-black px-2 py-2 w-[15%] font-bold" style={{ fontWeight: 700, textAlign: 'center' }}>單價（澳門元）</th>
+              <th className="border border-black px-2 py-2 w-[16%] font-bold" style={{ fontWeight: 700, textAlign: 'center' }}>小計（澳門元）</th>
+              {props.interactive && <th className="border border-black px-2 py-2 w-[5%]"></th>}
+            </tr>
+          </thead>
+          <tbody>
+            {(props.items || []).map((item, index) => (
+              <tr key={index}>
+                <td className="border border-black px-2 py-3 text-center w-[8%]">{index + 1}</td>
+                <td className="border border-black px-2 py-3 w-[45%]">
+                  {props.interactive ? (
+                    <textarea
+                      value={item.description || ""}
+                      onChange={(e) => updateItem(index, 'description', e.target.value)}
+                      className="bg-transparent outline-none w-full resize-none"
+                      rows="2"
+                    />
+                  ) : (
+                    <span style={{ whiteSpace: "pre-wrap" }}>{item.description}</span>
+                  )}
+                </td>
+                <td className="border border-black px-2 py-3 text-center w-[8%]">
+                  {props.interactive ? (
+                    <input
+                      type="number"
+                      value={item.quantity || 0}
+                      onChange={(e) => updateItem(index, 'quantity', parseFloat(e.target.value) || 0)}
+                      className="bg-transparent outline-none w-full text-center"
+                    />
+                  ) : (
+                    <span>{item.quantity}</span>
+                  )}
+                </td>
+                <td className="border border-black px-2 py-3 text-center w-[8%]">
+                  {props.interactive ? (
+                    <input
+                      type="text"
+                      value={item.unit || ""}
+                      onChange={(e) => updateItem(index, 'unit', e.target.value)}
+                      className="bg-transparent outline-none w-full text-center"
+                    />
+                  ) : (
+                    <span>{item.unit}</span>
+                  )}
+                </td>
+                <td className="border border-black px-2 py-3 text-right w-[15%]">
+                  {props.interactive ? (
+                    <input
+                      type="number"
+                      step="0.01"
+                      value={item.unit_price || 0}
+                      onChange={(e) => updateItem(index, 'unit_price', parseFloat(e.target.value) || 0)}
+                      className="bg-transparent outline-none w-full text-right"
+                    />
+                  ) : (
+                    <span>{formatCurrency(item.unit_price?)}</span>
+                  )}
+                </td>
+                <td className="border border-black px-2 py-3 text-right w-[16%]">
+                  {formatCurrency(((item.quantity || 0) * (item.unit_price || 0)))}
+                </td>
+                {props.interactive && (
+                  <td className="border border-black px-2 py-3 text-center w-[5%]">
+                    <button
+                      onClick={() => deleteItem(index)}
+                      className="text-red-500 hover:text-red-700 font-bold"
+                    >
+                      ×
+                    </button>
+                  </td>
+                )}
+              </tr>
+            ))}
+            <tr>
+              <td className="border border-black px-2 py-3" colSpan={props.interactive ? 6 : 5}>
+                <div className="text-right pr-4 font-bold" style={{ fontWeight: 700, textAlign: 'right' }}>總金額（澳門元）：</div>
+              </td>
+              <td className="border border-black px-2 py-3 text-right font-bold" style={{ fontWeight: 700, textAlign: 'right' }}>{formatCurrency(total)}</td>
+              {props.interactive && <td className="border border-black px-2 py-3"></td>}
+            </tr>
+          </tbody>
+        </table>
+        
+        {props.interactive && (
+          <div className="mt-4">
+            <button
+              onClick={addItem}
+              className="bg-blue-500 text-white px-4 py-2 rounded hover:bg-blue-600"
+            >
+              Add Item
+            </button>
+          </div>
+        )}
+      </section>
+
+      <section className="remarks mb-12">
+        <p className="font-bold mb-2" style={{ fontWeight: 700 }}>備註：</p>
+        {props.interactive ? (
+          <textarea
+            value={props.remarks || ""}
+            onChange={(e) => setProps({ ...props, remarks: e.target.value })}
+            className="w-full min-h-[120px] border border-gray-300 p-2 resize-y"
+            style={{ whiteSpace: "pre-wrap" }}
+          />
+        ) : (
+          <div style={{ whiteSpace: "pre-wrap" }}>{props.remarks}</div>
+        )}
+      </section>
+
+      <footer className="mt-8">
+        <div className="flex justify-between">
+          <div className="w-1/2 pr-12">
+            <p className="mb-16">客戶簽署</p>
+            <div className="border-b border-black w-56 mb-3"></div>
+            <div className="space-y-1">
+              <p>姓名：</p>
+              <p>日期：</p>
+            </div>
+          </div>
+          <div className="w-1/2 flex justify-end">
+            <div className="w-56">
+              <div className="border-b border-black h-16 mb-3"></div>
+              <div className="space-y-1">
+                <p>姓名：{props.company_signatory_name}</p>
+                <p>日期：{props.company_signatory_date}</p>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div className="mt-20 pt-2 text-xs flex justify-between">
+          <div style={{ fontSize: '12px' }}>地址：澳門宋玉生廣場180號東南亞商業中心4樓A</div>
+          <div style={{ fontSize: '12px' }}>電話：(853)28530688</div>
+          <div style={{ fontSize: '12px' }}>email:chunpak.consultancy@gmail.com</div>
+        </div>
+      </footer>
+    </div>
+  );
+};
+
+    const SignatureField = ({
+      fieldKey,
+      label = "",
+      props,
+      setProps,
+      className = "",
+      height = 96
+    }) => {
+      const canvasRef = React.useRef(null);
+      const padRef = React.useRef(null);
+      const savedValue = ((props.signature_map || {})[fieldKey]) || "";
+
+      React.useEffect(() => {
+        if (!props.interactive || !canvasRef.current || typeof SignaturePad === "undefined") {
+          return undefined;
+        }
+
+        const canvas = canvasRef.current;
+
+        const resizeCanvas = () => {
+          const ratio = Math.max(window.devicePixelRatio || 1, 1);
+          const width = canvas.offsetWidth || (canvas.parentElement ? canvas.parentElement.offsetWidth : 300) || 300;
+          const existingValue = padRef.current && !padRef.current.isEmpty()
+            ? padRef.current.toDataURL("image/png")
+            : savedValue;
+
+          canvas.width = width * ratio;
+          canvas.height = height * ratio;
+          canvas.style.width = `${width}px`;
+          canvas.style.height = `${height}px`;
+
+          const context = canvas.getContext("2d");
+          if (context) {
+            context.setTransform(ratio, 0, 0, ratio, 0, 0);
+          }
+
+          if (padRef.current) {
+            padRef.current.off();
+          }
+
+          const pad = new SignaturePad(canvas, {
+            minWidth: 0.8,
+            maxWidth: 2.2,
+            penColor: "black",
+            backgroundColor: "rgba(255,255,255,0)"
+          });
+
+          pad.addEventListener("endStroke", () => {
+            if (pad.isEmpty()) {
+              return;
+            }
+            setProps((prev) => ({
+              ...prev,
+              signature_map: {
+                ...(prev.signature_map || {}),
+                [fieldKey]: pad.toDataURL("image/png")
+              }
+            }));
+          });
+
+          padRef.current = pad;
+
+          if (existingValue) {
+            try {
+              pad.fromDataURL(existingValue);
+            } catch (error) {
+              console.warn("Failed to restore signature", error);
+            }
+          }
+        };
+
+        resizeCanvas();
+        window.addEventListener("resize", resizeCanvas);
+
+        return () => {
+          window.removeEventListener("resize", resizeCanvas);
+          if (padRef.current) {
+            padRef.current.off();
+            padRef.current = null;
+          }
+        };
+      }, [fieldKey, height, props.interactive, savedValue, setProps]);
+
+      const clearSignature = () => {
+        if (padRef.current) {
+          padRef.current.clear();
+        }
+        setProps((prev) => {
+          const nextMap = { ...(prev.signature_map || {}) };
+          delete nextMap[fieldKey];
+          return {
+            ...prev,
+            signature_map: nextMap
+          };
+        });
+      };
+
+      return (
+        <div className={className} style={{ marginBottom: "4px" }}>
+          <div style={{
+            borderBottom: "1px solid #000",
+            height: `${height}px`,
+            position: "relative",
+            background: props.interactive ? "#f5f5f5" : "transparent"
+          }}>
+            {props.interactive ? (
+              <canvas
+                ref={canvasRef}
+                data-signature-canvas="true"
+                style={{ width: "100%", height: "100%", display: "block", touchAction: "none" }}
+              />
+            ) : savedValue ? (
+              <img
+                src={savedValue}
+                alt={label || fieldKey}
+                style={{ width: "100%", height: "100%", objectFit: "contain", display: "block" }}
+              />
+            ) : null}
+          </div>
+          {props.interactive ? (
+            <div style={{ textAlign: "right" }}>
+              <button
+                type="button"
+                onClick={clearSignature}
+                style={{
+                  fontSize: "11px",
+                  color: "#6b7280",
+                  background: "transparent",
+                  border: "none",
+                  cursor: "pointer",
+                  padding: "2px 0"
+                }}
+              >
+                Clear
+              </button>
+            </div>
+          ) : null}
+          {label ? <div style={{ textAlign: "center" }}>{label}</div> : null}
+        </div>
+      );
+    };
+
+    const LogoUploader = ({
+      fieldKey,
+      props,
+      setProps,
+      className = ""
+    }) => {
+      const fileRef = React.useRef(null);
+      const savedUrl = ((props.logo_map || {})[fieldKey]) || "";
+      const cleanClass = savedUrl
+        ? className.replace(/border-\S*/g, "").replace(/rounded\S*/g, "").trim()
+        : className;
+
+      const handleFile = (e) => {
+        const file = e.target.files[0];
+        if (!file) return;
+        const reader = new FileReader();
+        reader.onload = () => {
+          setProps((prev) => ({
+            ...prev,
+            logo_map: {
+              ...(prev.logo_map || {}),
+              [fieldKey]: reader.result
+            }
+          }));
+        };
+        reader.readAsDataURL(file);
+      };
+
+      return (
+        <div className={cleanClass} style={{ position: "relative" }}>
+          {savedUrl ? (
+            <div style={{ position: "relative", display: "inline-block" }}>
+              <img
+                src={savedUrl}
+                alt={fieldKey}
+                style={{ width: "100%", objectFit: "contain", display: "block" }}
+              />
+              {props.interactive ? (
+                <button
+                  type="button"
+                  onClick={() => {
+                    setProps((prev) => {
+                      const next = { ...(prev.logo_map || {}) };
+                      delete next[fieldKey];
+                      return { ...prev, logo_map: next };
+                    });
+                  }}
+                  style={{
+                    position: "absolute", top: 2, right: 2,
+                    background: "rgba(0,0,0,0.5)", color: "#fff",
+                    border: "none", borderRadius: "50%", width: 20, height: 20,
+                    fontSize: 12, cursor: "pointer", lineHeight: "18px", textAlign: "center"
+                  }}
+                >×</button>
+              ) : null}
+            </div>
+          ) : (
+            <div
+              onClick={() => props.interactive && fileRef.current && fileRef.current.click()}
+              style={{
+                width: "100%", height: "100%", minHeight: 48,
+                border: "2px dashed #d1d5db", borderRadius: 6,
+                display: "flex", alignItems: "center", justifyContent: "center",
+                cursor: props.interactive ? "pointer" : "default",
+                color: "#9ca3af", fontSize: 12
+              }}
+            >
+              {props.interactive ? "Click to insert logo" : "Logo"}
+            </div>
+          )}
+          <input
+            ref={fileRef}
+            type="file"
+            accept="image/*"
+            onChange={handleFile}
+            style={{ display: "none" }}
+          />
+        </div>
+      );
+    };
+
+    const INITIAL_PROPS = {
+    customer_name: "{{customer_name}}",
+    customer_address: "{{customer_address}}",
+    quotation_number: "{{quotation_number}}",
+    date: "{{date}}",
+    project_name: "{{project_name}}",
+    company_signatory_name: "{{company_signatory_name}}",
+    company_signatory_date: "{{company_signatory_date}}",
+    items: [{"description": "{{item_description}}", "quantity": 0, "unit": "{{unit}}", "unit_price": 0}],
+    remarks: "1. 本報價不包括任何文件運輸及提交工作；\n2. 本報價不包括文件打印服務；\n3. 本報價在發出日起60天有效；\n4. 如對本報價有何問題請與我司聯繫。",
+    interactive: false,
+    signature_map: {}
+    };
+
+    /* ── ErrorBoundary — catches React render/lifecycle errors ── */
+    class ErrorBoundary extends React.Component {
+      constructor(props) {
+        super(props);
+        this.state = { hasError: false, error: null, errorInfo: null };
+      }
+      static getDerivedStateFromError(error) {
+        return { hasError: true, error };
+      }
+      componentDidCatch(error, errorInfo) {
+        this.setState({ errorInfo });
+        console.error("ErrorBoundary caught:", error, errorInfo);
+      }
+      render() {
+        if (this.state.hasError) {
+          return (
+            <div style={{ margin: "40px auto", maxWidth: 800, fontFamily: "monospace" }}>
+              <h2 style={{ color: "#dc2626", marginBottom: 12 }}>Template Render Error</h2>
+              <div style={{ background: "#fef2f2", border: "1px solid #fca5a5", borderRadius: 8, padding: 16, whiteSpace: "pre-wrap", fontSize: 13, color: "#991b1b", overflowX: "auto" }}>
+                {String(this.state.error)}
+                {this.state.errorInfo && this.state.errorInfo.componentStack
+                  ? "\n\nComponent stack:" + this.state.errorInfo.componentStack
+                  : ""}
+              </div>
+              <p style={{ marginTop: 12, fontSize: 12, color: "#6b7280" }}>Check the browser console for details.</p>
+            </div>
+          );
+        }
+        return this.props.children;
+      }
+    }
+
+    const App = () => {
+      const [data, setData] = useState(INITIAL_PROPS);
+      const [interactive, setInteractive] = useState(false);
+
+      const setProps = (nextValue) => {
+        setData((prev) => (typeof nextValue === "function" ? nextValue(prev) : nextValue));
+      };
+
+      let ComponentToRender = null;
+      if (typeof Template !== "undefined") ComponentToRender = Template;
+      else if (typeof Document !== "undefined" && typeof Document === "function") ComponentToRender = Document;
+      else if (typeof Page !== "undefined") ComponentToRender = Page;
+
+      if (!ComponentToRender) {
+        return <div style={{ color: "red", padding: "20px" }}>Error: No renderable component found (expected Template, Document, or Page).</div>;
+      }
+
+      return (
+        <div>
+          <div className="toolbar">
+            <button className="btn" onClick={() => setInteractive(!interactive)}>
+              {interactive ? "Preview Mode" : "Edit Mode"}
+            </button>
+            <button className="btn btn-print" onClick={() => window.print()}>Print / PDF</button>
+          </div>
+
+          <div className={`page ${interactive ? "interactive" : ""}`}>
+            <ErrorBoundary>
+              <ComponentToRender
+                props={{ ...data, interactive }}
+                setProps={setProps}
+              />
+            </ErrorBoundary>
+          </div>
+        </div>
+      );
+    };
+
+    const root = ReactDOM.createRoot(document.getElementById("root"));
+    root.render(<App />);
+  </script>
+</body>
+</html>

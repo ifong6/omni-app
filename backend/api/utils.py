@@ -1,5 +1,6 @@
 import tempfile
 from pathlib import Path
+from uuid import UUID
 
 from werkzeug.utils import secure_filename
 
@@ -26,4 +27,13 @@ def cleanup_file(path: Path) -> None:
     except Exception:
         # best-effort cleanup
         pass
+
+
+def is_valid_uuid(value: str) -> bool:
+    """Check if a string is a valid UUID."""
+    try:
+        UUID(value)
+        return True
+    except (ValueError, TypeError):
+        return False
 

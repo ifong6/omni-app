@@ -109,7 +109,7 @@ class TokenManager:
                 "client_secret": os.getenv("MICROSOFT_OAUTH_CLIENT_SECRET", ""),
                 "refresh_token": refresh_token,
                 "grant_type": "refresh_token",
-                "scope": "Files.Read.All offline_access",
+                "scope": "Files.ReadWrite offline_access",
             },
         )
         return resp.json() if resp.status_code == 200 else None

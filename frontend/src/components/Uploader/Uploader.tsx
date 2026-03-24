@@ -18,6 +18,7 @@ interface UploaderProps {
   templateId?: string
   onClose?: () => void
   onTemplateCreated?: () => void
+  onPipelineStart?: (formData: FormData) => void
 }
 
 const ACCEPTED_TYPES: Record<string, UploadedFile['type']> = {
@@ -63,6 +64,43 @@ interface ConversionResult {
   html: string | null
   fileName: string
   fileId?: string
+}
+
+const FLASK_API_BASE_URL = (import.meta.env.VITE_FLASK_API_BASE_URL as string | undefined) || 'http://localhost:5001'
+
+async function getResponseErrorMessage(response: Response, fallbackMessage: string): Promise<string> {
+  const contentType = response.headers.get('content-type') || ''
+
+  if (contentType.includes('application/json')) {
+    try {
+      const payload = await response.json()
+      if (payload && typeof payload.error === 'string' && payload.error.trim()) {
+        return payload.error
+      }
+    } catch {
+      // Fall through to text parsing.
+    }
+  }
+
+  try {
+    const text = await response.text()
+    if (text.trim()) return text.trim()
+  } catch {
+    // Use fallback below.
+  }
+
+  return fallbackMessage
+}
+
+function getNetworkErrorMessage(error: unknown): string {
+  if (error instanceof Error) {
+    const lower = error.message.toLowerCase()
+    if (lower.includes('failed to fetch') || lower.includes('networkerror') || lower.includes('connection reset')) {
+      return `Cannot reach template API at ${FLASK_API_BASE_URL}. Ensure backend is running and check backend logs for crashes.`
+    }
+    return error.message
+  }
+  return 'Request failed'
 }
 
 export default function Uploader(props: UploaderProps) {
@@ -195,37 +233,36 @@ export default function Uploader(props: UploaderProps) {
     const file = files.find((f) => f.id === fileId)
     if (!file) return
 
+    const formData = new FormData()
+    formData.append('file', file.file)
+    if (user?.id) formData.append('user_id', user.id)
+    formData.append('service_line', serviceLine)
+    formData.append('template_name', file.file.name)
+
+    // Delegate to parent (Library) for pipeline overlay
+    if (props.onPipelineStart) {
+      props.onPipelineStart(formData)
+      return
+    }
+
+    // Fallback: run inline (legacy)
     setCreatingTemplateFor(fileId)
     try {
-      const formData = new FormData()
-      formData.append('file', file.file)
-      formData.append('doc_type', docType)
-      if (user?.id) formData.append('user_id', user.id)
-      formData.append('service_line', serviceLine)
-      formData.append('template_name', `${docType} Template - ${file.file.name}`)
-
-      const response = await fetch('http://localhost:5001/api/extract/template', {
-        method: 'POST',
-        body: formData,
-      })
-
+      const response = await fetch(
+        `${FLASK_API_BASE_URL}/api/extract/template-v3`,
+        { method: 'POST', body: formData },
+      )
       if (!response.ok) {
-        const error = await response.json()
-        throw new Error(error.error || 'Template creation failed')
+        const errorMessage = await getResponseErrorMessage(
+          response,
+          `Template creation failed (${response.status})`,
+        )
+        throw new Error(errorMessage)
       }
-
       await response.json()
-
-      // Call the callback to refresh the template catalog
-      if (props.onTemplateCreated) {
-        props.onTemplateCreated()
-      }
-      
-      if (props.onClose) {
-        props.onClose()
-      } else {
-        navigate('/library')
-      }
+      if (props.onTemplateCreated) props.onTemplateCreated()
+      if (props.onClose) props.onClose()
+      else navigate('/library')
     } catch (error) {
       console.error('Template creation error:', error)
       alert(`Error: ${error instanceof Error ? error.message : 'Template creation failed'}`)
@@ -249,14 +286,14 @@ export default function Uploader(props: UploaderProps) {
         formData.append('template_id', templateId)
       }
 
-      const response = await fetch('http://localhost:5001/api/autofill', {
+      const response = await fetch(`${FLASK_API_BASE_URL}/api/autofill`, {
         method: 'POST',
         body: formData,
       })
 
       if (!response.ok) {
-        const error = await response.json()
-        throw new Error(error.error || 'Autofill failed')
+        const errorMessage = await getResponseErrorMessage(response, `Autofill failed (${response.status})`)
+        throw new Error(errorMessage)
       }
 
       const result = await response.json()
@@ -315,14 +352,14 @@ export default function Uploader(props: UploaderProps) {
         const formData = new FormData()
         formData.append('file', file.file)
 
-        const response = await fetch('http://localhost:5001/api/convert/quotation', {
+        const response = await fetch(`${FLASK_API_BASE_URL}/api/convert/quotation`, {
           method: 'POST',
           body: formData,
         })
 
         if (!response.ok) {
-          const error = await response.json()
-          throw new Error(error.error || 'Conversion failed')
+          const errorMessage = await getResponseErrorMessage(response, `Conversion failed (${response.status})`)
+          throw new Error(errorMessage)
         }
 
         const result = await response.json()
@@ -622,19 +659,6 @@ export default function Uploader(props: UploaderProps) {
             : 'Upload your documents securely'}
         </p>
 
-        {(mode === 'create-template' || mode === 'use-template') && (
-          <div className="mt-5 flex items-center justify-center gap-3">
-            <label className="text-sm font-medium text-gray-700">Service line</label>
-            <select
-              value={serviceLine}
-              onChange={(e) => setServiceLine(e.target.value as 'design' | 'inspection')}
-              className="px-3 py-2 rounded-xl border border-gray-200 bg-white text-sm text-gray-900 placeholder:text-gray-400 selection:bg-purple-200 selection:text-gray-900 focus:outline-none focus:ring-2 focus:ring-purple-500/30 focus:border-purple-400"
-            >
-              <option value="design">Design</option>
-              <option value="inspection">Inspection</option>
-            </select>
-          </div>
-        )}
       </header>
 
       <main className={`w-full ${mode === 'create-template' ? 'max-w-4xl' : 'max-w-2xl'}`}>
@@ -678,8 +702,7 @@ export default function Uploader(props: UploaderProps) {
           </div>
           <div className={`flex flex-wrap justify-center gap-2 ${mode === 'create-template' ? 'mt-8' : 'mt-6'}`}>
             <span className="px-3 py-1 text-xs font-medium bg-red-100 text-red-700 rounded-full">PDF</span>
-            <span className="px-3 py-1 text-xs font-medium bg-blue-100 text-blue-700 rounded-full">Word</span>
-            <span className="px-3 py-1 text-xs font-medium bg-orange-100 text-orange-700 rounded-full">PowerPoint</span>
+            <span className="px-3 py-1 text-xs font-medium bg-green-100 text-green-700 rounded-full">Excel</span>
           </div>
         </div>
 

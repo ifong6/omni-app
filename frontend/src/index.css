@@ -442,3 +442,118 @@ body {
 .animate-glow-pulse {
   animation: glowPulse 2s ease-in-out infinite;
 }
+
+/* ============================================================
+   Pipeline Status Bar Animations
+   ============================================================ */
+
+/* Active bar segment pulse */
+@keyframes progressPulse {
+  0%, 100% { opacity: 0.7; }
+  50% { opacity: 1; }
+}
+
+/* Success — bar pulse glow (single opacity cycle) */
+@keyframes barPulseGlow {
+  0%, 100% { opacity: 1; }
+  50% { opacity: 0.6; }
+}
+
+/* Success — checkmark spring scale-in */
+@keyframes scaleInSpring {
+  from { transform: scale(0); opacity: 0; }
+  to   { transform: scale(1); opacity: 1; }
+}
+
+/* Success — confetti particle burst */
+@keyframes confettiPop {
+  0%   { transform: translate(0, 0) scale(1); opacity: 1; }
+  100% { transform: translate(var(--tx, 0px), var(--ty, -40px)) scale(0); opacity: 0; }
+}
+
+/* Error — horizontal shake (damped oscillation: jolt then settle) */
+@keyframes shake {
+  0%, 100% { transform: translateX(0); }
+  20%      { transform: translateX(-4px); }
+  40%      { transform: translateX(4px); }
+  60%      { transform: translateX(-4px); }
+  80%      { transform: translateX(2px); }
+}
+
+/* Fade-in with slight upward slide (for retry button) */
+@keyframes fadeInUp {
+  from { opacity: 0; transform: translateY(4px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+
+/* Base transition for phase pips (required for stagger delays to work) */
+[class*="pip-done-"] {
+  transition: background-color 0.3s ease;
+}
+
+/* Respect prefers-reduced-motion for all pipeline animations */
+@media (prefers-reduced-motion: no-preference) {
+  .animate-progress-pulse {
+    animation: progressPulse 1.5s ease-in-out infinite;
+  }
+
+  .animate-shake {
+    animation: shake 0.4s ease-out;
+  }
+
+  .animate-checkmark {
+    animation: scaleInSpring 0.3s cubic-bezier(0.34, 1.56, 0.64, 1) 0.5s both;
+  }
+
+  .animate-bar-pulse-glow {
+    animation: barPulseGlow 0.8s ease-in-out 0.8s 1;
+  }
+
+  .confetti-dot {
+    pointer-events: none;
+    animation: confettiPop 1.2s ease-out 0.8s both;
+  }
+
+  .animate-fade-in-up {
+    animation: fadeInUp 0.3s ease-out both;
+  }
+
+  /* Error icon — calm fade-in, no vertical movement, 0.2s delay */
+  .animate-error-icon {
+    animation: fadeIn 0.3s ease-out 0.2s both;
+  }
+
+  /* Retry button — delayed fade-in-up, appears last in error sequence */
+  .animate-retry-btn {
+    animation: fadeInUp 0.3s ease-out 0.6s both;
+  }
+
+  /* Phase pip stagger — each pip delays 80ms more */
+  .pip-done-1 { transition-delay: 0.6s; }
+  .pip-done-2 { transition-delay: 0.68s; }
+  .pip-done-3 { transition-delay: 0.76s; }
+  .pip-done-4 { transition-delay: 0.84s; }
+  .pip-done-5 { transition-delay: 0.92s; }
+}
+
+/* Reduced motion — instant state changes, no animation */
+@media (prefers-reduced-motion: reduce) {
+  .animate-progress-pulse,
+  .animate-shake,
+  .animate-checkmark,
+  .animate-bar-pulse-glow,
+  .confetti-dot,
+  .animate-fade-in-up,
+  .animate-error-icon,
+  .animate-retry-btn {
+    animation: none;
+  }
+
+  .pip-done-1,
+  .pip-done-2,
+  .pip-done-3,
+  .pip-done-4,
+  .pip-done-5 {
+    transition-delay: 0s;
+  }
+}

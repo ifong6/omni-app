@@ -3,7 +3,10 @@ from fastapi import APIRouter, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from core.graph.agent_orchestrator_builder import agent_orchestrator, resume_agent_orchestrator
 from core.utils.exceptions import InterruptException
-from core.api_contract.request_models import UserRequest, HumanFeedbackRequest
+from core.api_contract.request_models import UserRequest, HumanFeedbackRequest, FinanceDirectRequest, QuickActionItem, QuickActionsResponse
+from database.supabase.repo.quick_action_repo import QuickActionRepo
+from finance_agent.graph.finance_agent_flow import finance_agent_flow
+from api.services.dashboard_service import get_dashboard_jobs, get_dashboard_quotations, get_job_detail
 try:
     from feature.reconcile_engine.core.reconcile_api import reconciliation_dashboard_router
 except ImportError as _e:
@@ -56,7 +59,7 @@ def extract_response(response):
     return "success", str(response) if response else "No response"
 
 
-@router.post("/main-flow")
+@router.post("/agent-orchestrator")
 def call_main_flow(user_request: UserRequest):
     print(f"[API] New Request: {user_request.session_id} | {user_request.message}\n")
 
@@ -89,6 +92,63 @@ def call_main_flow(user_request: UserRequest):
             "status": "fail",
             "result": str(e)
         }
+
+
+@router.post("/finance")
+def call_finance_direct(req: FinanceDirectRequest):
+    print(f"[API] Finance Direct: {req.session_id} | intent={req.intent} | {req.message}\n")
+
+    try:
+        payload = {
+            "user_input": req.message,
+            "intents": [req.intent],
+            "session_id": req.session_id,
+        }
+        result = finance_agent_flow(payload)
+
+        # Check if finance flow returned an interrupt dict
+        if isinstance(result, dict) and result.get("status") == "interrupt":
+            return result
+
+        # Normal completion
+        status, message = extract_response(result)
+        return {
+            "status": status,
+            "result": message,
+        }
+
+    except Exception as e:
+        print(f"[API] Error (finance direct): {e}")
+        return {
+            "status": "fail",
+            "result": str(e),
+        }
+
+
+_quick_action_repo = QuickActionRepo()
+
+@router.get("/quick-actions")
+def get_quick_actions():
+    rows = _quick_action_repo.get_active_actions()
+    return QuickActionsResponse(actions=[QuickActionItem(**r) for r in rows]).model_dump()
+
+
+@router.get("/dashboard/jobs")
+def list_dashboard_jobs():
+    return {"jobs": get_dashboard_jobs()}
+
+
+@router.get("/dashboard/quotations")
+def list_dashboard_quotations():
+    return {"quotations": get_dashboard_quotations()}
+
+
+@router.get("/dashboard/jobs/{job_id}")
+def get_dashboard_job_detail(job_id: int):
+    job = get_job_detail(job_id)
+    if not job:
+        raise HTTPException(status_code=404, detail=f"Job {job_id} not found")
+    return {"job": job}
 
 
 app.include_router(router)

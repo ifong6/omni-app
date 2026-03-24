@@ -14,3 +14,20 @@ class UserRequest(BaseRequest):
 
 class HumanFeedbackRequest(BaseRequest):
     pass
+
+
+class FinanceDirectRequest(BaseRequest):
+    intent: str
+
+
+class QuickActionItem(BaseModel):
+    id: int
+    label: str
+    icon_key: str
+    intent: Optional[str] = None
+    placeholder: Optional[str] = None
+    sort_order: int
+
+
+class QuickActionsResponse(BaseModel):
+    actions: list[QuickActionItem]

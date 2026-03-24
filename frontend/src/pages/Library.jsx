@@ -1,4 +1,4 @@
-import { useMemo, useState, useEffect } from 'react'
+import { useMemo, useState, useEffect, useRef, useCallback } from 'react'
 import { useNavigate } from 'react-router-dom'
 import {
   HiBookOpen,
@@ -9,7 +9,13 @@ import {
   HiX,
 } from 'react-icons/hi'
 import Uploader from '../components/Uploader/Uploader'
+import TemplatePipelineOverlay from '../components/TemplatePipelineOverlay'
+import JsxPreview from '../components/JsxPreview'
+import NumberingConfirmationModal from '../components/NumberingConfirmationModal'
 import { useAuth } from '../auth/AuthContext'
+import { useActiveTemplateStore } from '../state/activeTemplateStore'
+
+const FLASK_API_BASE_URL = import.meta.env.VITE_FLASK_API_BASE_URL || 'http://localhost:5001'
 const colorStyles = {
   blue: { icon: 'text-[#7B52AE]', underline: 'bg-[#7B52AE]' },
   purple: { icon: 'text-[#143109]', underline: 'bg-[#143109]' },
@@ -43,8 +49,8 @@ const TabButton = ({ tab, isActive, onClick, size = 'md' }) => {
 }
 
 const Library = () => {
-  const navigate = useNavigate()
   const { user } = useAuth()
+  const navigate = useNavigate()
   const [activeTab, setActiveTab] = useState('templates')
   const [activeTemplate, setActiveTemplate] = useState('quotation')
   const [activeOmniTemplate, setActiveOmniTemplate] = useState('quotation')
@@ -53,98 +59,255 @@ const Library = () => {
   const [previewTemplateData, setPreviewTemplateData] = useState(null)
   const [isLoadingPreview, setIsLoadingPreview] = useState(false)
   const [isUploaderOpen, setIsUploaderOpen] = useState(false)
+  const [pipelineRunning, setPipelineRunning] = useState(null) // null = off, string = jobId
+  const [confirmationData, setConfirmationData] = useState(null)
+  const [showConfirmation, setShowConfirmation] = useState(false)
+  const [isLoadingDetection, setIsLoadingDetection] = useState(false)
+  const [detectionError, setDetectionError] = useState('')
+  const lastConfirmedRef = useRef(null)
+  const previewAbortRef = useRef(null)
+  const isSubmittingRef = useRef(false)
 
   
-  // Track selected template per category (e.g., { quotation: 1, invoice: 2 })
-  const [selectedTemplates, setSelectedTemplates] = useState({})
+  // Only one template can be "in use" at a time (globally, via Zustand store)
+  const {
+    template: globalActiveTemplate,
+    clearTemplate,
+  } = useActiveTemplateStore()
   
   // Backend integration state
   const [templates, setTemplates] = useState([])
   const [isLoading, setIsLoading] = useState(true)
+  const [schemaStatus, setSchemaStatus] = useState({}) // { [docType]: { hasSchema, fieldCount } }
 
-  useEffect(() => {
-    if (activeTab === 'templates') {
-      loadTemplates()
-    }
-  }, [activeTab, activeTemplate, user?.id])
-
-  const loadTemplates = async () => {
+  const loadTemplates = useCallback(async () => {
     try {
       setIsLoading(true)
-      if (!user?.id) {
-        setTemplates([])
-        return
-      }
       const response = await fetch(
-        `http://localhost:5001/api/templates?user_id=${encodeURIComponent(
-          user.id
-        )}&doc_type=${encodeURIComponent(activeTemplate)}`
+        `${FLASK_API_BASE_URL}/api/templates?doc_type=${encodeURIComponent(activeTemplate)}`
       )
       if (response.ok) {
         const data = await response.json()
         setTemplates(data.templates || [])
+      }
+      // Fetch schema status for this docType (fire-and-forget, don't block loading)
+      if (!schemaStatus[activeTemplate]) {
+        fetch(`${FLASK_API_BASE_URL}/api/templates/${encodeURIComponent(activeTemplate)}/fields`)
+          .then(res => res.ok ? res.json() : null)
+          .then(data => {
+            if (data?.fields) {
+              const fieldCount = Object.keys(data.fields).length
+              setSchemaStatus(prev => ({ ...prev, [activeTemplate]: { hasSchema: true, fieldCount } }))
+            } else {
+              setSchemaStatus(prev => ({ ...prev, [activeTemplate]: { hasSchema: false, fieldCount: 0 } }))
+            }
+          })
+          .catch(() => {
+            setSchemaStatus(prev => ({ ...prev, [activeTemplate]: { hasSchema: false, fieldCount: 0 } }))
+          })
       }
     } catch (error) {
       console.error('Failed to load templates:', error)
     } finally {
       setIsLoading(false)
     }
-  }
+  }, [activeTemplate, schemaStatus])
+
+  useEffect(() => {
+    if (activeTab === 'templates') {
+      loadTemplates()
+    }
+  }, [activeTab, activeTemplate, user?.id, loadTemplates])
 
   const handleCreateTemplate = () => {
     setIsUploaderOpen(true)
   }
 
-  const handleUseTemplate = (templateId) => {
-    navigate(`/use-template/${templateId}`, { state: { docType: activeTemplate } })
-  }
-
-  const handleRemoveTemplate = async (templateId) => {
-    if (!confirm('Are you sure you want to remove this template?')) return
+  /**
+   * Stage 1: Quick detection. Uploads PDF, extracts numbering pattern and
+   * suggested template name, then shows a confirmation modal for the user.
+   */
+  const handlePipelineStart = async (formData) => {
+    setIsUploaderOpen(false)
+    setIsLoadingDetection(true)
+    setDetectionError('')
 
     try {
-      const response = await fetch(`http://localhost:5001/api/templates/${templateId}`, {
-        method: 'DELETE'
-      })
-      if (response.ok) {
-        loadTemplates() // Reload templates
+      const response = await fetch(
+        `${FLASK_API_BASE_URL}/api/extract/template-v3/detect-numbering`,
+        { method: 'POST', body: formData },
+      )
+
+      if (!response.ok) {
+        const errData = await response.json().catch(() => ({}))
+        throw new Error(errData.error || `Detection failed (${response.status})`)
       }
-    } catch (error) {
-      console.error('Failed to remove template:', error)
-      alert('Failed to remove template')
+
+      const data = await response.json()
+
+      // Show the confirmation modal with detected results
+      setConfirmationData(data)
+      setShowConfirmation(true)
+    } catch (err) {
+      console.error('Numbering detection error:', err)
+      setDetectionError(err.message || 'Failed to analyze document. Please try again.')
+    } finally {
+      setIsLoadingDetection(false)
     }
   }
 
-  const handleSelectTemplate = (category, templateId) => {
-    setSelectedTemplates(prev => ({
-      ...prev,
-      [category]: templateId
-    }))
+  /**
+   * Stage 2: User confirmed the pattern and template name. Kick off the full
+   * pipeline (returns immediately with job_id). Polling is handled by the
+   * overlay's useTemplateJob hook.
+   */
+  const runStage2 = async (payload) => {
+    // Guard against double-submit while POST is in flight
+    if (isSubmittingRef.current) return
+    isSubmittingRef.current = true
+
+    try {
+      const response = await fetch(
+        `${FLASK_API_BASE_URL}/api/extract/template-v3/complete`,
+        {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify(payload),
+        },
+      )
+
+      if (!response.ok) {
+        const errData = await response.json().catch(() => ({}))
+        throw new Error(errData.error || `Pipeline failed (${response.status})`)
+      }
+
+      const data = await response.json()
+      const jobId = data.job_id
+
+      if (!jobId) {
+        throw new Error('No job_id returned from pipeline')
+      }
+
+      // Set the job ID — the overlay's useTemplateJob hook handles polling
+      setPipelineRunning(jobId)
+    } catch (err) {
+      // Show detection error if pipeline couldn't start
+      setDetectionError(err.message || 'Failed to start pipeline')
+      setPipelineRunning(null)
+    } finally {
+      isSubmittingRef.current = false
+    }
   }
 
-  const isTemplateSelected = (category, templateId) => {
-    return selectedTemplates[category] === templateId
+  const handleConfirmPattern = async (confirmed) => {
+    setShowConfirmation(false)
+
+    const payload = {
+      job_id: confirmationData.job_id,
+      template_name: confirmed.templateName,
+      numbering: confirmed.numbering,
+    }
+    lastConfirmedRef.current = payload
+    setConfirmationData(null)
+
+    // runStage2 sets pipelineRunning to the jobId (or null on error)
+    await runStage2(payload)
+  }
+
+  const handleRetryPipeline = () => {
+    if (lastConfirmedRef.current) {
+      setDetectionError('')
+      runStage2(lastConfirmedRef.current)
+    }
+  }
+
+  const handleConfirmationCancel = () => {
+    setShowConfirmation(false)
+    setConfirmationData(null)
+  }
+
+  const handlePipelineCancel = () => {
+    // Unmounting the overlay causes the hook to abort its poll automatically
+    setPipelineRunning(null)
+  }
+
+  const handlePipelineClose = () => {
+    setPipelineRunning(null)
+    loadTemplates()
+  }
+
+  const handleUseTemplate = (templateId) => {
+    if (globalActiveTemplate?.id === templateId) {
+      // Toggle off
+      clearTemplate()
+    } else {
+      const tpl = templates.find(t => t.id === templateId)
+      if (tpl) {
+        const docType = tpl.doc_type || activeTemplate
+        navigate(`/preview?template_id=${encodeURIComponent(tpl.id)}&doc_type=${encodeURIComponent(docType)}`)
+      }
+    }
+  }
+
+  const handleRemoveTemplate = async (templateId) => {
+    try {
+      const tpl = templates.find(t => t.id === templateId)
+      const docType = tpl?.doc_type || activeTemplate
+
+      // Build URL with user_id if available
+      let url = `${FLASK_API_BASE_URL}/api/templates/${encodeURIComponent(templateId)}?doc_type=${encodeURIComponent(docType)}`
+      if (user?.id) {
+        url += `&user_id=${encodeURIComponent(user.id)}`
+      }
+
+      const response = await fetch(url, { method: 'DELETE' })
+
+      if (response.ok) {
+        loadTemplates()
+      } else {
+        const error = await response.json().catch(() => ({}))
+        console.error('Failed to remove template:', error)
+      }
+    } catch (error) {
+      console.error('Failed to remove template:', error)
+    }
+  }
+
+  const isTemplateSelected = (templateId) => {
+    return globalActiveTemplate?.id === templateId
   }
 
   const handlePreviewClick = async (templateName, isOmni = false, templateId, category) => {
-    const isSelected = isTemplateSelected(category, templateId)
+    // Abort any in-flight preview request
+    if (previewAbortRef.current) previewAbortRef.current.abort()
+    const controller = new AbortController()
+    previewAbortRef.current = controller
+
+    const tpl = templates.find(t => t.id === templateId)
+    const isSelected = isTemplateSelected(templateId)
+    const docType = tpl?.doc_type || activeTemplate
+
     setPreviewModal({ open: true, templateName, isOmni, isSelected, templateId, category })
-    setPreviewTemplateData(null)
-    
-    // Fetch template data if it's not an Omni template
-    if (!isOmni && templateId) {
-      setIsLoadingPreview(true)
-      try {
-        const response = await fetch(`http://localhost:5001/api/templates/${templateId}`)
-        if (response.ok) {
-          const data = await response.json()
-          setPreviewTemplateData(data.template)
+    setIsLoadingPreview(true)
+
+    try {
+      if (!isOmni) {
+        const url = `${FLASK_API_BASE_URL}/api/templates/${encodeURIComponent(templateId)}/preview?doc_type=${encodeURIComponent(docType)}`
+        const res = await fetch(url, { signal: controller.signal })
+        if (res.ok) {
+          const data = await res.json()
+          setPreviewTemplateData({ ...tpl, jsx_code: data.jsx, schema: data.schema, layout_adjustments: data.layout_adjustments })
+        } else {
+          setPreviewTemplateData(tpl || null)
         }
-      } catch (error) {
-        console.error('Failed to load template preview:', error)
-      } finally {
-        setIsLoadingPreview(false)
+      } else {
+        setPreviewTemplateData(tpl || null)
       }
+    } catch (err) {
+      if (err.name === 'AbortError') return
+      setPreviewTemplateData(tpl || null)
+    } finally {
+      setIsLoadingPreview(false)
     }
   }
 
@@ -182,12 +345,24 @@ const Library = () => {
       { id: 'invoice', label: 'Invoice', icon: HiCurrencyDollar, color: 'green' },
       { id: 'receipt', label: 'Receipt', icon: HiReceiptRefund, color: 'orange' },
       { id: 'purchase', label: 'Purchase', icon: HiClipboardList, color: 'blue' },
+      { id: 'others', label: 'Others', icon: HiDocumentText, color: 'gray' },
     ],
     []
   )
 
   return (
-    <div className="min-h-screen p-8 bg-[#F5F5F7]">
+    <div className="relative min-h-screen p-8 bg-[#F5F5F7]">
+      {pipelineRunning && (
+        <TemplatePipelineOverlay
+          jobId={pipelineRunning}
+          templateName={lastConfirmedRef.current?.template_name || ''}
+          numberingPattern={lastConfirmedRef.current?.numbering?.pattern || ''}
+          onClose={handlePipelineClose}
+          onComplete={handlePipelineClose}
+          onCancel={handlePipelineCancel}
+          onRetry={handleRetryPipeline}
+        />
+      )}
       <h1 className="text-3xl font-bold text-gray-900 mb-4 tracking-tight">Library</h1>
       <p className="text-gray-500 mb-8">
         Access your saved documents, templates, and resources
@@ -260,7 +435,7 @@ const Library = () => {
                 ) : (
                   <div className="mt-6 grid grid-cols-2 md:grid-cols-3 xl:grid-cols-4 gap-3">
                     {templates.map((template) => {
-                      const isSelected = isTemplateSelected(activeTemplate, template.id)
+                      const isSelected = isTemplateSelected(template.id)
                       return (
                         <div 
                           key={template.id} 
@@ -277,16 +452,15 @@ const Library = () => {
                             </div>
                           )}
                           {/* Thumbnail placeholder with hover preview */}
-                          <div 
+                          <div
                             className="relative h-20 bg-gradient-to-br from-gray-100 to-gray-50 flex items-center justify-center cursor-pointer"
-                            onClick={() => handlePreviewClick(template.name, false, template.id, activeTemplate)}
+                            onClick={() => {
+                              const docType = template.doc_type || activeTemplate
+                              navigate(`/preview?template_id=${encodeURIComponent(template.id)}&doc_type=${encodeURIComponent(docType)}`)
+                            }}
                           >
-                            {/* Always show document icon for thumbnail - full HTML preview is shown in modal */}
                             <div className="flex flex-col items-center gap-2">
                               <HiDocumentText className="text-2xl text-purple-400" />
-                              {template.layout_html && (
-                                <span className="text-xs text-purple-500 font-medium">HTML Template</span>
-                              )}
                             </div>
                             {/* Preview text on hover */}
                             <span className="absolute top-2 right-2 px-2 py-1 text-xs font-medium rounded-md bg-black/70 text-white opacity-0 group-hover:opacity-100 transition-opacity duration-200">
@@ -297,17 +471,21 @@ const Library = () => {
                             <p className="text-xs font-medium text-gray-900">
                               {template.name}
                             </p>
-                            <p className="text-xs text-gray-500 mt-1">
-                              {template.fields?.length || 0} fields • Updated {new Date(template.created_at).toLocaleDateString()}
+                            <p className="text-xs text-gray-500 mt-1 flex items-center gap-1.5">
+                              <span>Your custom template{template.doc_type ? ` • ${template.doc_type}` : ''}</span>
+                              {schemaStatus[template.doc_type || activeTemplate]?.hasSchema && (
+                                <span className="inline-flex items-center px-1.5 py-0.5 text-[10px] font-medium rounded bg-emerald-50 text-emerald-600 border border-emerald-200">
+                                  Schema
+                                </span>
+                              )}
                             </p>
                             <div className="mt-2 flex items-center gap-2">
                               <button
                                 type="button"
-                                disabled={isSelected}
-                                onClick={() => !isSelected && handleUseTemplate(template.id)}
+                                onClick={() => handleUseTemplate(template.id)}
                                 className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-colors ${
                                   isSelected
-                                    ? 'bg-gray-100 text-gray-400 border border-gray-200 cursor-not-allowed'
+                                    ? 'bg-green-100 text-green-700 border border-green-300 hover:bg-red-50 hover:text-red-600 hover:border-red-300'
                                     : 'bg-[#F5F4F9] text-[#8B5CF6] border border-[#C4B5FD] hover:bg-[#EBE9F5]'
                                 }`}
                               >
@@ -316,7 +494,7 @@ const Library = () => {
                               <button
                                 type="button"
                                 disabled={isSelected}
-                                onClick={() => !isSelected && handleRemoveTemplate(template.id)}
+                                onClick={() => handleRemoveClick(template.id, template.name)}
                                 className={`px-3 py-1.5 text-xs font-medium rounded-lg transition-colors ${
                                   isSelected
                                     ? 'bg-gray-100 text-gray-300 border border-gray-200 cursor-not-allowed'
@@ -437,6 +615,7 @@ const Library = () => {
             <button
               type="button"
               onClick={handlePreviewClose}
+              aria-label="Close preview"
               className="absolute -top-12 right-0 p-2 rounded-full bg-white/10 hover:bg-white/20 text-white transition-colors duration-200"
             >
               <HiX className="text-xl" />
@@ -456,6 +635,10 @@ const Library = () => {
                       <div className="inline-block animate-spin rounded-full h-12 w-12 border-b-2 border-purple-600 mb-4"></div>
                       <p className="text-sm text-gray-500">Loading preview...</p>
                     </div>
+                  </div>
+                ) : previewTemplateData?.jsx_code ? (
+                  <div className="h-[600px] sm:h-[700px] overflow-auto bg-white">
+                    <JsxPreview jsxCode={previewTemplateData.jsx_code} />
                   </div>
                 ) : previewTemplateData?.layout_html ? (
                   <div className="h-[600px] sm:h-[700px] overflow-auto bg-white">
@@ -537,7 +720,7 @@ const Library = () => {
                         previewModal.isOmni ? 'text-purple-300' : 'text-gray-300'
                       }`} />
                       <p className="text-sm text-gray-400 mb-2">Template Preview</p>
-                      {previewTemplateData && !previewTemplateData.layout_html && (
+                      {previewTemplateData && !previewTemplateData.jsx_code && !previewTemplateData.layout_html && (
                         <p className="text-xs text-gray-400 mt-2">
                           No preview available for this template
                         </p>
@@ -576,25 +759,22 @@ const Library = () => {
                   </div>
                   <div className="flex items-center gap-3">
                     {(() => {
-                      const isCurrentlySelected = isTemplateSelected(previewModal.category, previewModal.templateId)
+                      const isCurrentlySelected = isTemplateSelected(previewModal.templateId)
                       return (
                         <>
                           <button
                             type="button"
-                            disabled={isCurrentlySelected}
                             onClick={() => {
-                              if (!isCurrentlySelected) {
-                                handleUseTemplate(previewModal.templateId)
-                                handlePreviewClose()
-                              }
+                              handleUseTemplate(previewModal.templateId)
+                              handlePreviewClose()
                             }}
                             className={`px-5 py-2.5 text-sm font-medium rounded-xl transition-colors duration-200 ${
                               isCurrentlySelected
-                                ? 'bg-gray-200 text-gray-400 cursor-not-allowed'
+                                ? 'bg-green-100 text-green-700 border border-green-300 hover:bg-red-50 hover:text-red-600 hover:border-red-300'
                                 : 'bg-[#8B5CF6] text-white hover:bg-[#7C3AED] shadow-lg shadow-purple-500/25'
                             }`}
                           >
-                            {isCurrentlySelected ? 'In Use' : 'Use Template'}
+                            {isCurrentlySelected ? 'In Use — Click to Deselect' : 'Use Template'}
                           </button>
                           <button
                             type="button"
@@ -602,7 +782,7 @@ const Library = () => {
                             onClick={() => {
                               if (!isCurrentlySelected) {
                                 handlePreviewClose()
-                                handleRemoveClick(previewModal.templateName, previewModal.templateName)
+                                handleRemoveClick(previewModal.templateId, previewModal.templateName)
                               }
                             }}
                             className={`px-5 py-2.5 text-sm font-medium rounded-xl border transition-colors duration-200 ${
@@ -658,6 +838,7 @@ const Library = () => {
         </div>
       )}
 
+
       {/* Uploader Modal for creating templates */}
       {isUploaderOpen && (
         <div className="fixed inset-0 z-50 flex items-center justify-center p-4">
@@ -677,6 +858,7 @@ const Library = () => {
               <button
                 type="button"
                 onClick={() => setIsUploaderOpen(false)}
+                aria-label="Close uploader"
                 className="text-gray-400 hover:text-gray-600 p-1"
               >
                 <HiX className="text-2xl" />
@@ -690,10 +872,58 @@ const Library = () => {
                 docType={activeTemplate}
                 onClose={() => setIsUploaderOpen(false)}
                 onTemplateCreated={loadTemplates}
+                onPipelineStart={handlePipelineStart}
               />
             </div>
           </div>
         </div>
+      )}
+
+      {/* Stage 1 Detection Loading Overlay */}
+      {isLoadingDetection && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center">
+          <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" />
+          <div className="relative bg-white rounded-2xl shadow-2xl p-8 max-w-sm w-full mx-4 text-center">
+            <div className="inline-block animate-spin rounded-full h-12 w-12 border-b-2 border-purple-600 mb-4" />
+            <h3 className="text-lg font-semibold text-gray-900 mb-1">Analyzing Document...</h3>
+            <p className="text-sm text-gray-500">
+              Detecting numbering pattern and extracting key fields. This takes about 5-10 seconds.
+            </p>
+          </div>
+        </div>
+      )}
+
+      {/* Detection Error Modal */}
+      {detectionError && !isLoadingDetection && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/30 backdrop-blur-sm">
+          <div className="bg-white rounded-xl p-6 shadow-xl max-w-md w-full mx-4 flex flex-col items-center gap-4">
+            <div className="w-10 h-10 rounded-full bg-red-100 flex items-center justify-center">
+              <HiX className="text-red-500 text-lg" />
+            </div>
+            <div className="text-center">
+              <p className="text-base font-semibold text-red-800">Detection Failed</p>
+              <p className="text-sm text-red-600 mt-1">{detectionError}</p>
+            </div>
+            <button
+              type="button"
+              onClick={() => setDetectionError('')}
+              className="mt-2 px-5 py-2 bg-red-600 text-white text-sm font-medium rounded-lg hover:bg-red-700 transition-colors"
+            >
+              Close
+            </button>
+          </div>
+        </div>
+      )}
+
+      {/* Numbering Confirmation Modal */}
+      {showConfirmation && confirmationData && (
+        <NumberingConfirmationModal
+          jobId={confirmationData.job_id}
+          detectedNumbering={Object.values(confirmationData.detected_numbering || {})[0] || null}
+          suggestedName={confirmationData.suggested_template_name}
+          onConfirm={handleConfirmPattern}
+          onCancel={handleConfirmationCancel}
+        />
       )}
     </div>
   )

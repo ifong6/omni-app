@@ -9,7 +9,7 @@ from pathlib import Path
 from flask import Flask, request, jsonify
 from dotenv import load_dotenv
 
-from api import template_bp, quotation_bp, health_bp, oauth_bp, finance_user_bp
+from api import template_bp, quotation_bp, health_bp, oauth_bp, finance_user_bp, onedrive_bp
 
 import os
 
@@ -26,9 +26,7 @@ def create_app() -> Flask:
     backend_dir = Path(__file__).resolve().parent
 
     load_dotenv(dotenv_path=repo_root / ".env", override=False)
-    load_dotenv(dotenv_path=repo_root / ".env.local", override=False)
-    load_dotenv(dotenv_path=backend_dir / ".env", override=False)
-    load_dotenv(dotenv_path=backend_dir / ".env.local", override=True)
+    load_dotenv(dotenv_path=backend_dir / ".env", override=True)
 
     app = Flask(__name__)
     # Enable CORS for frontend dev server - using manual handlers for Safari compatibility
@@ -66,6 +64,7 @@ def create_app() -> Flask:
     app.register_blueprint(health_bp)
     app.register_blueprint(oauth_bp)
     app.register_blueprint(finance_user_bp)
+    app.register_blueprint(onedrive_bp)
 
     return app
 
@@ -76,4 +75,4 @@ if __name__ == "__main__":
     import os
     port = int(os.environ.get('PORT', 5001))
     print(f"Starting Flask server on http://127.0.0.1:{port}")
-    app.run(debug=True, port=port, host='127.0.0.1')
+    app.run(debug=True, port=port, host='127.0.0.1', threaded=True)

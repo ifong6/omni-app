@@ -28,8 +28,8 @@ class SupabaseTemplateRepository(ITemplateRepository):
     def save_template_definition(self, user_id: str, html: str, fields: List[FormField], name: Optional[str] = None, doc_type: str = DEFAULT_DOC_TYPE, layout_html_path: Optional[str] = None) -> str:
         """
         Persists the Master Template and returns a unique ID.
-        
-        Note: HTML is stored in Supabase Storage, not in the database.
+
+        Note: HTML is stored in OneDrive, not in the database.
         Only the storage path (layout_html_path) is stored in PostgreSQL.
         """
         if not name:
@@ -77,27 +77,33 @@ class SupabaseTemplateRepository(ITemplateRepository):
         except Exception as e:
             raise TemplateRepositoryError(f"Database operation failed ({action} on {table}): {str(e)}") from e
 
-    def _enrich_template(self, template: Dict) -> Dict:
+    def _enrich_template(self, template: Dict, include_html: bool = True) -> Dict:
         fields_rows = self._execute_query("select", "template_fields", filters={"template_id": template["id"]})
         if fields_rows:
             fields_rows.sort(key=lambda x: x['order_index'])
-            # We keep _transform_field_out to ensure API response consistency
             template["fields"] = [self._transform_field_out(f) for f in fields_rows]
         else:
             template["fields"] = []
-        
-        # Load HTML from storage if layout_html_path exists and layout_html is not already present
+
+        # For list views: signal that HTML exists without downloading it
+        if not include_html:
+            if template.get("layout_html_path"):
+                template["has_layout_html"] = True
+            return template
+
+        # Load HTML from OneDrive if layout_html_path exists and layout_html is not already present
         if template.get("layout_html_path") and not template.get("layout_html"):
             try:
-                from shared.supabase_storage import download_template_html
-                template["layout_html"] = download_template_html(template["layout_html_path"])
+                from util_services.onedrive_client import OneDriveClient
+                onedrive = OneDriveClient()
+                user_id = template.get("user_id", "")
+                raw = onedrive.download_path_for_user(user_id, template["layout_html_path"])
+                template["layout_html"] = raw.decode("utf-8")
             except Exception as e:
-                # If download fails, log warning but don't fail the request
-                # This allows templates to be fetched even if storage is temporarily unavailable
                 logger = logging.getLogger(__name__)
-                logger.warning(f"Failed to load HTML from storage for template {template.get('id')}: {e}")
-                template["layout_html"] = ""  # Set empty string as fallback
-        
+                logger.warning(f"Failed to load HTML from OneDrive for template {template.get('id')}: {e}")
+                template["layout_html"] = ""
+
         return template
 
     @staticmethod
@@ -143,12 +149,12 @@ class SupabaseTemplateRepository(ITemplateRepository):
         templates = self._execute_query("select", "quo_templates", filters=filters)
         if templates:
             templates.sort(key=lambda x: x['created_at'], reverse=True)
-            for t in templates: self._enrich_template(t)
+            for t in templates: self._enrich_template(t, include_html=False)
         return templates
 
     def update(self, template_id: str, **kwargs) -> Optional[Dict]:
         update_data = {"updated_at": datetime.utcnow().isoformat()}
-        allowed_updates = {"name", "layout_html", "layout_html_path"}
+        allowed_updates = {"name", "layout_html", "layout_html_path", "layout_jsx_path"}
         for key, value in kwargs.items():
             if key not in allowed_updates: 
                 continue
@@ -159,32 +165,24 @@ class SupabaseTemplateRepository(ITemplateRepository):
 
     def delete(self, template_id: str) -> bool:
         """
-        Delete template from database and its HTML file from Supabase Storage.
-        
-        Args:
-            template_id: UUID of the template to delete
-            
-        Returns:
-            True if deletion succeeded
-            
-        Note:
-            If storage deletion fails, the database record is still deleted.
-            This ensures templates can be removed even if storage is temporarily unavailable.
+        Delete template from database and its HTML file from OneDrive.
+
+        If OneDrive deletion fails, the database record is still deleted.
         """
-        # Fetch template first to get layout_html_path before deletion
         template = self.get(template_id)
-        
-        # Delete HTML file from storage if it exists
+
         if template and template.get("layout_html_path"):
             try:
-                from shared.supabase_storage import delete_template_html
-                delete_template_html(template["layout_html_path"])
+                from util_services.onedrive_client import OneDriveClient
+                onedrive = OneDriveClient()
+                onedrive.delete_for_user(
+                    template.get("user_id", ""),
+                    template["layout_html_path"],
+                )
             except Exception as e:
-                # Log warning but continue with database deletion
                 logger = logging.getLogger(__name__)
-                logger.warning(f"Failed to delete template HTML from storage for template {template_id}: {e}")
-        
-        # Delete template record from database
+                logger.warning(f"Failed to delete template HTML from OneDrive for template {template_id}: {e}")
+
         self._execute_query("delete", "quo_templates", filters={"id": template_id})
         return True
 

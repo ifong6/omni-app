@@ -1,5 +1,4 @@
-import { useState, useEffect } from 'react'
-// import { useNavigate } from 'react-router-dom'
+import { useState, useEffect, useRef, useMemo } from 'react'
 import { useReconcileChatStore } from '../features/finance-reconciliation/state/reconcileChatSlice'
 import {
   HiOutlineDocumentText,
@@ -7,18 +6,29 @@ import {
   HiOutlineLightBulb,
   HiOutlineCurrencyDollar,
   HiOutlineTrendingUp,
+  HiOutlineQuestionMarkCircle,
   HiArrowUp,
   HiArrowDown
 } from 'react-icons/hi'
 import { ReconcileChatBar } from '../features/finance-reconciliation/components/reconcile-chat/ReconcileChatBar'
+import { apiConfig } from '../config'
 
-// Quick action suggestions
-const quickActions = [
-  { label: 'Add new job', icon: HiOutlineClipboardList },
-  { label: 'Create quotation', icon: HiOutlineDocumentText },
-  { label: 'Issue invoice', icon: HiOutlineCurrencyDollar },
-  { label: 'View insights', icon: HiOutlineTrendingUp },
-  { label: 'Brainstorm', icon: HiOutlineLightBulb },
+const ICON_MAP = {
+  HiOutlineClipboardList,
+  HiOutlineDocumentText,
+  HiOutlineCurrencyDollar,
+  HiOutlineTrendingUp,
+  HiOutlineLightBulb,
+}
+const DEFAULT_ICON = HiOutlineQuestionMarkCircle
+
+// Fallback when API is unavailable
+const FALLBACK_QUICK_ACTIONS = [
+  { id: 1, label: 'Add new job', icon_key: 'HiOutlineClipboardList', intent: 'job:create', placeholder: 'Describe the new job — e.g. "Company ABC, ELS Modeling"' },
+  { id: 2, label: 'Create quotation', icon_key: 'HiOutlineDocumentText', intent: 'quotation:create', placeholder: 'Describe the quotation — e.g. "Quote for steel beams, 500 units"' },
+  { id: 3, label: 'Issue invoice', icon_key: 'HiOutlineCurrencyDollar', intent: 'invoice:create', placeholder: 'Describe the invoice — e.g. "Invoice for job #43, milestone 2"' },
+  { id: 4, label: 'View insights', icon_key: 'HiOutlineTrendingUp', intent: null, placeholder: null },
+  { id: 5, label: 'Brainstorm', icon_key: 'HiOutlineLightBulb', intent: null, placeholder: null },
 ]
 
 // Summary card data by year (mock)
@@ -107,24 +117,37 @@ const SummaryCard = ({ data }) => {
 
 const Home = () => {
   const [greeting, setGreeting] = useState('Good morning')
-  const [isTransitioning, setIsTransitioning] = useState(false)
-  const [pendingMessage, setPendingMessage] = useState(null)
   const [selectedYear, setSelectedYear] = useState(YEARS[0])
-  // const navigate = useNavigate() // Chat page temporarily hidden
-  const { isExpanded, messages } = useReconcileChatStore()
+  const [quickActions, setQuickActions] = useState(FALLBACK_QUICK_ACTIONS)
+  const { isExpanded, messages, setPendingIntent, pendingIntent } = useReconcileChatStore()
+  const chatBarRef = useRef(null)
   const showHomeChatBar = !(isExpanded && messages.length > 0) // hide home bar once copilot is active
 
-  // Handle transition to chat page
-  // Chat page temporarily hidden; keep transition noop
   useEffect(() => {
-    if (isTransitioning && pendingMessage) {
-      const timer = setTimeout(() => {
-        // navigate('/chat', { state: { initialMessage: pendingMessage } })
-        setIsTransitioning(false)
-      }, 400)
-      return () => clearTimeout(timer)
+    const fetchQuickActions = async () => {
+      try {
+        const url = `${apiConfig.backend.baseURL}${apiConfig.backend.endpoints.quickActions}`
+        const res = await fetch(url)
+        if (res.ok) {
+          const data = await res.json()
+          setQuickActions(data.actions || [])
+        }
+      } catch (err) {
+        console.warn('Failed to fetch quick actions:', err)
+      }
     }
-  }, [isTransitioning, pendingMessage])
+    fetchQuickActions()
+  }, [])
+
+  const intentPlaceholders = useMemo(() => {
+    const map = {}
+    for (const action of quickActions) {
+      if (action.intent && action.placeholder) {
+        map[action.intent] = action.placeholder
+      }
+    }
+    return map
+  }, [quickActions])
 
   useEffect(() => {
     const hour = new Date().getHours()
@@ -137,20 +160,19 @@ const Home = () => {
     }
   }, [])
 
-  const handleQuickAction = (actionLabel) => {
-    setPendingMessage(actionLabel)
-    setIsTransitioning(true)
+  const handleQuickAction = (action) => {
+    if (action.intent) {
+      setPendingIntent(action.intent)
+      // Focus the chat bar so the user can type immediately
+      requestAnimationFrame(() => chatBarRef.current?.focus())
+    }
   }
 
   return (
     <div className="min-h-screen flex flex-col bg-[#F5F5F7]">
       {/* Main Content - Centered */}
       <div
-        className={`flex-1 flex flex-col items-center justify-center px-6 py-12 -mt-16 transition-all duration-400 ease-apple ${
-          isTransitioning
-            ? 'opacity-0 scale-[0.98] -translate-y-2'
-            : 'opacity-100 scale-100 translate-y-0'
-        }`}
+        className="flex-1 flex flex-col items-center justify-center px-6 py-12 -mt-16"
       >
         {/* Greeting */}
         <div className="text-center mb-8">
@@ -192,22 +214,29 @@ const Home = () => {
         {/* Chat Input */}
         {showHomeChatBar && (
           <div className="w-full max-w-3xl mb-6">
-            <ReconcileChatBar placeholder="How can I help you today?" variant="home" />
+            <ReconcileChatBar
+              ref={chatBarRef}
+              placeholder={intentPlaceholders[pendingIntent] || "How can I help you today?"}
+              variant="home"
+            />
           </div>
         )}
 
         {/* Quick Actions */}
         <div className="flex flex-wrap justify-center gap-2 mb-10 max-w-3xl">
-          {quickActions.map((action) => (
-            <button
-              key={action.label}
-              onClick={() => handleQuickAction(action.label)}
-              className="flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs bg-white hover:bg-gray-50 text-gray-700 border border-gray-200 shadow-sm transition-all duration-300 ease-apple hover:shadow"
-            >
-              <action.icon className="text-sm text-[#C5D82E]" />
-              <span>{action.label}</span>
-            </button>
-          ))}
+          {quickActions.map((action) => {
+            const Icon = ICON_MAP[action.icon_key] || DEFAULT_ICON
+            return (
+              <button
+                key={action.id}
+                onClick={() => handleQuickAction(action)}
+                className="flex items-center gap-1.5 px-3.5 py-2 rounded-full text-xs bg-white hover:bg-gray-50 text-gray-700 border border-gray-200 shadow-sm transition-all duration-300 ease-apple hover:shadow"
+              >
+                <Icon className="text-sm text-[#C5D82E]" />
+                <span>{action.label}</span>
+              </button>
+            )
+          })}
         </div>
 
       </div>

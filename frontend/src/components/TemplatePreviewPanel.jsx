@@ -1,0 +1,208 @@
+import { useCallback, useRef, useState } from 'react'
+import { HiX, HiPencil, HiPrinter, HiEye } from 'react-icons/hi'
+import { useActiveTemplateStore } from '../state/activeTemplateStore'
+import JsxPreview from './JsxPreview'
+
+export default function TemplatePreviewPanel() {
+  const {
+    template,
+    jsxCode,
+    panelWidth,
+    setPanelWidth,
+    closePanel,
+    layoutAdjustments,
+    setLayoutAdjustment,
+    resetLayoutAdjustments,
+  } = useActiveTemplateStore()
+
+  const [isEditing, setIsEditing] = useState(false)
+  const [isAdjusting, setIsAdjusting] = useState(false)
+  const [isDragging, setIsDragging] = useState(false)
+  const previewRef = useRef(null)
+  const dragging = useRef(false)
+
+  const adjustCount = Object.keys(layoutAdjustments).length
+
+  const onMouseDown = useCallback(
+    (e) => {
+      e.preventDefault()
+      dragging.current = true
+      setIsDragging(true)
+
+      const startX = e.clientX
+      const startW = panelWidth
+
+      const onMove = (ev) => {
+        if (!dragging.current) return
+        const delta = startX - ev.clientX
+        setPanelWidth(startW + delta)
+      }
+
+      const onUp = () => {
+        dragging.current = false
+        setIsDragging(false)
+        document.removeEventListener('mousemove', onMove)
+        document.removeEventListener('mouseup', onUp)
+      }
+
+      document.addEventListener('mousemove', onMove)
+      document.addEventListener('mouseup', onUp)
+    },
+    [panelWidth, setPanelWidth]
+  )
+
+  const handlePrint = () => {
+    previewRef.current?.print()
+  }
+
+  const handleToggleEdit = () => {
+    if (isAdjusting) setIsAdjusting(false)
+    setIsEditing(!isEditing)
+  }
+
+  const FLASK_API_BASE_URL = import.meta.env.VITE_FLASK_API_BASE_URL || 'http://localhost:5001'
+
+  const handleToggleAdjust = async () => {
+    if (isAdjusting && adjustCount > 0 && template) {
+      // Exiting adjust mode → persist adjustments to backend
+      try {
+        const docType = template.doc_type || 'others'
+        await fetch(
+          `${FLASK_API_BASE_URL}/api/templates/${encodeURIComponent(template.id)}/layout-adjustments?doc_type=${encodeURIComponent(docType)}`,
+          {
+            method: 'PUT',
+            headers: { 'Content-Type': 'application/json' },
+            body: JSON.stringify({ adjustments: layoutAdjustments }),
+          }
+        )
+      } catch (err) {
+        console.error('Failed to save layout adjustments:', err)
+      }
+    }
+    if (isEditing) setIsEditing(false)
+    setIsAdjusting(!isAdjusting)
+  }
+
+  const handleLayoutAdjust = useCallback((id, dx, dy) => {
+    setLayoutAdjustment(id, dx, dy)
+  }, [setLayoutAdjustment])
+
+  return (
+    <div className="flex flex-col h-full bg-white">
+      {/* Drag handle (left edge) */}
+      <div
+        className="absolute left-0 top-0 bottom-0 w-1.5 cursor-col-resize hover:bg-[#8B5CF6]/20 active:bg-[#8B5CF6]/30 transition-colors z-10"
+        onMouseDown={onMouseDown}
+      />
+
+      {/* Header */}
+      <div className="flex items-center justify-between px-4 py-3 border-b border-gray-100 shrink-0">
+        <div className="flex items-center gap-2 min-w-0">
+          <div className="w-2 h-2 rounded-full bg-[#8B5CF6] shrink-0" />
+          <h3 className="text-sm font-semibold text-gray-900 truncate">
+            {template?.name || 'Template Preview'}
+          </h3>
+        </div>
+        <button
+          type="button"
+          onClick={closePanel}
+          className="p-1 rounded-md text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors"
+        >
+          <HiX className="text-lg" />
+        </button>
+      </div>
+
+      {/* Toolbar */}
+      <div className="flex items-center gap-1 px-3 py-2 border-b border-gray-50 shrink-0">
+        {template && (
+          <span className="px-2 py-0.5 text-xs font-medium rounded-md bg-[#8B5CF6]/10 text-[#8B5CF6] capitalize mr-auto">
+            {template.doc_type}
+          </span>
+        )}
+
+        {/* Adjustment count badge + reset */}
+        {adjustCount > 0 && (
+          <div className="flex items-center gap-1 mr-1">
+            <span className="px-2 py-0.5 text-xs font-medium rounded-md bg-amber-50 text-amber-700 border border-amber-200">
+              {adjustCount} adjusted
+            </span>
+            <button
+              type="button"
+              onClick={resetLayoutAdjustments}
+              className="px-2 py-0.5 text-xs font-medium rounded-md text-gray-500 hover:text-red-600 hover:bg-red-50 transition-colors"
+              title="Reset all layout adjustments"
+            >
+              Reset
+            </button>
+          </div>
+        )}
+
+        {/* Adjust toggle */}
+        <button
+          type="button"
+          onClick={handleToggleAdjust}
+          className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg transition-colors ${
+            isAdjusting
+              ? 'bg-blue-500 text-white'
+              : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+          }`}
+          title="Drag signature elements to adjust position"
+        >
+          <svg className="w-3.5 h-3.5" viewBox="0 0 16 16" fill="currentColor">
+            <path d="M7.646.146a.5.5 0 0 1 .708 0l2 2a.5.5 0 0 1-.708.708L8.5 1.707V5.5a.5.5 0 0 1-1 0V1.707L6.354 2.854a.5.5 0 1 1-.708-.708l2-2zM8 10a.5.5 0 0 1 .5.5v3.793l1.146-1.147a.5.5 0 0 1 .708.708l-2 2a.5.5 0 0 1-.708 0l-2-2a.5.5 0 0 1 .708-.708L7.5 14.293V10.5A.5.5 0 0 1 8 10zM.146 8.354a.5.5 0 0 1 0-.708l2-2a.5.5 0 1 1 .708.708L1.707 7.5H5.5a.5.5 0 0 1 0 1H1.707l1.147 1.146a.5.5 0 0 1-.708.708l-2-2zM10 8a.5.5 0 0 1 .5-.5h3.793l-1.147-1.146a.5.5 0 0 1 .708-.708l2 2a.5.5 0 0 1 0 .708l-2 2a.5.5 0 0 1-.708-.708L14.293 8.5H10.5A.5.5 0 0 1 10 8z"/>
+          </svg>
+          {isAdjusting ? 'Done' : 'Adjust'}
+        </button>
+
+        {/* Edit/Preview toggle */}
+        <button
+          type="button"
+          onClick={handleToggleEdit}
+          className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg transition-colors ${
+            isEditing
+              ? 'bg-[#8B5CF6] text-white'
+              : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+          }`}
+        >
+          {isEditing ? <HiEye className="text-sm" /> : <HiPencil className="text-sm" />}
+          {isEditing ? 'Preview' : 'Edit'}
+        </button>
+
+        {/* Print */}
+        <button
+          type="button"
+          onClick={handlePrint}
+          className="flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg bg-gray-100 text-gray-600 hover:bg-gray-200 transition-colors"
+        >
+          <HiPrinter className="text-sm" />
+          Print
+        </button>
+      </div>
+
+      {/* Preview content — scrollable */}
+      <div className={`flex-1 overflow-auto ${isDragging ? 'pointer-events-none' : ''}`}>
+        {jsxCode ? (
+          <JsxPreview
+            ref={previewRef}
+            jsxCode={jsxCode}
+            interactive={isEditing}
+            layoutMode={isAdjusting}
+            layoutAdjustments={layoutAdjustments}
+            onLayoutAdjust={handleLayoutAdjust}
+            onLayoutReset={resetLayoutAdjustments}
+          />
+        ) : (
+          <div className="flex flex-col items-center justify-center h-full text-center px-6">
+            <div className="w-16 h-16 rounded-2xl bg-gray-100 flex items-center justify-center mb-4">
+              <svg className="w-8 h-8 text-gray-300" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m2.25 0H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z" />
+              </svg>
+            </div>
+            <p className="text-sm text-gray-500 mb-1">No preview available</p>
+            <p className="text-xs text-gray-400">Select a template from the Library to see a preview</p>
+          </div>
+        )}
+      </div>
+    </div>
+  )
+}

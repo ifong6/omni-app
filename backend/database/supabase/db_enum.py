@@ -17,3 +17,8 @@ class DBTable_Enum:
     COMPANY_TABLE = '"Finance".company'
     FLOW_TABLE = '"Finance".flow'
     USER_TABLE = '"Finance"."user"'
+    QUICK_ACTION_TABLE = '"Finance".quick_action'
+    INVOICE_TABLE = '"Finance".invoice'
+    INVOICE_ITEM_TABLE = '"Finance".invoice_item'
+    PAYMENT_TABLE = '"Finance".payment'
+    RECEIPT_TABLE = '"Finance".receipt'

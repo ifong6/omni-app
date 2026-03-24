@@ -1,4 +1,5 @@
-from typing import Any
+from typing import Any, Optional
+import logging
 import re
 from finance_agent.utils.tool_input_parser import parse_tool_input_as_string, ToolInputError
 from finance_agent.utils.constants import (
@@ -10,12 +11,14 @@ from finance_agent.utils.constants import (
 from database.db_helper import DatabaseError
 from database.supabase.db_connection import execute_query
 
+logger = logging.getLogger(__name__)
+
 
 # ============================================================================
 # Business Logic Functions
 # ============================================================================
 
-def _parse_input(tool_input: Any) -> tuple[str, bool]:
+def _parse_input(tool_input: Any) -> tuple[str, bool, Optional[str]]:
     """
     Parse and validate tool input.
 
@@ -23,15 +26,18 @@ def _parse_input(tool_input: Any) -> tuple[str, bool]:
         tool_input: Can be JSON string, dict, or plain string
 
     Returns:
-        Tuple of (job_no, is_revision)
+        Tuple of (job_no, is_revision, template_id)
 
     Raises:
         ValueError: If job_no is missing
     """
+    template_id = None
+
     # Handle dict input
     if isinstance(tool_input, dict):
         job_no = tool_input.get('job_no')
         is_revision = tool_input.get('is_revision', False)
+        template_id = tool_input.get('template_id')
     # Handle string input (try JSON first, then plain string)
     elif isinstance(tool_input, str):
         import json
@@ -39,6 +45,7 @@ def _parse_input(tool_input: Any) -> tuple[str, bool]:
             params = json.loads(tool_input)
             job_no = params.get('job_no')
             is_revision = params.get('is_revision', False)
+            template_id = params.get('template_id')
         except json.JSONDecodeError:
             # Plain string - treat as job_no
             job_no = tool_input
@@ -49,7 +56,7 @@ def _parse_input(tool_input: Any) -> tuple[str, bool]:
     if not job_no:
         raise ValueError("job_no is required")
 
-    return job_no, is_revision
+    return job_no, is_revision, template_id
 
 
 def _generate_quotation_prefix(job_no: str) -> str:
@@ -182,6 +189,64 @@ def _calculate_next_sequence_and_revision(
 
 
 # ============================================================================
+# Rule-driven generation bridge
+# ============================================================================
+
+def _try_rule_driven_generation(
+    template_id: str,
+    job_no: str,
+    is_revision: bool,
+) -> Optional[dict[str, Any]]:
+    """
+    Attempt to generate a quotation number using the confirmed NumberingRule
+    for *template_id*. Returns the result dict or None if no confirmed rule.
+    """
+    try:
+        from feature.numbering.repository import SupabaseNumberingRuleRepository
+        from feature.numbering.models import NumberingRule, NumberSegment
+        from feature.numbering.generator import DocNumberGenerator
+        from feature.numbering.supabase_sequence_store import SupabaseSequenceStore
+
+        repo = SupabaseNumberingRuleRepository()
+        row = repo.get_confirmed_rule(template_id, "quotation_number")
+        if row is None:
+            return None
+
+        segments = [NumberSegment.model_validate(s) for s in row["segments"]]
+        rule = NumberingRule(
+            segments=segments,
+            example_value=row["example_value"],
+            format_pattern=row.get("format_pattern"),
+            doc_number_type=row["doc_number_type"],
+            status=row["status"],
+            enable_revision=row["enable_revision"],
+        )
+
+        job_no_base = job_no.rsplit("-", 1)[0]
+        gen = DocNumberGenerator(SupabaseSequenceStore())
+        number = gen.generate(
+            rule=rule,
+            context={"job_ref": job_no_base, "template_id": template_id},
+            is_revision=is_revision,
+        )
+
+        # Parse revision from generated number for backward-compatible return
+        rev_match = re.search(r'[rR](\d+)$', number)
+        if rev_match:
+            revision_str = rev_match.group(1)
+            quotation_no = number[:rev_match.start()].rstrip("-/.")
+        else:
+            revision_str = "00"
+            quotation_no = number
+
+        return {"quotation_no": quotation_no, "revision_str": revision_str}
+
+    except Exception as e:
+        logger.error("Rule-driven generation failed, falling back to legacy", exc_info=True)
+        return None
+
+
+# ============================================================================
 # Main Tool Function
 # ============================================================================
 
@@ -199,17 +264,18 @@ def create_quotation_no_tool(tool_input: Any) -> dict[str, Any]:
 
     Args:
         tool_input: Can be either:
-            - JSON string: '{"job_no": "JCP-25-01-1", "is_revision": false}'
-            - Dictionary: {"job_no": "JCP-25-01-1", "is_revision": true}
+            - JSON string: '{"job_no": "JCP-25-01-1", "is_revision": false, "template_id": "..."}'
+            - Dictionary: {"job_no": "JCP-25-01-1", "is_revision": true, "template_id": "..."}
             - Plain string: "JCP-25-01-1" (is_revision defaults to False)
 
     Required Parameter:
         - job_no: Job number (e.g., "JCP-25-01-1")
 
-    Optional Parameter:
+    Optional Parameters:
         - is_revision: Boolean (default False)
             - False: Create new sequence (increment q), reset revision to R00
             - True: Keep same sequence (same q), increment revision (R01, R02, ...)
+        - template_id: UUID of the template (if provided, uses rule-driven generation)
 
     Returns:
         dict: {
@@ -232,18 +298,15 @@ def create_quotation_no_tool(tool_input: Any) -> dict[str, Any]:
         >>> create_quotation_no_tool({"job_no": "JCP-25-01-1", "is_revision": True})
         {"quotation_no": "Q-JCP-25-01-q1", "revision_str": "01"}
 
+        >>> # Rule-driven: uses confirmed numbering rule from template
+        >>> create_quotation_no_tool({"job_no": "JCP-25-01-1", "template_id": "abc-123"})
+        {"quotation_no": "QT-JCP-25-01-001", "revision_str": "00"}
+
     Workflow:
-        1. Parse input to get job_no and is_revision flag
-        2. Generate quotation prefix: Q-{job_no_base}
-           (e.g., "JCP-25-01-1" → "Q-JCP-25-01")
-        3. Query database for existing quotations with this prefix
-        4. Parse existing quotations to find:
-           - Maximum sequence number
-           - Maximum revision for each sequence
-        5. Calculate next sequence and revision:
-           - If is_revision=True: Same sequence, increment revision
-           - If is_revision=False: New sequence, reset revision to "00"
-        6. Return quotation number (without revision suffix) and revision string
+        1. Parse input to get job_no, is_revision, and optional template_id
+        2. If template_id provided: try rule-driven generation via DocNumberGenerator
+        3. Fallback: legacy hardcoded Q- prefix logic
+        4. Return quotation number and revision string
 
     Full Quotation Number Format:
         The complete quotation number stored in the database combines:
@@ -253,7 +316,40 @@ def create_quotation_no_tool(tool_input: Any) -> dict[str, Any]:
     """
     try:
         # Parse and validate input
-        job_no, is_revision = _parse_input(tool_input)
+        job_no, is_revision, template_id = _parse_input(tool_input)
+
+        # Try rule-driven generation if template_id is provided
+        if template_id:
+            result = _try_rule_driven_generation(template_id, job_no, is_revision)
+            if result is not None:
+                return result
+
+            # Block if rules exist but are still pending review
+            try:
+                from feature.numbering.repository import SupabaseNumberingRuleRepository
+                repo = SupabaseNumberingRuleRepository()
+                all_rules = repo.get_rules_by_template(template_id)
+                has_pending = any(
+                    r.get("field_key") == "quotation_number"
+                    and r.get("status") == "pending_review"
+                    for r in all_rules
+                )
+                if has_pending:
+                    return {
+                        "error": (
+                            "Numbering rule for this template is pending review. "
+                            "Please confirm the numbering format in template settings "
+                            "before generating document numbers."
+                        )
+                    }
+            except Exception:
+                logger.error(
+                    "Failed to check pending_review rules for template=%s",
+                    template_id,
+                    exc_info=True,
+                )
+
+            logger.info("No confirmed rule for template=%s, using legacy logic", template_id)
 
         # Generate quotation prefix from job number
         quotation_prefix = _generate_quotation_prefix(job_no)

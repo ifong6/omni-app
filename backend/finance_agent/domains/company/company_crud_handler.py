@@ -6,11 +6,11 @@ def company_crud_handler_node(state: FinanceAgentState):
     print("[FINANCE FLOW_INVOKE][company_crud_handler_node]")
 
     try:
-        response = invoke_react_agent(tools=company_crud_tools, user_input=state.get("user_input", ""))
+        response = invoke_react_agent(tools=company_crud_tools, user_input=state.user_input)
         print("response: ", response)
 
         # Append result to handler_results list
-        current_results = state.get("handler_results") or []
+        current_results = getattr(state, "handler_results", None) or []
 
         # Extract output and ensure it's a string (not AIMessage or other object)
         if isinstance(response, dict):
@@ -32,7 +32,7 @@ def company_crud_handler_node(state: FinanceAgentState):
 
         return {
             "validation_passed": True,
-            "index": state.get("index", 0) + 1,
+            "index": state.index + 1,
             "handler_results": current_results
         }
 
@@ -46,5 +46,5 @@ def company_crud_handler_node(state: FinanceAgentState):
         return {
             "validation_passed": False,
             "final_response": error_message,
-            "index": state.get("index", 0) + 1
+            "index": state.index + 1
         }

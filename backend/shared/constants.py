@@ -1,9 +1,3 @@
-"""
-Shared Constants
-
-Central location for all enum values and constants used across the application.
-These values match the database schema enums.
-"""
 import os
 from typing import List, Dict, Set
 
@@ -24,6 +18,7 @@ VALID_DOC_TYPES: Set[str] = {
     "receipt",
     "report",
     "contract",
+    "others",
 }
 
 # Field types - data types for template fields
@@ -39,7 +34,7 @@ VALID_FIELD_TYPES: Set[str] = {
 # Default Values  (single source of truth — never hardcode these elsewhere)
 # =============================================================================
 
-DEFAULT_DOC_TYPE: str = "quotation"
+DEFAULT_DOC_TYPE: str = "others"
 DEFAULT_DOMAIN: str = "engineering_finance"
 DEFAULT_FIELD_TYPE: str = "text"
 
@@ -65,8 +60,9 @@ API_TIMEOUT_SECONDS: int = 30
 # External Service Configuration
 # =============================================================================
 
-LLAMAPARSE_DEFAULT_TIER: str = os.getenv("LLAMAPARSE_MODE", "agentic").strip().lower()
-LLAMAPARSE_VALID_TIERS: Set[str] = {"agentic", "agentic_plus", "cost_effective", "fast"}
+# LlamaCloud SDK currently accepts `tier`, not `parse_mode`.
+# We keep the requested parse mode as source-of-truth and map to the SDK tier.
+LLAMAPARSE_PARSE_MODE: str = "parse_document_with_agent"
 
 LOGO_CLASSIFY_MODEL: str = os.getenv("LOGO_CLASSIFY_MODEL", "openai/gpt-4o-mini")
 OPENROUTER_API_URL: str = os.getenv(
@@ -75,6 +71,17 @@ OPENROUTER_API_URL: str = os.getenv(
 )
 
 USER_AGENT: str = "omnigence-template-engine/1.0"
+
+# =============================================================================
+# Template Storage
+# =============================================================================
+
+from pathlib import Path as _Path
+
+TEMPLATE_STORAGE_DIR: _Path = _Path(__file__).resolve().parent.parent.parent / "template_storage"
+
+# Props controlled by the frontend — never filled by the backend pipeline
+SKIP_PROPS: set = {"interactive", "signature_map", "logo_map", "setProps"}
 
 # =============================================================================
 # Field Type Mappings
@@ -121,6 +128,7 @@ DOC_TYPE_TITLES: Dict[str, str] = {
     "receipt": "Receipt",
     "purchase": "Purchase Order",
     "contract": "Contract",
+    "others": "Others",
 }
 
 # Document type classification priority (more-specific types checked first)
