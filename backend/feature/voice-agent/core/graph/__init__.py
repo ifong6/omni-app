@@ -12,7 +12,10 @@ Pipeline flow::
       |          |
       | no       | yes
       |          v
-      |        intent_router --- keyword check for task intents
+      |        detect_language --- classify input as en/zh-CN/zh-TW
+      |          |
+      |          v
+      |        intent_router --- keyword check for task intents (EN + ZH)
       |          |
       |          v
       |        route_after_intent?  (conditional edge)
@@ -47,7 +50,7 @@ Pipeline flow::
 
 Submodules:
     state    - VoiceState definition
-    nodes/   - one file per graph node (stt, load_memory, think, ...)
+    nodes/   - one file per graph node (stt, detect_language, load_memory, think, ...)
     routing  - conditional edge logic
     builder  - graph assembly and compiled graph
 """
