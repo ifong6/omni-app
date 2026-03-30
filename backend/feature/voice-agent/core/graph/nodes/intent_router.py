@@ -40,10 +40,36 @@ _HR_ACTION = re.compile(
     re.IGNORECASE,
 )
 
+# -- Chinese keyword patterns (Simplified + Traditional) ------------------
+
+_TEMPLATE_KW_ZH = re.compile(r"模板|范本|範本")
+_TEMPLATE_ACTION_ZH = re.compile(r"创建|創建|生成|制作|製作|建立|做")
+
+_FINANCE_KW_ZH = re.compile(
+    r"报价单|報價單|发票|發票|收据|收據|工单|工單|"
+    r"银行对账单|銀行對賬單|账本|賬本|收入|支出报告|支出報告|"
+    r"月结单|月結單|结算|結算"
+)
+_FINANCE_ACTION_ZH = re.compile(
+    r"创建|創建|生成|制作|製作|处理|處理|准备|準備|提交|对账|對賬|查询|查詢"
+)
+
+_HR_KW_ZH = re.compile(
+    r"工资|工資|薪资|薪資|员工|員工|考勤|请假|請假|加班|"
+    r"招聘|评估|評估|培训|培訓"
+)
+_HR_ACTION_ZH = re.compile(
+    r"创建|創建|处理|處理|提交|更新|管理|添加|查询|查詢|检查|檢查|计算|計算"
+)
+
 
 def _is_template_create_intent(text: str) -> bool:
     """Return True when the user wants to create/generate a template."""
-    return bool(_TEMPLATE_KW.search(text) and _TEMPLATE_ACTION.search(text))
+    if _TEMPLATE_KW.search(text) and _TEMPLATE_ACTION.search(text):
+        return True
+    if _TEMPLATE_KW_ZH.search(text) and _TEMPLATE_ACTION_ZH.search(text):
+        return True
+    return False
 
 
 def _is_orchestrator_intent(text: str) -> bool:
@@ -51,6 +77,10 @@ def _is_orchestrator_intent(text: str) -> bool:
     if _FINANCE_KW.search(text) and _FINANCE_ACTION.search(text):
         return True
     if _HR_KW.search(text) and _HR_ACTION.search(text):
+        return True
+    if _FINANCE_KW_ZH.search(text) and _FINANCE_ACTION_ZH.search(text):
+        return True
+    if _HR_KW_ZH.search(text) and _HR_ACTION_ZH.search(text):
         return True
     return False
 
