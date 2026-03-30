@@ -16,6 +16,15 @@ logger = logging.getLogger(__name__)
 _TIMEOUT_SECONDS = 120.0
 
 
+def _localized(lang: str, en: str, zh_cn: str, zh_tw: str) -> str:
+    """Pick the right string variant based on detected_language."""
+    if lang == "simplified_chinese":
+        return zh_cn
+    if lang == "traditional_chinese":
+        return zh_tw
+    return en
+
+
 def _truncate(text: str, limit: int = 400) -> str:
     text = (text or "").strip()
     if len(text) <= limit:
@@ -49,7 +58,7 @@ def _format_http_status_error(exc: httpx.HTTPStatusError) -> str:
     return f"Main orchestrator returned HTTP {status}."
 
 
-def _extract_response_text(data: dict[str, Any]) -> str:
+def _extract_response_text(data: dict[str, Any], lang: str = "english") -> str:
     """Normalize orchestrator payloads into a single displayable string."""
     status = data.get("status", "")
     result = data.get("result", "")
@@ -57,7 +66,12 @@ def _extract_response_text(data: dict[str, Any]) -> str:
     if status == "fail":
         message = result if isinstance(result, str) else str(result)
         logger.error("Orchestrator returned fail: %s", message)
-        return f"I tried to process that but ran into an issue: {message}"
+        return _localized(
+            lang,
+            f"I tried to process that but ran into an issue: {message}",
+            f"处理时遇到了问题：{message}",
+            f"處理時遇到了問題：{message}",
+        )
 
     if status == "interrupt":
         if isinstance(result, dict):
@@ -71,6 +85,8 @@ def _extract_response_text(data: dict[str, Any]) -> str:
 
 async def call_orchestrator(state: VoiceState) -> dict:
     """POST the turn to the orchestrator and wrap the reply as an AI message."""
+    lang = state.get("detected_language", "english")
+
     payload: dict[str, Any] = {
         "message": state["user_input"],
         "session_id": state["session_id"],
@@ -89,9 +105,12 @@ async def call_orchestrator(state: VoiceState) -> dict:
             data = response.json()
     except httpx.ConnectError:
         logger.error("Cannot reach orchestrator at %s", VOICE_AGENT_ORCHESTRATOR_URL)
-        message = (
+        message = _localized(
+            lang,
             "I detected a task request but the main service is not available right now. "
-            "Please try again or use the text chat."
+            "Please try again or use the text chat.",
+            "检测到任务请求，但主服务目前不可用。请稍后重试或使用文字聊天。",
+            "偵測到任務請求，但主服務目前無法使用。請稍後重試或使用文字聊天。",
         )
         return {"messages": [AIMessage(content=message)]}
     except httpx.HTTPStatusError as exc:
@@ -101,15 +120,17 @@ async def call_orchestrator(state: VoiceState) -> dict:
         }
     except Exception as exc:
         logger.exception("Orchestrator call failed")
+        message = _localized(
+            lang,
+            f"Something went wrong while processing your request: {exc}",
+            f"处理您的请求时出现问题：{exc}",
+            f"處理您的請求時發生問題：{exc}",
+        )
         return {
-            "messages": [
-                AIMessage(
-                    content=f"Something went wrong while processing your request: {exc}"
-                )
-            ]
+            "messages": [AIMessage(content=message)]
         }
 
-    result = {"messages": [AIMessage(content=_extract_response_text(data))]}
+    result = {"messages": [AIMessage(content=_extract_response_text(data, lang))]}
 
     # Forward template_data if present in orchestrator response
     template_data = data.get("template_data")

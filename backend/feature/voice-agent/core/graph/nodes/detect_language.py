@@ -10,6 +10,7 @@ from __future__ import annotations
 import importlib.util
 import logging
 import re
+import sys
 from pathlib import Path
 from typing import Callable
 
@@ -39,6 +40,12 @@ def _load_get_response_language() -> Callable[[str], str]:
     """Import ``get_response_language`` from the main backend on first use."""
     global _get_response_language  # noqa: PLW0603
     if _get_response_language is None:
+        # Ensure the main backend root is on sys.path so transitive
+        # imports inside language.py (e.g. util_services) resolve.
+        backend_root = str(_LANGUAGE_MODULE_PATH.parents[2])
+        if backend_root not in sys.path:
+            sys.path.insert(0, backend_root)
+
         spec = importlib.util.spec_from_file_location(
             "backend_core_services_language", _LANGUAGE_MODULE_PATH
         )
