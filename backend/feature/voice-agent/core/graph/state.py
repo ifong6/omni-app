@@ -29,6 +29,9 @@ class VoiceState(TypedDict):
     skip_turn: bool
     """Whether the graph should end early without LLM or memory work."""
 
+    detected_language: str
+    """Language detected from user input: 'english', 'simplified_chinese', or 'traditional_chinese'."""
+
     session_id: str
     """Identifies the conversation for memory lookup."""
 

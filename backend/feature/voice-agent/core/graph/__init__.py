@@ -70,6 +70,7 @@ def _initial_state(
         "input_mode": "text",
         "user_input": user_input,
         "skip_turn": False,
+        "detected_language": "english",
         "session_id": session_id,
         "user_id": user_id,
         "messages": [],
