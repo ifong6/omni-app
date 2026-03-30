@@ -12,9 +12,9 @@ import {
   MOCK_FOLDERS,
   mockSearchFiles,
 } from "../mocks/cloud-storage";
+import { FLASK_API_BASE_URL as API_BASE } from "../../../utils/flaskApiBase";
 
 const LS_KEY = "omni_default_cloud_provider";
-const API_BASE = "http://localhost:5001";
 
 function readDefaultProvider(): CloudProvider | null {
   const v = localStorage.getItem(LS_KEY);

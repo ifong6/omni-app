@@ -38,6 +38,17 @@ export const apiConfig = {
     }
   },
 
+  // Voice Agent API配置
+  voiceAgent: {
+    baseURL: import.meta.env.VITE_VOICE_AGENT_URL || 'http://127.0.0.1:8010',
+    endpoints: {
+      audioTurn: '/voice-agent/audio-turn',
+      turn: '/voice-agent/turn',
+      clearSession: '/voice-agent/session/clear',
+      health: '/health',
+    },
+  },
+
   // 请求头配置
   headers: {
     'Content-Type': 'application/json',

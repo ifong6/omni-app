@@ -2,6 +2,7 @@ import { useCallback, useRef, useState } from 'react'
 import { HiX, HiPencil, HiPrinter, HiEye } from 'react-icons/hi'
 import { useActiveTemplateStore } from '../state/activeTemplateStore'
 import JsxPreview from './JsxPreview'
+import { FLASK_API_BASE_URL } from '../utils/flaskApiBase'
 
 export default function TemplatePreviewPanel() {
   const {
@@ -59,8 +60,6 @@ export default function TemplatePreviewPanel() {
     if (isAdjusting) setIsAdjusting(false)
     setIsEditing(!isEditing)
   }
-
-  const FLASK_API_BASE_URL = import.meta.env.VITE_FLASK_API_BASE_URL || 'http://localhost:5001'
 
   const handleToggleAdjust = async () => {
     if (isAdjusting && adjustCount > 0 && template) {

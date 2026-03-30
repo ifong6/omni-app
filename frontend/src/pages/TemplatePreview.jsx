@@ -3,8 +3,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { HiArrowLeft, HiPrinter, HiAdjustments } from 'react-icons/hi'
 import { useActiveTemplateStore } from '../state/activeTemplateStore'
 import JsxPreview from '../components/JsxPreview'
-
-const API = import.meta.env.VITE_FLASK_API_BASE_URL || 'http://localhost:5001'
+import { FLASK_API_BASE_URL } from '../utils/flaskApiBase'
 
 /** Extract default values from a props schema for JsxPreview rendering. */
 function extractDefaults(schema) {
@@ -57,8 +56,8 @@ export default function TemplatePreview() {
       setError('')
       try {
         const url = isSavedTemplate
-          ? `${API}/api/templates/${encodeURIComponent(templateId)}/preview?doc_type=${encodeURIComponent(docType)}`
-          : `${API}/api/templates/jobs/${encodeURIComponent(jobId)}/result`
+          ? `${FLASK_API_BASE_URL}/api/templates/${encodeURIComponent(templateId)}/preview?doc_type=${encodeURIComponent(docType)}`
+          : `${FLASK_API_BASE_URL}/api/templates/jobs/${encodeURIComponent(jobId)}/result`
 
         const res = await fetch(url)
         if (!res.ok) {
@@ -107,7 +106,7 @@ export default function TemplatePreview() {
     if (wasAdjusting && adjustCount > 0 && templateId) {
       try {
         await fetch(
-          `${API}/api/templates/${encodeURIComponent(templateId)}/layout-adjustments?doc_type=${encodeURIComponent(docType)}`,
+          `${FLASK_API_BASE_URL}/api/templates/${encodeURIComponent(templateId)}/layout-adjustments?doc_type=${encodeURIComponent(docType)}`,
           {
             method: 'PUT',
             headers: { 'Content-Type': 'application/json' },

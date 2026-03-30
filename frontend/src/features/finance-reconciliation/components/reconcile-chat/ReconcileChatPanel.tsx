@@ -1,8 +1,10 @@
-import { useEffect, useRef, useState } from "react";
-import { Loader2, X, MoreHorizontal, Send } from "lucide-react";
+import { useEffect, useRef, useState, useCallback, useMemo } from "react";
+import { Loader2, X, MoreHorizontal, Send, Mic, Square } from "lucide-react";
 import { useReconcileChatStore } from "../../state/reconcileChatSlice";
+import { useVoiceRecorder } from "../../../../hooks/useVoiceRecorder";
 import { ChatMessageBubble } from "./ChatMessageBubble";
 import { ResizeHandle } from "./ResizeHandle";
+import RedirectConfirmationModal from "../../../../components/RedirectConfirmationModal";
 
 export function ReconcileChatPanel() {
   const {
@@ -11,14 +13,45 @@ export function ReconcileChatPanel() {
     panelHeight,
     panelWidth,
     loading,
+    pendingUiAction,
     setPanelHeight,
     setPanelWidth,
     toggleExpand,
     sendMessage,
+    sendVoiceAudio,
+    clearPendingUiAction,
   } = useReconcileChatStore();
   const [draft, setDraft] = useState("");
+
+  const handleVoiceRecorded = useCallback(
+    async (blob: Blob) => {
+      await sendVoiceAudio(blob);
+    },
+    [sendVoiceAudio]
+  );
+
+  const {
+    isRecording,
+    isProcessing,
+    elapsedSeconds,
+    error: voiceError,
+    startRecording,
+    stopRecording,
+  } = useVoiceRecorder(handleVoiceRecorded);
+
+  const formatTime = (s: number) =>
+    `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
   const panelRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
+
+  // Grab the last agent message to display as context in the redirect modal
+  const lastAgentMessage = useMemo(() => {
+    if (!pendingUiAction) return undefined;
+    for (let i = messages.length - 1; i >= 0; i--) {
+      if (messages[i].role === "agent") return messages[i].content;
+    }
+    return undefined;
+  }, [pendingUiAction, messages]);
 
   // Auto-scroll to bottom on new messages
   useEffect(() => {
@@ -133,38 +166,100 @@ export function ReconcileChatPanel() {
       </div>
 
       {/* Input bar */}
-      <div className="border-t border-gray-200 bg-white px-3 py-2 flex items-center gap-2">
-        <input
-          type="text"
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey) {
-              e.preventDefault();
-              if (!loading && draft.trim()) {
-                sendMessage(draft.trim());
-                setDraft("");
+      <div className="border-t border-gray-200 bg-white px-3 py-2 space-y-1">
+        {/* Voice recording overlay */}
+        {isRecording && (
+          <div className="flex items-center gap-3 px-1 py-1.5">
+            <span className="relative flex h-2.5 w-2.5">
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75" />
+              <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-red-500" />
+            </span>
+            <span className="text-xs text-gray-600">Recording...</span>
+            <span className="text-xs font-mono text-gray-400">
+              {formatTime(elapsedSeconds)}
+            </span>
+            <button
+              type="button"
+              onClick={stopRecording}
+              className="ml-auto flex h-7 w-7 items-center justify-center rounded-lg bg-red-100 text-red-600 hover:bg-red-200 transition-colors"
+              aria-label="Stop recording"
+            >
+              <Square className="h-3 w-3" fill="currentColor" />
+            </button>
+          </div>
+        )}
+
+        {/* Voice processing indicator */}
+        {isProcessing && (
+          <div className="flex items-center gap-2 px-1 py-1.5">
+            <Loader2 className="h-3.5 w-3.5 animate-spin text-gray-400" />
+            <span className="text-xs text-gray-500">Transcribing...</span>
+          </div>
+        )}
+
+        {/* Voice error */}
+        {voiceError && !isRecording && !isProcessing && (
+          <div className="px-1 py-0.5">
+            <span className="text-xs text-red-500">{voiceError}</span>
+          </div>
+        )}
+
+        <div className="flex items-center gap-2">
+          <input
+            type="text"
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault();
+                if (!loading && draft.trim()) {
+                  sendMessage(draft.trim());
+                  setDraft("");
+                }
               }
-            }
-          }}
-          placeholder="Ask Omni-Agent..."
-          className="flex-1 text-sm text-black px-3 py-2 rounded-md border border-gray-200 focus:outline-none focus:ring-2 focus:ring-indigo-100 focus:border-indigo-300"
-          disabled={loading}
-        />
-        <button
-          onClick={() => {
-            if (!loading && draft.trim()) {
-              sendMessage(draft.trim());
-              setDraft("");
-            }
-          }}
-          disabled={loading || !draft.trim()}
-          className="h-9 w-9 flex items-center justify-center rounded-lg bg-indigo-500 text-white disabled:bg-gray-200 disabled:text-gray-400 transition-colors"
-          aria-label="Send"
-        >
-          {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
-        </button>
+            }}
+            placeholder="Ask Omni-Agent..."
+            className="flex-1 text-sm text-black px-3 py-2 rounded-md border border-gray-200 focus:outline-none focus:ring-2 focus:ring-indigo-100 focus:border-indigo-300"
+            disabled={loading || isRecording}
+          />
+          {draft.trim() ? (
+            <button
+              onClick={() => {
+                if (!loading && draft.trim()) {
+                  sendMessage(draft.trim());
+                  setDraft("");
+                }
+              }}
+              disabled={loading}
+              className="h-9 w-9 flex items-center justify-center rounded-lg bg-indigo-500 text-white disabled:bg-gray-200 disabled:text-gray-400 transition-colors"
+              aria-label="Send"
+            >
+              {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={startRecording}
+              disabled={loading || isRecording || isProcessing}
+              className={`h-9 w-9 flex items-center justify-center rounded-lg transition-colors ${
+                loading || isRecording || isProcessing
+                  ? "bg-gray-200 text-gray-400 cursor-not-allowed"
+                  : "bg-indigo-500 text-white hover:bg-indigo-600"
+              }`}
+              aria-label="Start voice input"
+            >
+              <Mic className="h-4 w-4" />
+            </button>
+          )}
+        </div>
       </div>
+
+      {/* Voice-agent / intent redirect confirmation */}
+      <RedirectConfirmationModal
+        uiAction={pendingUiAction}
+        onClose={clearPendingUiAction}
+        message={lastAgentMessage}
+      />
     </div>
   );
 }

@@ -3,8 +3,21 @@ from pathlib import Path
 from pydantic import BaseModel, Field
 from dotenv import load_dotenv
 
-# Load .env from project root (explicitly, just in case)
-load_dotenv(Path("/Users/keven/Desktop/omni-app/.env"))
+def _load_env_files() -> None:
+    """Load repo and backend env files without overriding shell values."""
+    feature_dir = Path(__file__).resolve().parents[1]
+    backend_dir = feature_dir.parents[1]
+    repo_root = feature_dir.parents[2]
+
+    load_dotenv(repo_root / ".env", override=False)
+    load_dotenv(repo_root / ".env.local", override=False)
+    load_dotenv(backend_dir / ".env", override=False)
+    load_dotenv(backend_dir / ".env.local", override=False)
+    load_dotenv(feature_dir / ".env", override=False)
+    load_dotenv(feature_dir / ".env.local", override=True)
+
+
+_load_env_files()
 
 
 class Settings(BaseModel):

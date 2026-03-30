@@ -1,5 +1,5 @@
 import { useMemo, useState, useEffect, useRef, useCallback } from 'react'
-import { useNavigate } from 'react-router-dom'
+import { useNavigate, useLocation } from 'react-router-dom'
 import {
   HiBookOpen,
   HiClipboardList,
@@ -14,8 +14,8 @@ import JsxPreview from '../components/JsxPreview'
 import NumberingConfirmationModal from '../components/NumberingConfirmationModal'
 import { useAuth } from '../auth/AuthContext'
 import { useActiveTemplateStore } from '../state/activeTemplateStore'
+import { FLASK_API_BASE_URL } from '../utils/flaskApiBase'
 
-const FLASK_API_BASE_URL = import.meta.env.VITE_FLASK_API_BASE_URL || 'http://localhost:5001'
 const colorStyles = {
   blue: { icon: 'text-[#7B52AE]', underline: 'bg-[#7B52AE]' },
   purple: { icon: 'text-[#143109]', underline: 'bg-[#143109]' },
@@ -51,6 +51,7 @@ const TabButton = ({ tab, isActive, onClick, size = 'md' }) => {
 const Library = () => {
   const { user } = useAuth()
   const navigate = useNavigate()
+  const location = useLocation()
   const [activeTab, setActiveTab] = useState('templates')
   const [activeTemplate, setActiveTemplate] = useState('quotation')
   const [activeOmniTemplate, setActiveOmniTemplate] = useState('quotation')
@@ -118,6 +119,15 @@ const Library = () => {
       loadTemplates()
     }
   }, [activeTab, activeTemplate, user?.id, loadTemplates])
+
+  // Auto-open uploader when navigated from chat/voice with openCreateTemplate state
+  useEffect(() => {
+    if (location.state?.openCreateTemplate) {
+      setIsUploaderOpen(true)
+      // Clear the state so refreshing doesn't re-trigger
+      navigate(location.pathname, { replace: true, state: {} })
+    }
+  }, [location.state, navigate, location.pathname])
 
   const handleCreateTemplate = () => {
     setIsUploaderOpen(true)

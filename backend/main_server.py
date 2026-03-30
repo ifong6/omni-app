@@ -1,3 +1,25 @@
+from __future__ import annotations
+
+from pathlib import Path
+
+from dotenv import load_dotenv
+
+
+def _load_env_files() -> None:
+    """Load repo and backend env files without overriding shell values."""
+    backend_dir = Path(__file__).resolve().parent
+    repo_root = backend_dir.parent
+
+    load_dotenv(repo_root / ".env", override=False)
+    load_dotenv(repo_root / ".env.local", override=False)
+    load_dotenv(backend_dir / ".env", override=False)
+    load_dotenv(backend_dir / ".env.local", override=True)
+
+
+_load_env_files()
+
+import re
+
 import uvicorn
 from fastapi import APIRouter, FastAPI, HTTPException
 from fastapi.middleware.cors import CORSMiddleware
@@ -59,9 +81,35 @@ def extract_response(response):
     return "success", str(response) if response else "No response"
 
 
+_TEMPLATE_KW = re.compile(r"\btemplate\b", re.IGNORECASE)
+_TEMPLATE_ACTION = re.compile(
+    r"\b(create|generate|make|build|parse|produce)\b", re.IGNORECASE,
+)
+
+
+def _is_template_create_intent(text: str) -> bool:
+    return bool(_TEMPLATE_KW.search(text) and _TEMPLATE_ACTION.search(text))
+
+
 @router.post("/agent-orchestrator")
 def call_main_flow(user_request: UserRequest):
     print(f"[API] New Request: {user_request.session_id} | {user_request.message}\n")
+
+    # Short-circuit: template-create intent → redirect to Library uploader
+    if _is_template_create_intent(user_request.message):
+        print("[API] Template-create intent detected, returning ui_action redirect")
+        return {
+            "status": "success",
+            "result": (
+                "Sure! I'll open the template creator for you. "
+                "Upload your document there and the system will build a reusable template from it."
+            ),
+            "ui_action": {
+                "type": "navigate",
+                "path": "/library",
+                "state": {"openCreateTemplate": True},
+            },
+        }
 
     try:
         # 1. EXECUTE THE FLOW

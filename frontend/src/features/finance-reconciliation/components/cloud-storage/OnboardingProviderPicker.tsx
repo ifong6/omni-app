@@ -5,6 +5,7 @@ import { useCloudStorageStore } from "../../state/cloudStorageSlice";
 import googleDriveLogo from "../../../../assets/google-drive.png";
 import oneDriveLogo from "../../../../assets/onedrive.png";
 import localDriveLogo from "../../../../assets/local-drive.png";
+import { FLASK_API_BASE_URL as API_BASE } from "../../../../utils/flaskApiBase";
 
 interface OnboardingProviderPickerProps {
   onProviderSelected: (provider: CloudProvider) => void;
@@ -22,8 +23,6 @@ interface OnboardingProviderPickerProps {
 //   3. Provider redirects back to backend callback
 //   4. Backend exchanges code for tokens, stores mapping: { user_id, provider, tokens }
 //   5. Backend redirects user to /finance/oauth/callback?provider={provider}&status=success
-
-const API_BASE = "http://localhost:5001";
 
 const PROVIDER_AUTH_ENDPOINTS: Record<string, string> = {
   google_drive: `${API_BASE}/api/auth/google/authorize`,

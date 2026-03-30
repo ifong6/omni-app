@@ -11,6 +11,7 @@ import {
   HiArrowDown
 } from 'react-icons/hi'
 import { ReconcileChatBar } from '../features/finance-reconciliation/components/reconcile-chat/ReconcileChatBar'
+import RedirectConfirmationModal from '../components/RedirectConfirmationModal'
 import { apiConfig } from '../config'
 
 const ICON_MAP = {
@@ -119,9 +120,18 @@ const Home = () => {
   const [greeting, setGreeting] = useState('Good morning')
   const [selectedYear, setSelectedYear] = useState(YEARS[0])
   const [quickActions, setQuickActions] = useState(FALLBACK_QUICK_ACTIONS)
-  const { isExpanded, messages, setPendingIntent, pendingIntent } = useReconcileChatStore()
+  const { isExpanded, messages, setPendingIntent, pendingIntent, loading, pendingUiAction, clearPendingUiAction } = useReconcileChatStore()
   const chatBarRef = useRef(null)
   const showHomeChatBar = !(isExpanded && messages.length > 0) // hide home bar once copilot is active
+
+  // Grab the last agent message to display as context in the redirect modal
+  const lastAgentMessage = useMemo(() => {
+    if (!pendingUiAction) return undefined
+    for (let i = messages.length - 1; i >= 0; i--) {
+      if (messages[i].role === 'agent') return messages[i].content
+    }
+    return undefined
+  }, [pendingUiAction, messages])
 
   useEffect(() => {
     const fetchQuickActions = async () => {
@@ -240,6 +250,13 @@ const Home = () => {
         </div>
 
       </div>
+
+      {/* Voice-agent / intent redirect confirmation */}
+      <RedirectConfirmationModal
+        uiAction={pendingUiAction}
+        onClose={clearPendingUiAction}
+        message={lastAgentMessage}
+      />
     </div>
   )
 }
