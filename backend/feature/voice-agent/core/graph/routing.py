@@ -11,7 +11,7 @@ def should_continue_turn(state: VoiceState) -> str:
     """Route blank turns straight to ``END`` after the STT step."""
     if state["skip_turn"] or not state["user_input"].strip():
         return END
-    return "intent_router"
+    return "detect_language"
 
 
 def route_after_intent(state: VoiceState) -> str:

@@ -12,6 +12,7 @@ from langgraph.graph import END, StateGraph
 
 from core.graph.nodes import (
     call_orchestrator,
+    detect_language,
     format_for_speech,
     intent_router,
     load_memory,
@@ -36,6 +37,7 @@ def build_graph():
     graph = StateGraph(VoiceState)
 
     graph.add_node("stt", stt)
+    graph.add_node("detect_language", detect_language)
     graph.add_node("intent_router", intent_router)
     graph.add_node("template_redirect", template_redirect)
     graph.add_node("call_orchestrator", call_orchestrator)
@@ -50,10 +52,11 @@ def build_graph():
         "stt",
         should_continue_turn,
         {
-            "intent_router": "intent_router",
+            "detect_language": "detect_language",
             END: END,
         },
     )
+    graph.add_edge("detect_language", "intent_router")
     graph.add_conditional_edges(
         "intent_router",
         route_after_intent,
