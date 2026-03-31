@@ -8,6 +8,8 @@ export interface VoiceAgentResponse {
   message: string;
   templateData?: Record<string, unknown> | null;
   ui_action?: { type: string; path: string; state?: Record<string, unknown> } | null;
+  voice_confirm?: boolean;
+  voice_cancel?: boolean;
 }
 
 /**
@@ -46,5 +48,7 @@ export async function callVoiceAgentAudioTurn(
     message: data.response_text || "",
     templateData: data.template_data || null,
     ui_action: data.ui_action || null,
+    voice_confirm: data.voice_confirm || false,
+    voice_cancel: data.voice_cancel || false,
   };
 }

@@ -208,6 +208,37 @@ export const useReconcileChatStore = create<ReconcileChatState>(
           });
         }
 
+        // Handle voice confirm/cancel on the most recent pending confirmation
+        if (response.voice_confirm || response.voice_cancel) {
+          const pendingIdx = nextMessages.findLastIndex(
+            (m) => m.role === "confirmation" && m.confirmationStatus === "pending"
+          );
+          if (pendingIdx !== -1) {
+            const pending = nextMessages[pendingIdx];
+            if (response.voice_confirm) {
+              nextMessages[pendingIdx] = { ...pending, confirmationStatus: "confirmed" as const };
+              nextMessages.push({
+                id: `msg-${++_msgCounter}`,
+                role: "agent",
+                content: "Confirmed. Proceeding now.",
+                timestamp: Date.now(),
+              });
+              set({ messages: nextMessages, loading: false, pendingUiAction: pending.uiAction || null });
+              return;
+            } else {
+              nextMessages[pendingIdx] = { ...pending, confirmationStatus: "cancelled" as const, attachedFiles: [] };
+              nextMessages.push({
+                id: `msg-${++_msgCounter}`,
+                role: "agent",
+                content: "No problem, let me know if you need anything else.",
+                timestamp: Date.now(),
+              });
+              set({ messages: nextMessages, loading: false });
+              return;
+            }
+          }
+        }
+
         if (response.ui_action) {
           nextMessages.push({
             id: `msg-${++_msgCounter}`,

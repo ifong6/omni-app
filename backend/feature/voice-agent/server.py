@@ -58,6 +58,8 @@ class VoiceTurnResponse(BaseModel):
     response_text: str
     template_data: dict | None = None
     ui_action: dict | None = None
+    voice_confirm: bool = False
+    voice_cancel: bool = False
 
 
 class ClearSessionRequest(BaseModel):
@@ -99,6 +101,8 @@ async def _execute_voice_turn(
         response_text=result["response_text"],
         template_data=result.get("template_data"),
         ui_action=result.get("ui_action"),
+        voice_confirm=result.get("voice_confirm", False),
+        voice_cancel=result.get("voice_cancel", False),
     )
 
 
