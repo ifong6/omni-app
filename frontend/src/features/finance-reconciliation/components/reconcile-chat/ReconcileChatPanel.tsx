@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, useCallback } from "react";
+import { useNavigate } from "react-router-dom";
 import { Loader2, X, MoreHorizontal, Send, Mic, Square } from "lucide-react";
 import { useReconcileChatStore } from "../../state/reconcileChatSlice";
 import { useVoiceRecorder } from "../../../../hooks/useVoiceRecorder";
@@ -17,6 +18,8 @@ export function ReconcileChatPanel() {
     toggleExpand,
     sendMessage,
     sendVoiceAudio,
+    pendingUiAction,
+    clearPendingUiAction,
   } = useReconcileChatStore();
   const [draft, setDraft] = useState("");
 
@@ -47,6 +50,15 @@ export function ReconcileChatPanel() {
       scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
     }
   }, [messages, loading]);
+
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    if (pendingUiAction) {
+      navigate(pendingUiAction.path, { state: pendingUiAction.state });
+      clearPendingUiAction();
+    }
+  }, [pendingUiAction, navigate, clearPendingUiAction]);
 
   if (!isExpanded) return null;
   const showEmpty = messages.length === 0;
