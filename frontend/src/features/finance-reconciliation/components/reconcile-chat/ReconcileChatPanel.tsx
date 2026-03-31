@@ -1,10 +1,9 @@
-import { useEffect, useRef, useState, useCallback, useMemo } from "react";
+import { useEffect, useRef, useState, useCallback } from "react";
 import { Loader2, X, MoreHorizontal, Send, Mic, Square } from "lucide-react";
 import { useReconcileChatStore } from "../../state/reconcileChatSlice";
 import { useVoiceRecorder } from "../../../../hooks/useVoiceRecorder";
 import { ChatMessageBubble } from "./ChatMessageBubble";
 import { ResizeHandle } from "./ResizeHandle";
-import RedirectConfirmationModal from "../../../../components/RedirectConfirmationModal";
 
 export function ReconcileChatPanel() {
   const {
@@ -13,13 +12,11 @@ export function ReconcileChatPanel() {
     panelHeight,
     panelWidth,
     loading,
-    pendingUiAction,
     setPanelHeight,
     setPanelWidth,
     toggleExpand,
     sendMessage,
     sendVoiceAudio,
-    clearPendingUiAction,
   } = useReconcileChatStore();
   const [draft, setDraft] = useState("");
 
@@ -43,15 +40,6 @@ export function ReconcileChatPanel() {
     `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
   const panelRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
-
-  // Grab the last agent message to display as context in the redirect modal
-  const lastAgentMessage = useMemo(() => {
-    if (!pendingUiAction) return undefined;
-    for (let i = messages.length - 1; i >= 0; i--) {
-      if (messages[i].role === "agent") return messages[i].content;
-    }
-    return undefined;
-  }, [pendingUiAction, messages]);
 
   // Auto-scroll to bottom on new messages
   useEffect(() => {
@@ -254,12 +242,6 @@ export function ReconcileChatPanel() {
         </div>
       </div>
 
-      {/* Voice-agent / intent redirect confirmation */}
-      <RedirectConfirmationModal
-        uiAction={pendingUiAction}
-        onClose={clearPendingUiAction}
-        message={lastAgentMessage}
-      />
     </div>
   );
 }
