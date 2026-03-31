@@ -62,6 +62,18 @@ _HR_ACTION_ZH = re.compile(
     r"创建|創建|处理|處理|提交|更新|管理|添加|查询|查詢|检查|檢查|计算|計算"
 )
 
+# -- Voice confirm/cancel patterns --
+_CONFIRM_EN = re.compile(
+    r"^\s*(yes|yeah|yep|confirm|sure|go ahead|do it|proceed|ok|okay)\s*$",
+    re.IGNORECASE,
+)
+_CANCEL_EN = re.compile(
+    r"^\s*(no|nope|cancel|stop|don't|never\s*mind|forget it)\s*$",
+    re.IGNORECASE,
+)
+_CONFIRM_ZH = re.compile(r"确认|確認|好的|是的|可以|没问题|沒問題|同意|继续|繼續")
+_CANCEL_ZH = re.compile(r"取消|不要|不用|算了|停止")
+
 
 def _is_template_create_intent(text: str) -> bool:
     """Return True when the user wants to create/generate a template."""
@@ -86,12 +98,24 @@ def _is_orchestrator_intent(text: str) -> bool:
 
 
 async def intent_router(state: VoiceState) -> dict:
-    """Check transcript for template-redirect or orchestrator intents."""
+    """Check transcript for confirm/cancel, template-redirect, or orchestrator intents."""
     text = state["user_input"]
+
+    # Voice confirm/cancel (short utterances during pending confirmation)
+    if _CONFIRM_EN.search(text) or _CONFIRM_ZH.search(text):
+        logger.info("intent_router: voice confirm detected")
+        return {"voice_confirm": True, "voice_cancel": False,
+                "template_redirect": False, "orchestrator_route": False}
+
+    if _CANCEL_EN.search(text) or _CANCEL_ZH.search(text):
+        logger.info("intent_router: voice cancel detected")
+        return {"voice_cancel": True, "voice_confirm": False,
+                "template_redirect": False, "orchestrator_route": False}
 
     if _is_template_create_intent(text):
         logger.info("intent_router: template-create intent → redirect to Library")
-        return {"template_redirect": True, "orchestrator_route": False}
+        return {"template_redirect": True, "orchestrator_route": False,
+                "voice_confirm": False, "voice_cancel": False}
 
     should_route = _is_orchestrator_intent(text)
     if should_route:
@@ -99,4 +123,5 @@ async def intent_router(state: VoiceState) -> dict:
     else:
         logger.debug("intent_router: no orchestrator intent, using voice LLM")
 
-    return {"template_redirect": False, "orchestrator_route": should_route}
+    return {"template_redirect": False, "orchestrator_route": should_route,
+            "voice_confirm": False, "voice_cancel": False}

@@ -61,3 +61,9 @@ class VoiceState(TypedDict):
 
     ui_action: dict | None
     """Navigation action for the frontend (e.g. open Library's create-template flow)."""
+
+    voice_confirm: bool
+    """Whether user said yes/confirm in response to a pending confirmation."""
+
+    voice_cancel: bool
+    """Whether user said no/cancel in response to a pending confirmation."""
