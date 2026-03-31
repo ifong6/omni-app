@@ -1,13 +1,7 @@
 import { create } from "zustand";
-import type { ChatMessage } from "../types";
+import type { ChatMessage, AttachedFile, UiAction } from "../types";
 import { callAgentOrchestrator, callFinanceDirect } from "../../../services/agentOrchestratorService";
 import { callVoiceAgentAudioTurn } from "../../../services/voiceAgentService";
-
-interface UiAction {
-  type: string;
-  path: string;
-  state?: Record<string, unknown>;
-}
 
 interface ReconcileChatState {
   messages: ChatMessage[];
@@ -25,6 +19,10 @@ interface ReconcileChatState {
   setPanelWidth: (w: number) => void;
   setPendingIntent: (intent: string | null) => void;
   clearPendingUiAction: () => void;
+  confirmAction: (messageId: string) => void;
+  cancelAction: (messageId: string) => void;
+  attachFilesToConfirmation: (messageId: string, files: AttachedFile[]) => void;
+  removeFileFromConfirmation: (messageId: string, fileId: string) => void;
 }
 
 const DEFAULT_PANEL_HEIGHT = Math.round(window.innerHeight * 0.4); // ~40vh
@@ -49,6 +47,67 @@ export const useReconcileChatStore = create<ReconcileChatState>(
 
     setPendingIntent: (intent) => set({ pendingIntent: intent }),
     clearPendingUiAction: () => set({ pendingUiAction: null }),
+
+    confirmAction: (messageId) => {
+      const messages = get().messages.map((msg) =>
+        msg.id === messageId
+          ? { ...msg, confirmationStatus: "confirmed" as const }
+          : msg
+      );
+      const confirmed = messages.find((m) => m.id === messageId);
+      const followUp: ChatMessage = {
+        id: `msg-${++_msgCounter}`,
+        role: "agent",
+        content: confirmed?.attachedFiles?.length
+          ? `Confirmed. Proceeding with ${confirmed.attachedFiles.length} file(s) attached.`
+          : "Confirmed. Proceeding now.",
+        timestamp: Date.now(),
+      };
+      set({
+        messages: [...messages, followUp],
+        pendingUiAction: confirmed?.uiAction || null,
+      });
+    },
+
+    cancelAction: (messageId) => {
+      const messages = get().messages.map((msg) =>
+        msg.id === messageId
+          ? { ...msg, confirmationStatus: "cancelled" as const, attachedFiles: [] }
+          : msg
+      );
+      const followUp: ChatMessage = {
+        id: `msg-${++_msgCounter}`,
+        role: "agent",
+        content: "No problem, let me know if you need anything else.",
+        timestamp: Date.now(),
+      };
+      set({ messages: [...messages, followUp] });
+    },
+
+    attachFilesToConfirmation: (messageId, files) => {
+      set({
+        messages: get().messages.map((msg) =>
+          msg.id === messageId
+            ? { ...msg, attachedFiles: [...(msg.attachedFiles || []), ...files] }
+            : msg
+        ),
+      });
+    },
+
+    removeFileFromConfirmation: (messageId, fileId) => {
+      set({
+        messages: get().messages.map((msg) =>
+          msg.id === messageId
+            ? {
+                ...msg,
+                attachedFiles: (msg.attachedFiles || []).filter(
+                  (f) => f.id !== fileId
+                ),
+              }
+            : msg
+        ),
+      });
+    },
 
     sendMessage: async (text) => {
       const userMsg: ChatMessage = {
@@ -78,10 +137,23 @@ export const useReconcileChatStore = create<ReconcileChatState>(
           timestamp: Date.now(),
         };
 
+        const updatedMessages = [...get().messages, agentMsg];
+
+        if (response.ui_action) {
+          updatedMessages.push({
+            id: `msg-${++_msgCounter}`,
+            role: "confirmation",
+            content: agentMsg.content,
+            timestamp: Date.now(),
+            confirmationStatus: "pending",
+            uiAction: response.ui_action,
+            attachedFiles: [],
+          });
+        }
+
         set({
-          messages: [...get().messages, agentMsg],
+          messages: updatedMessages,
           loading: false,
-          pendingUiAction: response.ui_action || null,
         });
       } catch (error: any) {
         const errorMsg: ChatMessage = {
@@ -136,10 +208,21 @@ export const useReconcileChatStore = create<ReconcileChatState>(
           });
         }
 
+        if (response.ui_action) {
+          nextMessages.push({
+            id: `msg-${++_msgCounter}`,
+            role: "confirmation",
+            content: response.message || "Would you like to proceed?",
+            timestamp: Date.now(),
+            confirmationStatus: "pending",
+            uiAction: response.ui_action,
+            attachedFiles: [],
+          });
+        }
+
         set({
           messages: nextMessages,
           loading: false,
-          pendingUiAction: response.ui_action || null,
         });
       } catch (error: any) {
         const errorMsg: ChatMessage = {
