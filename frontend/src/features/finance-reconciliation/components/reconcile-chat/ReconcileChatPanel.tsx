@@ -5,6 +5,7 @@ import { useReconcileChatStore } from "../../state/reconcileChatSlice";
 import { useVoiceRecorder } from "../../../../hooks/useVoiceRecorder";
 import { ChatMessageBubble } from "./ChatMessageBubble";
 import { ResizeHandle } from "./ResizeHandle";
+import { ThinkingBubble } from "./ThinkingBubble";
 
 export function ReconcileChatPanel() {
   const {
@@ -155,12 +156,7 @@ export function ReconcileChatPanel() {
               <ChatMessageBubble key={msg.id} message={msg} />
             ))}
 
-            {loading && (
-              <div className="flex items-center gap-2 text-sm text-gray-400">
-                <Loader2 className="h-4 w-4 animate-spin" />
-                Agent is thinking...
-              </div>
-            )}
+            {loading && <ThinkingBubble />}
           </>
         )}
       </div>
