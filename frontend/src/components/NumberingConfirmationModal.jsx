@@ -8,8 +8,7 @@ import {
   HiChevronDown,
   HiChevronUp,
 } from 'react-icons/hi'
-
-const FLASK_API_BASE_URL = import.meta.env.VITE_FLASK_API_BASE_URL || 'http://localhost:5001'
+import { FLASK_API_BASE_URL } from '../utils/flaskApiBase'
 
 /**
  * Modal to confirm auto-detected document numbering pattern and template name.

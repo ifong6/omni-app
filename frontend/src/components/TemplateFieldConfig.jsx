@@ -1,8 +1,7 @@
 import { Component, useState, useEffect, useRef, useCallback } from 'react'
 import { HiX, HiCog, HiCheck, HiExclamationCircle } from 'react-icons/hi'
 import { message } from 'antd'
-
-const FLASK_API_BASE_URL = import.meta.env.VITE_FLASK_API_BASE_URL || 'http://localhost:5001'
+import { FLASK_API_BASE_URL } from '../utils/flaskApiBase'
 
 const SOURCE_OPTIONS = [
   { value: 'user', label: 'User Input', color: 'bg-blue-100 text-blue-700' },

@@ -85,7 +85,8 @@ export const callAgentOrchestrator = async (message) => {
         message: successMessage,
         data: data.result,
         needsHumanFeedback: false,
-        quotationData: null // Orchestrator handles extraction internally now
+        quotationData: null, // Orchestrator handles extraction internally now
+        ui_action: data.ui_action || null,
       }
 
     } else if (data.status === 'interrupt') {

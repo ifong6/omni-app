@@ -3,6 +3,7 @@ import { useParams, useNavigate, useLocation } from 'react-router-dom'
 import { HiArrowLeft, HiDocumentText, HiDownload, HiRefresh, HiPencil, HiEye, HiSave, HiCheck } from 'react-icons/hi'
 import { saveDocument } from '../utils/documentStorage'
 import { useAuth } from '../auth/AuthContext'
+import { FLASK_API_BASE_URL } from '../utils/flaskApiBase'
 
 interface TemplateField {
   id: string
@@ -80,7 +81,7 @@ export default function UseTemplatePage() {
 
       try {
         setIsLoadingTemplate(true)
-        const response = await fetch(`http://localhost:5001/api/templates/${templateId}`)
+        const response = await fetch(`${FLASK_API_BASE_URL}/api/templates/${templateId}`)
         
         if (!response.ok) {
           throw new Error('Template not found')
@@ -194,7 +195,7 @@ export default function UseTemplatePage() {
 
       setProcessingStatus('Extracting data from PDF...')
       
-      const response = await fetch('http://localhost:5001/api/autofill', {
+      const response = await fetch(`${FLASK_API_BASE_URL}/api/autofill`, {
         method: 'POST',
         body: formData,
       })

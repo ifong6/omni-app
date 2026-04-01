@@ -2,6 +2,7 @@ import { useState, useCallback, useRef, useEffect } from 'react'
 import { useNavigate, useLocation } from 'react-router-dom'
 import { saveFile, loadAllFiles, deleteFile, clearAllFiles as clearStorage, saveConversionResult, getConversionResult } from '../../utils/fileStorage'
 import { useAuth } from '../../auth/AuthContext'
+import { FLASK_API_BASE_URL } from '../../utils/flaskApiBase'
 
 interface UploadedFile {
   id: string
@@ -65,8 +66,6 @@ interface ConversionResult {
   fileName: string
   fileId?: string
 }
-
-const FLASK_API_BASE_URL = (import.meta.env.VITE_FLASK_API_BASE_URL as string | undefined) || 'http://localhost:5001'
 
 async function getResponseErrorMessage(response: Response, fallbackMessage: string): Promise<string> {
   const contentType = response.headers.get('content-type') || ''

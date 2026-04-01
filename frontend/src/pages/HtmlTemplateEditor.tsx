@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react'
 import { useNavigate, useParams } from 'react-router-dom'
 import { HiArrowLeft, HiDocumentText } from 'react-icons/hi'
+import { FLASK_API_BASE_URL } from '../utils/flaskApiBase'
 
 interface TemplateField {
   id: string
@@ -43,7 +44,7 @@ export default function HtmlTemplateEditor() {
       try {
         setIsLoading(true)
         setError(null)
-        const response = await fetch(`http://localhost:5001/api/templates/${templateId}`)
+        const response = await fetch(`${FLASK_API_BASE_URL}/api/templates/${templateId}`)
         if (!response.ok) {
           const data = await response.json().catch(() => ({}))
           throw new Error(data.error || 'Failed to load template')

@@ -214,16 +214,47 @@ def detect_numbering_stage():
     try:
         temp_path = save_upload_to_temp(file)
 
-        # --- Quick extraction via LlamaParse (llama-cloud-services SDK) ---
-        from llama_cloud_services import LlamaParse
+        # --- Quick extraction via LlamaCloud parsing API ---
         from feature.document_template_parser.services.llama_pdf_parser import LlamaPDFParser
 
         api_key = os.environ.get("LLAMA_CLOUD_API_KEY")
         if not api_key:
             return jsonify({"error": "LLAMA_CLOUD_API_KEY is not configured"}), 500
 
-        client = LlamaParse(api_key=api_key, result_type="markdown")  # type: ignore[arg-type]
-        result = client.parse(str(temp_path))
+        parse_errors: List[str] = []
+        result: Any = None
+
+        # Prefer modern `llama_cloud` SDK (compatible with llama-cloud>=1.x).
+        try:
+            from llama_cloud import LlamaCloud
+
+            client = LlamaCloud(api_key=api_key)
+            with open(temp_path, "rb") as upload_file:
+                result = client.parsing.parse(
+                    tier="agentic",
+                    version="latest",
+                    upload_file=upload_file,
+                    expand=["markdown"],
+                )
+        except Exception as err:
+            parse_errors.append(f"llama_cloud parse failed: {err}")
+
+        # Backward-compatible fallback for environments that still use
+        # llama-cloud-services + older llama-cloud.
+        if result is None:
+            try:
+                from llama_cloud_services import LlamaParse
+
+                client = LlamaParse(api_key=api_key, result_type="markdown")  # type: ignore[arg-type]
+                result = client.parse(str(temp_path))
+            except Exception as err:
+                parse_errors.append(f"llama_cloud_services parse failed: {err}")
+
+        if result is None:
+            raise RuntimeError(
+                "Failed to initialize Llama parser SDK. "
+                + " | ".join(parse_errors)
+            )
 
         # Extract markdown from result
         parser = LlamaPDFParser()

@@ -1,6 +1,6 @@
 import { useState, useEffect, useMemo } from 'react'
+import { FLASK_API_BASE_URL } from '../utils/flaskApiBase'
 
-const FLASK_API_BASE_URL = import.meta.env.VITE_FLASK_API_BASE_URL || 'http://localhost:5001'
 const POLL_INTERVAL = 3000
 const MAX_POLLS = 200 // ~10 minutes
 

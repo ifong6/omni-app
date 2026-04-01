@@ -1,6 +1,7 @@
 import { useState, useRef, useCallback, useImperativeHandle, forwardRef } from "react";
-import { ArrowUp } from "lucide-react";
+import { ArrowUp, Mic, Square, Loader2 } from "lucide-react";
 import { useReconcileChatStore } from "../../state/reconcileChatSlice";
+import { useVoiceRecorder } from "../../../../hooks/useVoiceRecorder";
 import {
   ChatFileAttach,
   AttachedFileList,
@@ -23,8 +24,24 @@ export const ReconcileChatBar = forwardRef<ReconcileChatBarHandle, ReconcileChat
   const [input, setInput] = useState("");
   const [attachedFiles, setAttachedFiles] = useState<AttachedFile[]>([]);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
-  const { sendMessage, loading, toggleExpand, isExpanded, messages, pendingIntent, setPendingIntent } =
+  const { sendMessage, sendVoiceAudio, loading, toggleExpand, isExpanded, messages, pendingIntent, setPendingIntent } =
     useReconcileChatStore();
+
+  const handleVoiceRecorded = useCallback(
+    async (blob: Blob) => {
+      await sendVoiceAudio(blob);
+    },
+    [sendVoiceAudio]
+  );
+
+  const {
+    isRecording,
+    isProcessing,
+    elapsedSeconds,
+    error: voiceError,
+    startRecording,
+    stopRecording,
+  } = useVoiceRecorder(handleVoiceRecorded);
 
   useImperativeHandle(ref, () => ({
     focus: () => textareaRef.current?.focus(),
@@ -41,7 +58,6 @@ export const ReconcileChatBar = forwardRef<ReconcileChatBarHandle, ReconcileChat
 
   const handleSend = () => {
     if (!canSend) return;
-    // TODO: pass attachedFiles to sendMessage when backend supports it
     sendMessage(input.trim());
     setInput("");
     setAttachedFiles([]);
@@ -58,6 +74,9 @@ export const ReconcileChatBar = forwardRef<ReconcileChatBarHandle, ReconcileChat
       handleSend();
     }
   };
+
+  const formatTime = (s: number) =>
+    `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
 
   const isHome = variant === "home";
 
@@ -99,11 +118,48 @@ export const ReconcileChatBar = forwardRef<ReconcileChatBarHandle, ReconcileChat
               autoResize();
             }}
             onKeyDown={handleKeyDown}
-            disabled={loading}
+            disabled={loading || isRecording}
             rows={isHome ? 2 : 1}
             placeholder={placeholder}
             className={`w-full resize-none bg-transparent text-gray-900 outline-none placeholder:text-gray-400 disabled:cursor-not-allowed disabled:opacity-50 ${isHome ? "text-base min-h-[56px]" : "text-sm min-h-[24px]"}`}
           />
+
+          {/* Voice recording overlay */}
+          {isRecording && (
+            <div className="flex items-center gap-3 px-1 py-2">
+              <span className="relative flex h-3 w-3">
+                <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75" />
+                <span className="relative inline-flex rounded-full h-3 w-3 bg-red-500" />
+              </span>
+              <span className="text-sm text-gray-600">Recording...</span>
+              <span className="text-sm font-mono text-gray-400">
+                {formatTime(elapsedSeconds)}
+              </span>
+              <button
+                type="button"
+                onClick={stopRecording}
+                className="ml-auto flex h-8 w-8 items-center justify-center rounded-lg bg-red-100 text-red-600 hover:bg-red-200 transition-colors"
+                aria-label="Stop recording"
+              >
+                <Square className="h-3.5 w-3.5" fill="currentColor" />
+              </button>
+            </div>
+          )}
+
+          {/* Voice processing indicator */}
+          {isProcessing && (
+            <div className="flex items-center gap-2 px-1 py-2">
+              <Loader2 className="h-4 w-4 animate-spin text-gray-400" />
+              <span className="text-sm text-gray-500">Transcribing...</span>
+            </div>
+          )}
+
+          {/* Voice error */}
+          {voiceError && !isRecording && !isProcessing && (
+            <div className="px-1 py-1">
+              <span className="text-xs text-red-500">{voiceError}</span>
+            </div>
+          )}
 
           {/* Bottom toolbar */}
           <div className="flex items-center justify-between mt-2">
@@ -134,21 +190,34 @@ export const ReconcileChatBar = forwardRef<ReconcileChatBarHandle, ReconcileChat
             </div>
 
             <div className="flex items-center gap-1.5">
-              <button
-                type="button"
-                onClick={handleSend}
-                disabled={!canSend}
-                className={`flex items-center justify-center rounded-full shadow-sm transition-colors ${
-                  isHome ? "h-10 w-10" : "h-9 w-9"
-                } ${
-                  canSend
-                    ? "bg-emerald-400 text-white hover:bg-emerald-500"
-                    : "bg-gray-100 text-gray-400 cursor-not-allowed"
-                }`}
-                aria-label="Send message"
-              >
-                <ArrowUp className={isHome ? "h-5 w-5" : "h-4 w-4"} strokeWidth={2.5} />
-              </button>
+              {canSend ? (
+                <button
+                  type="button"
+                  onClick={handleSend}
+                  className={`flex items-center justify-center rounded-full shadow-sm transition-colors ${
+                    isHome ? "h-10 w-10" : "h-9 w-9"
+                  } bg-emerald-400 text-white hover:bg-emerald-500`}
+                  aria-label="Send message"
+                >
+                  <ArrowUp className={isHome ? "h-5 w-5" : "h-4 w-4"} strokeWidth={2.5} />
+                </button>
+              ) : (
+                <button
+                  type="button"
+                  onClick={startRecording}
+                  disabled={loading || isRecording || isProcessing}
+                  className={`flex items-center justify-center rounded-full shadow-sm transition-colors ${
+                    isHome ? "h-10 w-10" : "h-9 w-9"
+                  } ${
+                    loading || isRecording || isProcessing
+                      ? "bg-gray-100 text-gray-400 cursor-not-allowed"
+                      : "bg-emerald-400 text-white hover:bg-emerald-500"
+                  }`}
+                  aria-label="Start voice input"
+                >
+                  <Mic className={isHome ? "h-5 w-5" : "h-4 w-4"} strokeWidth={2.5} />
+                </button>
+              )}
             </div>
           </div>
         </div>

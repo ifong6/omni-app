@@ -1,8 +1,16 @@
-import { useEffect, useRef, useState } from "react";
-import { Loader2, X, MoreHorizontal, Send } from "lucide-react";
+import { useEffect, useRef, useState, useCallback } from "react";
+import { useNavigate } from "react-router-dom";
+import { Loader2, X, MoreHorizontal, Send, Mic, Square } from "lucide-react";
 import { useReconcileChatStore } from "../../state/reconcileChatSlice";
+import { useVoiceRecorder } from "../../../../hooks/useVoiceRecorder";
 import { ChatMessageBubble } from "./ChatMessageBubble";
 import { ResizeHandle } from "./ResizeHandle";
+import { ThinkingBubble } from "./ThinkingBubble";
+import {
+  ChatFileAttach,
+  AttachedFileList,
+  type AttachedFile,
+} from "../../../../components/ChatFileAttach/ChatFileAttach";
 
 export function ReconcileChatPanel() {
   const {
@@ -15,8 +23,93 @@ export function ReconcileChatPanel() {
     setPanelWidth,
     toggleExpand,
     sendMessage,
+    sendVoiceAudio,
+    pendingUiAction,
+    clearPendingUiAction,
   } = useReconcileChatStore();
   const [draft, setDraft] = useState("");
+  const [attachedFiles, setAttachedFiles] = useState<AttachedFile[]>([]);
+  const [isDragOver, setIsDragOver] = useState(false);
+  const dragCounter = useRef(0);
+
+  const MAX_FILES = 5;
+  const MAX_SIZE_MB = 10;
+  const IMAGE_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp"];
+
+  const addDroppedFiles = useCallback(
+    (fileList: FileList | null) => {
+      if (!fileList || fileList.length === 0) return;
+      const maxBytes = MAX_SIZE_MB * 1024 * 1024;
+      const remaining = MAX_FILES - attachedFiles.length;
+      if (remaining <= 0) return;
+
+      const newFiles: AttachedFile[] = [];
+      for (const file of Array.from(fileList).slice(0, remaining)) {
+        if (file.size > maxBytes) continue;
+        const attached: AttachedFile = {
+          id: `${file.name}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+          file,
+        };
+        if (IMAGE_TYPES.includes(file.type)) {
+          attached.preview = URL.createObjectURL(file);
+        }
+        newFiles.push(attached);
+      }
+      if (newFiles.length > 0) {
+        setAttachedFiles((prev) => [...prev, ...newFiles]);
+      }
+    },
+    [attachedFiles.length]
+  );
+
+  const handlePanelDragEnter = useCallback((e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    dragCounter.current++;
+    setIsDragOver(true);
+  }, []);
+
+  const handlePanelDragLeave = useCallback((e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    dragCounter.current--;
+    if (dragCounter.current === 0) setIsDragOver(false);
+  }, []);
+
+  const handlePanelDragOver = useCallback((e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+  }, []);
+
+  const handlePanelDrop = useCallback(
+    (e: React.DragEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      setIsDragOver(false);
+      dragCounter.current = 0;
+      addDroppedFiles(e.dataTransfer.files);
+    },
+    [addDroppedFiles]
+  );
+
+  const handleVoiceRecorded = useCallback(
+    async (blob: Blob) => {
+      await sendVoiceAudio(blob);
+    },
+    [sendVoiceAudio]
+  );
+
+  const {
+    isRecording,
+    isProcessing,
+    elapsedSeconds,
+    error: voiceError,
+    startRecording,
+    stopRecording,
+  } = useVoiceRecorder(handleVoiceRecorded);
+
+  const formatTime = (s: number) =>
+    `${Math.floor(s / 60)}:${String(s % 60).padStart(2, "0")}`;
   const panelRef = useRef<HTMLDivElement>(null);
   const scrollRef = useRef<HTMLDivElement>(null);
 
@@ -26,6 +119,15 @@ export function ReconcileChatPanel() {
       scrollRef.current.scrollTop = scrollRef.current.scrollHeight;
     }
   }, [messages, loading]);
+
+  const navigate = useNavigate();
+
+  useEffect(() => {
+    if (pendingUiAction) {
+      navigate(pendingUiAction.path, { state: pendingUiAction.state });
+      clearPendingUiAction();
+    }
+  }, [pendingUiAction, navigate, clearPendingUiAction]);
 
   if (!isExpanded) return null;
   const showEmpty = messages.length === 0;
@@ -40,7 +142,18 @@ export function ReconcileChatPanel() {
       ref={panelRef}
       style={{ height: panelHeight, flex: 1 }}
       className="relative flex flex-col bg-white"
+      onDragEnter={handlePanelDragEnter}
+      onDragLeave={handlePanelDragLeave}
+      onDragOver={handlePanelDragOver}
+      onDrop={handlePanelDrop}
     >
+      {/* Full-panel drag overlay */}
+      {isDragOver && (
+        <div className="absolute inset-0 z-50 flex items-center justify-center rounded-lg border-2 border-dashed border-blue-400 bg-blue-50/80 pointer-events-none">
+          <span className="text-sm font-medium text-blue-600">Drop files here</span>
+        </div>
+      )}
+
       {/* Left edge drag handle for width */}
       <div
         onMouseDown={(e) => {
@@ -122,49 +235,117 @@ export function ReconcileChatPanel() {
               <ChatMessageBubble key={msg.id} message={msg} />
             ))}
 
-            {loading && (
-              <div className="flex items-center gap-2 text-sm text-gray-400">
-                <Loader2 className="h-4 w-4 animate-spin" />
-                Agent is thinking...
-              </div>
-            )}
+            {loading && <ThinkingBubble />}
           </>
         )}
       </div>
 
       {/* Input bar */}
-      <div className="border-t border-gray-200 bg-white px-3 py-2 flex items-center gap-2">
-        <input
-          type="text"
-          value={draft}
-          onChange={(e) => setDraft(e.target.value)}
-          onKeyDown={(e) => {
-            if (e.key === "Enter" && !e.shiftKey) {
-              e.preventDefault();
-              if (!loading && draft.trim()) {
-                sendMessage(draft.trim());
-                setDraft("");
-              }
-            }
+      <div className="border-t border-gray-200 bg-white px-3 py-2 space-y-1">
+        {/* Attached files preview */}
+        <AttachedFileList
+          files={attachedFiles}
+          onRemove={(id) => {
+            const target = attachedFiles.find((f) => f.id === id);
+            if (target?.preview) URL.revokeObjectURL(target.preview);
+            setAttachedFiles((prev) => prev.filter((f) => f.id !== id));
           }}
-          placeholder="Ask Omni-Agent..."
-          className="flex-1 text-sm text-black px-3 py-2 rounded-md border border-gray-200 focus:outline-none focus:ring-2 focus:ring-indigo-100 focus:border-indigo-300"
-          disabled={loading}
         />
-        <button
-          onClick={() => {
-            if (!loading && draft.trim()) {
-              sendMessage(draft.trim());
-              setDraft("");
-            }
-          }}
-          disabled={loading || !draft.trim()}
-          className="h-9 w-9 flex items-center justify-center rounded-lg bg-indigo-500 text-white disabled:bg-gray-200 disabled:text-gray-400 transition-colors"
-          aria-label="Send"
-        >
-          {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
-        </button>
+
+        {/* Voice recording overlay */}
+        {isRecording && (
+          <div className="flex items-center gap-3 px-1 py-1.5">
+            <span className="relative flex h-2.5 w-2.5">
+              <span className="animate-ping absolute inline-flex h-full w-full rounded-full bg-red-400 opacity-75" />
+              <span className="relative inline-flex rounded-full h-2.5 w-2.5 bg-red-500" />
+            </span>
+            <span className="text-xs text-gray-600">Recording...</span>
+            <span className="text-xs font-mono text-gray-400">
+              {formatTime(elapsedSeconds)}
+            </span>
+            <button
+              type="button"
+              onClick={stopRecording}
+              className="ml-auto flex h-7 w-7 items-center justify-center rounded-lg bg-red-100 text-red-600 hover:bg-red-200 transition-colors"
+              aria-label="Stop recording"
+            >
+              <Square className="h-3 w-3" fill="currentColor" />
+            </button>
+          </div>
+        )}
+
+        {/* Voice processing indicator */}
+        {isProcessing && (
+          <div className="flex items-center gap-2 px-1 py-1.5">
+            <Loader2 className="h-3.5 w-3.5 animate-spin text-gray-400" />
+            <span className="text-xs text-gray-500">Transcribing...</span>
+          </div>
+        )}
+
+        {/* Voice error */}
+        {voiceError && !isRecording && !isProcessing && (
+          <div className="px-1 py-0.5">
+            <span className="text-xs text-red-500">{voiceError}</span>
+          </div>
+        )}
+
+        <div className="flex items-center gap-2">
+          <ChatFileAttach
+            files={attachedFiles}
+            onFilesChange={setAttachedFiles}
+            disabled={loading || isRecording}
+          />
+          <input
+            type="text"
+            value={draft}
+            onChange={(e) => setDraft(e.target.value)}
+            onKeyDown={(e) => {
+              if (e.key === "Enter" && !e.shiftKey) {
+                e.preventDefault();
+                if (!loading && draft.trim()) {
+                  sendMessage(draft.trim());
+                  setDraft("");
+                  setAttachedFiles([]);
+                }
+              }
+            }}
+            placeholder="Ask Omni-Agent..."
+            className="flex-1 text-sm text-black px-3 py-2 rounded-md border border-gray-200 focus:outline-none focus:ring-2 focus:ring-indigo-100 focus:border-indigo-300"
+            disabled={loading || isRecording}
+          />
+          {draft.trim() ? (
+            <button
+              onClick={() => {
+                if (!loading && draft.trim()) {
+                  sendMessage(draft.trim());
+                  setDraft("");
+                  setAttachedFiles([]);
+                }
+              }}
+              disabled={loading}
+              className="h-9 w-9 flex items-center justify-center rounded-lg bg-indigo-500 text-white disabled:bg-gray-200 disabled:text-gray-400 transition-colors"
+              aria-label="Send"
+            >
+              {loading ? <Loader2 className="h-4 w-4 animate-spin" /> : <Send className="h-4 w-4" />}
+            </button>
+          ) : (
+            <button
+              type="button"
+              onClick={startRecording}
+              disabled={loading || isRecording || isProcessing}
+              className={`h-9 w-9 flex items-center justify-center rounded-lg transition-colors ${
+                loading || isRecording || isProcessing
+                  ? "bg-gray-200 text-gray-400 cursor-not-allowed"
+                  : "bg-indigo-500 text-white hover:bg-indigo-600"
+              }`}
+              aria-label="Start voice input"
+            >
+              <Mic className="h-4 w-4" />
+            </button>
+          )}
+        </div>
       </div>
+
     </div>
   );
 }

@@ -3,8 +3,7 @@ import SignatureLayoutEditor from './SignatureLayoutEditor'
 import JsxPreview from './JsxPreview'
 import PipelineStatusBar from './PipelineStatusBar'
 import { useTemplateJob } from '../hooks/useTemplateJob'
-
-const FLASK_API_BASE_URL = import.meta.env.VITE_FLASK_API_BASE_URL || 'http://localhost:5001'
+import { FLASK_API_BASE_URL } from '../utils/flaskApiBase'
 
 /** Extract default values from a props schema for JsxPreview rendering. */
 function extractDefaults(schema) {

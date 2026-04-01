@@ -1,11 +1,16 @@
 import { Bot, User } from "lucide-react";
 import type { ChatMessage } from "../../types";
+import { ConfirmationBubble } from "./ConfirmationBubble";
 
 interface ChatMessageBubbleProps {
   message: ChatMessage;
 }
 
 export function ChatMessageBubble({ message }: ChatMessageBubbleProps) {
+  if (message.role === "confirmation") {
+    return <ConfirmationBubble message={message} />;
+  }
+
   const isUser = message.role === "user";
 
   return (
@@ -27,7 +32,6 @@ export function ChatMessageBubble({ message }: ChatMessageBubbleProps) {
             : "bg-gray-100 text-gray-800"
         }`}
       >
-        {/* Render agent messages with basic line-break support; upgrade to full markdown later */}
         {message.content.split("\n").map((line, i) => (
           <p key={i} className={i > 0 ? "mt-1" : ""}>
             {line}

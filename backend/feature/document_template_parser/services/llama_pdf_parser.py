@@ -24,11 +24,10 @@ logger = logging.getLogger(__name__)
 IMAGE_EXTENSIONS = {".jpg", ".jpeg", ".png", ".gif", ".webp", ".svg"}
 
 try:
-    from llama_cloud_services import LlamaParse, LlamaExtract
+    from llama_cloud import LlamaCloud
     LLAMACLOUD_AVAILABLE = True
 except ImportError:
-    LlamaParse = None
-    LlamaExtract = None
+    LlamaCloud = None
     LLAMACLOUD_AVAILABLE = False
 
 class LlamaPDFParser(IPDFParser):

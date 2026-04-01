@@ -1,7 +1,6 @@
 import { useState, useRef, useCallback, useEffect } from 'react'
 import JsxPreview from './JsxPreview'
-
-const FLASK_API_BASE_URL = import.meta.env.VITE_FLASK_API_BASE_URL || 'http://localhost:5001'
+import { FLASK_API_BASE_URL } from '../utils/flaskApiBase'
 
 // ── Editable text kinds (used across components) ─────────────────────
 const EDITABLE_KINDS = new Set(['label', 'name_line', 'date_line', 'contact_bar'])

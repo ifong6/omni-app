@@ -1,6 +1,7 @@
 import { create } from "zustand";
-import type { ChatMessage } from "../types";
+import type { ChatMessage, AttachedFile, UiAction } from "../types";
 import { callAgentOrchestrator, callFinanceDirect } from "../../../services/agentOrchestratorService";
+import { callVoiceAgentAudioTurn } from "../../../services/voiceAgentService";
 
 interface ReconcileChatState {
   messages: ChatMessage[];
@@ -9,12 +10,19 @@ interface ReconcileChatState {
   panelWidth: number;
   loading: boolean;
   pendingIntent: string | null;
+  pendingUiAction: UiAction | null;
 
   sendMessage: (text: string) => Promise<void>;
+  sendVoiceAudio: (audioBlob: Blob) => Promise<void>;
   toggleExpand: () => void;
   setPanelHeight: (h: number) => void;
   setPanelWidth: (w: number) => void;
   setPendingIntent: (intent: string | null) => void;
+  clearPendingUiAction: () => void;
+  confirmAction: (messageId: string) => void;
+  cancelAction: (messageId: string) => void;
+  attachFilesToConfirmation: (messageId: string, files: AttachedFile[]) => void;
+  removeFileFromConfirmation: (messageId: string, fileId: string) => void;
 }
 
 const DEFAULT_PANEL_HEIGHT = Math.round(window.innerHeight * 0.4); // ~40vh
@@ -35,8 +43,71 @@ export const useReconcileChatStore = create<ReconcileChatState>(
     panelWidth: DEFAULT_PANEL_WIDTH,
     loading: false,
     pendingIntent: null,
+    pendingUiAction: null,
 
     setPendingIntent: (intent) => set({ pendingIntent: intent }),
+    clearPendingUiAction: () => set({ pendingUiAction: null }),
+
+    confirmAction: (messageId) => {
+      const messages = get().messages.map((msg) =>
+        msg.id === messageId
+          ? { ...msg, confirmationStatus: "confirmed" as const }
+          : msg
+      );
+      const confirmed = messages.find((m) => m.id === messageId);
+      const followUp: ChatMessage = {
+        id: `msg-${++_msgCounter}`,
+        role: "agent",
+        content: confirmed?.attachedFiles?.length
+          ? `Confirmed. Proceeding with ${confirmed.attachedFiles.length} file(s) attached.`
+          : "Confirmed. Proceeding now.",
+        timestamp: Date.now(),
+      };
+      set({
+        messages: [...messages, followUp],
+        pendingUiAction: confirmed?.uiAction || null,
+      });
+    },
+
+    cancelAction: (messageId) => {
+      const messages = get().messages.map((msg) =>
+        msg.id === messageId
+          ? { ...msg, confirmationStatus: "cancelled" as const, attachedFiles: [] }
+          : msg
+      );
+      const followUp: ChatMessage = {
+        id: `msg-${++_msgCounter}`,
+        role: "agent",
+        content: "No problem, let me know if you need anything else.",
+        timestamp: Date.now(),
+      };
+      set({ messages: [...messages, followUp] });
+    },
+
+    attachFilesToConfirmation: (messageId, files) => {
+      set({
+        messages: get().messages.map((msg) =>
+          msg.id === messageId
+            ? { ...msg, attachedFiles: [...(msg.attachedFiles || []), ...files] }
+            : msg
+        ),
+      });
+    },
+
+    removeFileFromConfirmation: (messageId, fileId) => {
+      set({
+        messages: get().messages.map((msg) =>
+          msg.id === messageId
+            ? {
+                ...msg,
+                attachedFiles: (msg.attachedFiles || []).filter(
+                  (f) => f.id !== fileId
+                ),
+              }
+            : msg
+        ),
+      });
+    },
 
     sendMessage: async (text) => {
       const userMsg: ChatMessage = {
@@ -66,8 +137,22 @@ export const useReconcileChatStore = create<ReconcileChatState>(
           timestamp: Date.now(),
         };
 
+        const updatedMessages = [...get().messages, agentMsg];
+
+        if (response.ui_action) {
+          updatedMessages.push({
+            id: `msg-${++_msgCounter}`,
+            role: "confirmation",
+            content: agentMsg.content,
+            timestamp: Date.now(),
+            confirmationStatus: "pending",
+            uiAction: response.ui_action,
+            attachedFiles: [],
+          });
+        }
+
         set({
-          messages: [...get().messages, agentMsg],
+          messages: updatedMessages,
           loading: false,
         });
       } catch (error: any) {
@@ -85,6 +170,102 @@ export const useReconcileChatStore = create<ReconcileChatState>(
         if (intent) {
           set({ pendingIntent: null });
         }
+      }
+    },
+
+    sendVoiceAudio: async (audioBlob) => {
+      set({
+        loading: true,
+        isExpanded: true,
+      });
+
+      try {
+        const response = await callVoiceAgentAudioTurn(audioBlob);
+        const nextMessages = [...get().messages];
+        const transcript = (response.transcript || "").trim();
+        const message = (response.message || "").trim();
+
+        if (!transcript && !message) {
+          set({ loading: false });
+          return;
+        }
+
+        if (transcript) {
+          nextMessages.push({
+            id: `msg-${++_msgCounter}`,
+            role: "user",
+            content: transcript,
+            timestamp: Date.now(),
+          });
+        }
+
+        if (message) {
+          nextMessages.push({
+            id: `msg-${++_msgCounter}`,
+            role: "agent",
+            content: message,
+            timestamp: Date.now(),
+          });
+        }
+
+        // Handle voice confirm/cancel on the most recent pending confirmation
+        if (response.voice_confirm || response.voice_cancel) {
+          const pendingIdx = nextMessages.findLastIndex(
+            (m) => m.role === "confirmation" && m.confirmationStatus === "pending"
+          );
+          if (pendingIdx !== -1) {
+            const pending = nextMessages[pendingIdx];
+            if (response.voice_confirm) {
+              nextMessages[pendingIdx] = { ...pending, confirmationStatus: "confirmed" as const };
+              nextMessages.push({
+                id: `msg-${++_msgCounter}`,
+                role: "agent",
+                content: "Confirmed. Proceeding now.",
+                timestamp: Date.now(),
+              });
+              set({ messages: nextMessages, loading: false, pendingUiAction: pending.uiAction || null });
+              return;
+            } else {
+              nextMessages[pendingIdx] = { ...pending, confirmationStatus: "cancelled" as const, attachedFiles: [] };
+              nextMessages.push({
+                id: `msg-${++_msgCounter}`,
+                role: "agent",
+                content: "No problem, let me know if you need anything else.",
+                timestamp: Date.now(),
+              });
+              set({ messages: nextMessages, loading: false });
+              return;
+            }
+          }
+        }
+
+        if (response.ui_action) {
+          nextMessages.push({
+            id: `msg-${++_msgCounter}`,
+            role: "confirmation",
+            content: response.message || "Would you like to proceed?",
+            timestamp: Date.now(),
+            confirmationStatus: "pending",
+            uiAction: response.ui_action,
+            attachedFiles: [],
+          });
+        }
+
+        set({
+          messages: nextMessages,
+          loading: false,
+        });
+      } catch (error: any) {
+        const errorMsg: ChatMessage = {
+          id: `msg-${++_msgCounter}`,
+          role: "agent",
+          content: `Error: ${error.message || "Failed to communicate with voice agent"}`,
+          timestamp: Date.now(),
+        };
+        set({
+          messages: [...get().messages, errorMsg],
+          loading: false,
+        });
       }
     },
 
