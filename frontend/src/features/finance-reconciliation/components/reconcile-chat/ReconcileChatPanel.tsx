@@ -6,6 +6,11 @@ import { useVoiceRecorder } from "../../../../hooks/useVoiceRecorder";
 import { ChatMessageBubble } from "./ChatMessageBubble";
 import { ResizeHandle } from "./ResizeHandle";
 import { ThinkingBubble } from "./ThinkingBubble";
+import {
+  ChatFileAttach,
+  AttachedFileList,
+  type AttachedFile,
+} from "../../../../components/ChatFileAttach/ChatFileAttach";
 
 export function ReconcileChatPanel() {
   const {
@@ -23,6 +28,69 @@ export function ReconcileChatPanel() {
     clearPendingUiAction,
   } = useReconcileChatStore();
   const [draft, setDraft] = useState("");
+  const [attachedFiles, setAttachedFiles] = useState<AttachedFile[]>([]);
+  const [isDragOver, setIsDragOver] = useState(false);
+  const dragCounter = useRef(0);
+
+  const MAX_FILES = 5;
+  const MAX_SIZE_MB = 10;
+  const IMAGE_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp"];
+
+  const addDroppedFiles = useCallback(
+    (fileList: FileList | null) => {
+      if (!fileList || fileList.length === 0) return;
+      const maxBytes = MAX_SIZE_MB * 1024 * 1024;
+      const remaining = MAX_FILES - attachedFiles.length;
+      if (remaining <= 0) return;
+
+      const newFiles: AttachedFile[] = [];
+      for (const file of Array.from(fileList).slice(0, remaining)) {
+        if (file.size > maxBytes) continue;
+        const attached: AttachedFile = {
+          id: `${file.name}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+          file,
+        };
+        if (IMAGE_TYPES.includes(file.type)) {
+          attached.preview = URL.createObjectURL(file);
+        }
+        newFiles.push(attached);
+      }
+      if (newFiles.length > 0) {
+        setAttachedFiles((prev) => [...prev, ...newFiles]);
+      }
+    },
+    [attachedFiles.length]
+  );
+
+  const handlePanelDragEnter = useCallback((e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    dragCounter.current++;
+    setIsDragOver(true);
+  }, []);
+
+  const handlePanelDragLeave = useCallback((e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+    dragCounter.current--;
+    if (dragCounter.current === 0) setIsDragOver(false);
+  }, []);
+
+  const handlePanelDragOver = useCallback((e: React.DragEvent) => {
+    e.preventDefault();
+    e.stopPropagation();
+  }, []);
+
+  const handlePanelDrop = useCallback(
+    (e: React.DragEvent) => {
+      e.preventDefault();
+      e.stopPropagation();
+      setIsDragOver(false);
+      dragCounter.current = 0;
+      addDroppedFiles(e.dataTransfer.files);
+    },
+    [addDroppedFiles]
+  );
 
   const handleVoiceRecorded = useCallback(
     async (blob: Blob) => {
@@ -74,7 +142,18 @@ export function ReconcileChatPanel() {
       ref={panelRef}
       style={{ height: panelHeight, flex: 1 }}
       className="relative flex flex-col bg-white"
+      onDragEnter={handlePanelDragEnter}
+      onDragLeave={handlePanelDragLeave}
+      onDragOver={handlePanelDragOver}
+      onDrop={handlePanelDrop}
     >
+      {/* Full-panel drag overlay */}
+      {isDragOver && (
+        <div className="absolute inset-0 z-50 flex items-center justify-center rounded-lg border-2 border-dashed border-blue-400 bg-blue-50/80 pointer-events-none">
+          <span className="text-sm font-medium text-blue-600">Drop files here</span>
+        </div>
+      )}
+
       {/* Left edge drag handle for width */}
       <div
         onMouseDown={(e) => {
@@ -163,6 +242,16 @@ export function ReconcileChatPanel() {
 
       {/* Input bar */}
       <div className="border-t border-gray-200 bg-white px-3 py-2 space-y-1">
+        {/* Attached files preview */}
+        <AttachedFileList
+          files={attachedFiles}
+          onRemove={(id) => {
+            const target = attachedFiles.find((f) => f.id === id);
+            if (target?.preview) URL.revokeObjectURL(target.preview);
+            setAttachedFiles((prev) => prev.filter((f) => f.id !== id));
+          }}
+        />
+
         {/* Voice recording overlay */}
         {isRecording && (
           <div className="flex items-center gap-3 px-1 py-1.5">
@@ -201,6 +290,11 @@ export function ReconcileChatPanel() {
         )}
 
         <div className="flex items-center gap-2">
+          <ChatFileAttach
+            files={attachedFiles}
+            onFilesChange={setAttachedFiles}
+            disabled={loading || isRecording}
+          />
           <input
             type="text"
             value={draft}
@@ -211,6 +305,7 @@ export function ReconcileChatPanel() {
                 if (!loading && draft.trim()) {
                   sendMessage(draft.trim());
                   setDraft("");
+                  setAttachedFiles([]);
                 }
               }
             }}
@@ -224,6 +319,7 @@ export function ReconcileChatPanel() {
                 if (!loading && draft.trim()) {
                   sendMessage(draft.trim());
                   setDraft("");
+                  setAttachedFiles([]);
                 }
               }}
               disabled={loading}
