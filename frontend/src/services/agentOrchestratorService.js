@@ -87,6 +87,7 @@ export const callAgentOrchestrator = async (message) => {
         needsHumanFeedback: false,
         quotationData: null, // Orchestrator handles extraction internally now
         ui_action: data.ui_action || null,
+        attached_document: data.attached_document || null,
       }
 
     } else if (data.status === 'interrupt') {
@@ -189,7 +190,8 @@ export const callFinanceDirect = async (message, intent) => {
         message: successMessage,
         data: data.result,
         needsHumanFeedback: false,
-        quotationData: null
+        quotationData: null,
+        attached_document: data.attached_document || null,
       }
 
     } else if (data.status === 'interrupt') {

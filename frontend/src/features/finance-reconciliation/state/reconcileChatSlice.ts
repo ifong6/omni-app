@@ -2,6 +2,7 @@ import { create } from "zustand";
 import type { ChatMessage, AttachedFile, UiAction } from "../types";
 import { callAgentOrchestrator, callFinanceDirect } from "../../../services/agentOrchestratorService";
 import { callVoiceAgentAudioTurn } from "../../../services/voiceAgentService";
+import { useActiveTemplateStore } from "../../../state/activeTemplateStore";
 
 interface ReconcileChatState {
   messages: ChatMessage[];
@@ -136,6 +137,24 @@ export const useReconcileChatStore = create<ReconcileChatState>(
           content: typeof response.message === 'string' ? response.message : JSON.stringify(response.message),
           timestamp: Date.now(),
         };
+
+        // Handle attached document → open preview panel
+        if (response.attached_document) {
+          const doc = response.attached_document;
+          agentMsg.attachedDocument = {
+            id: doc.id,
+            name: doc.name,
+            jsxCode: doc.jsx_code,
+            docType: doc.doc_type,
+          };
+          useActiveTemplateStore.getState().addChatDocument({
+            id: doc.id,
+            name: doc.name,
+            jsxCode: doc.jsx_code,
+            docType: doc.doc_type,
+            timestamp: Date.now(),
+          });
+        }
 
         const updatedMessages = [...get().messages, agentMsg];
 
