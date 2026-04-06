@@ -23,15 +23,14 @@ const MainLayout = () => {
   const showPanel = isExpanded && hasConversation   // panel can show even on routes where bar is hidden
   const showBottomBar = showChat && !showPanel
 
-  // Template preview panel (right side, independent of chat)
+  // Template preview panel — now coexists with chat panel
   const { isPanelOpen: isTemplatePanelOpen, panelWidth: templatePanelWidth } = useActiveTemplateStore()
-  const showTemplatePanel = isTemplatePanelOpen && !showPanel  // chat panel takes priority
+  const showTemplatePanel = isTemplatePanelOpen
 
-  const rightOffset = showPanel
-    ? panelWidth + PANEL_GAP
-    : showTemplatePanel
-      ? templatePanelWidth + PANEL_GAP
-      : 0
+  // Calculate total right offset — both panels can be visible simultaneously
+  const templateOffset = showTemplatePanel ? templatePanelWidth + PANEL_GAP : 0
+  const chatOffset = showPanel ? panelWidth + PANEL_GAP : 0
+  const rightOffset = templateOffset + chatOffset
 
   return (
     <div className="flex h-screen overflow-hidden bg-[#F5F5F7]">
@@ -78,7 +77,7 @@ const MainLayout = () => {
             style={{
               top: '0px',
               bottom: '0px',
-              right: '0px',
+              right: showPanel ? `${panelWidth}px` : '0px',
               width: `${templatePanelWidth}px`,
               maxWidth: '94vw',
               display: 'flex',
