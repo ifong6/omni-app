@@ -17,7 +17,6 @@ class JobStatusResponse(BaseModel):
     pixel_match_score: float = Field(default=0.0, alias="ssim_score")  # Backward compatibility
     pixel_diff_pct: float = 0.0
     error: Optional[str | Dict[str, Any]] = None  # Can be structured error dict
-    layout_editor_ready: bool = False
 
     class Config:
         populate_by_name = True  # Allow both pixel_match_score and ssim_score

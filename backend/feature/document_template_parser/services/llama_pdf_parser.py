@@ -305,7 +305,7 @@ class LlamaPDFParser(IPDFParser):
         ],
     }
 
-    def _classify_doc_type(self, md_text: str) -> str:
+    def _classify_doc_type(self, md_text: str, scan_chars: Optional[int] = None) -> str:
         """
         Determine the document type by scanning the first portion of the
         extracted markdown for known title keywords.
@@ -313,8 +313,14 @@ class LlamaPDFParser(IPDFParser):
         Checks invoice / purchase / receipt first because they are
         more specific; quotation is checked last as the broadest match.
         Falls back to DEFAULT_DOC_TYPE if nothing matches.
+
+        Args:
+            scan_chars: Override how many chars to scan. When None, uses
+                        DOC_TYPE_SCAN_CHARS (600). Pass len(md_text) to
+                        scan the full content (useful for small XLSX files).
         """
-        head = md_text[:DOC_TYPE_SCAN_CHARS]
+        limit = scan_chars if scan_chars is not None else DOC_TYPE_SCAN_CHARS
+        head = md_text[:limit]
 
         for doc_type in DOC_TYPE_PRIORITY:
             for pattern in self._DOC_TYPE_PATTERNS[doc_type]:
