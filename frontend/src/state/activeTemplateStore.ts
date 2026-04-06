@@ -16,6 +16,14 @@ interface LayoutDelta {
   dy: number;
 }
 
+export interface ChatDocument {
+  id: string;
+  name: string;
+  jsxCode: string;
+  docType: string;
+  timestamp: number;
+}
+
 interface ActiveTemplateState {
   /** The single globally-active template (null = none selected) */
   template: ActiveTemplate | null;
@@ -27,6 +35,12 @@ interface ActiveTemplateState {
   panelWidth: number;
   /** Per-element layout adjustments (data-layout-id → delta) */
   layoutAdjustments: Record<string, LayoutDelta>;
+  /** Chat-generated documents */
+  chatDocuments: ChatDocument[];
+  /** Currently active chat document ID */
+  activeChatDocId: string | null;
+  /** Which source is actively shown in the panel: library template or chat doc */
+  activeSource: 'library' | 'chat';
 
   setTemplate: (t: ActiveTemplate | null) => void;
   clearTemplate: () => void;
@@ -37,6 +51,10 @@ interface ActiveTemplateState {
   setPanelWidth: (w: number) => void;
   setLayoutAdjustment: (id: string, dx: number, dy: number) => void;
   resetLayoutAdjustments: () => void;
+  addChatDocument: (doc: ChatDocument) => void;
+  removeChatDocument: (id: string) => void;
+  setActiveChatDoc: (id: string) => void;
+  setActiveSource: (source: 'library' | 'chat') => void;
 }
 
 export const useActiveTemplateStore = create<ActiveTemplateState>((set, get) => ({
@@ -45,9 +63,19 @@ export const useActiveTemplateStore = create<ActiveTemplateState>((set, get) => 
   isPanelOpen: false,
   panelWidth: DEFAULT_PANEL_WIDTH,
   layoutAdjustments: {},
+  chatDocuments: [],
+  activeChatDocId: null,
+  activeSource: 'library' as const,
 
   setTemplate: (t) => set({ template: t }),
-  clearTemplate: () => set({ template: null, jsxCode: null, isPanelOpen: false, layoutAdjustments: {} }),
+  clearTemplate: () => {
+    const { chatDocuments } = get();
+    if (chatDocuments.length > 0) {
+      set({ template: null, jsxCode: null, layoutAdjustments: {}, activeSource: 'chat' });
+    } else {
+      set({ template: null, jsxCode: null, isPanelOpen: false, layoutAdjustments: {}, activeSource: 'library' });
+    }
+  },
   setJsxCode: (code) => set({ jsxCode: code }),
   openPanel: () => set({ isPanelOpen: true }),
   closePanel: () => set({ isPanelOpen: false }),
@@ -67,4 +95,40 @@ export const useActiveTemplateStore = create<ActiveTemplateState>((set, get) => 
       return { layoutAdjustments: next };
     }),
   resetLayoutAdjustments: () => set({ layoutAdjustments: {} }),
+
+  addChatDocument: (doc) => {
+    const existing = get().chatDocuments;
+    const alreadyExists = existing.some((d) => d.id === doc.id);
+    const next = alreadyExists
+      ? existing.map((d) => (d.id === doc.id ? doc : d))
+      : [...existing, doc];
+    set({
+      chatDocuments: next,
+      activeChatDocId: doc.id,
+      activeSource: 'chat',
+      isPanelOpen: true,
+    });
+  },
+
+  removeChatDocument: (id) => {
+    const { chatDocuments, activeChatDocId, template } = get();
+    const next = chatDocuments.filter((d) => d.id !== id);
+    let nextActiveId = activeChatDocId === id
+      ? (next.length > 0 ? next[next.length - 1].id : null)
+      : activeChatDocId;
+
+    if (next.length === 0) {
+      if (template) {
+        set({ chatDocuments: next, activeChatDocId: null, activeSource: 'library' });
+      } else {
+        set({ chatDocuments: next, activeChatDocId: null, isPanelOpen: false });
+      }
+    } else {
+      set({ chatDocuments: next, activeChatDocId: nextActiveId });
+    }
+  },
+
+  setActiveChatDoc: (id) => set({ activeChatDocId: id, activeSource: 'chat' }),
+
+  setActiveSource: (source) => set({ activeSource: source }),
 }));
