@@ -1,7 +1,6 @@
 import os
 import json
 import hashlib
-import subprocess
 import shutil
 from pathlib import Path
 from typing import Any, Dict, Optional, Tuple, Union
@@ -155,22 +154,18 @@ class Preprocessor:
     async def _pdf_to_screenshot(
         self, pdf_path: Path, output_path: Path, dpi: int = 300
     ):
-        """Convert first page of PDF to PNG screenshot using pdftoppm."""
+        """Convert first page of PDF to PNG screenshot using PyMuPDF."""
+        import fitz  # PyMuPDF
 
-        prefix = output_path.with_suffix("")  # strips .png
-
-        # -singlefile makes pdftoppm write to prefix.png
-        cmd = [
-            "pdftoppm",
-            "-png",
-            "-r",
-            str(dpi),
-            "-singlefile",
-            str(pdf_path),
-            str(prefix),
-        ]
-
-        subprocess.run(cmd, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        doc = fitz.open(str(pdf_path))
+        try:
+            page = doc[0]
+            zoom = dpi / 72  # PDF default is 72 DPI
+            mat = fitz.Matrix(zoom, zoom)
+            pix = page.get_pixmap(matrix=mat)
+            pix.save(str(output_path))
+        finally:
+            doc.close()
 
         if not output_path.exists():
-            raise RuntimeError(f"pdftoppm failed to create {output_path}")
+            raise RuntimeError(f"PyMuPDF failed to create {output_path}")
