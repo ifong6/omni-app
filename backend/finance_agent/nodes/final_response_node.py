@@ -1,10 +1,12 @@
+import json
 from finance_agent.state.FinanceAgentState import FinanceAgentState
 
 def final_response_node(state: FinanceAgentState):
     print("[FINANCE FLOW_INVOKE][final_response_node]")
 
     try:
-        handler_result = state.handler_result
+        # Use dict-style access for TypedDict
+        handler_result = state.get("handler_result")
 
         # Debug logging
         print(f"[DEBUG] handler_result type: {type(handler_result)}")
@@ -33,8 +35,21 @@ def final_response_node(state: FinanceAgentState):
             }
 
         print(f"[DEBUG] Extracted output: {output}")
+
+        # Build structured response
+        response = {
+            "message": str(output),
+            "data": state.get("extracted_info") or {},
+        }
+
+        # Include filled template if available
+        filled_template = state.get("filled_template")
+        if filled_template:
+            print(f"[DEBUG] Including filled template: {filled_template.get('template_name')}")
+            response["template"] = filled_template
+
         return {
-            "finance_flow_output": str(output)
+            "finance_flow_output": json.dumps(response, ensure_ascii=False)
         }
 
     except Exception as e:

@@ -45,10 +45,12 @@ def finance_agent_flow(payload: dict) -> Dict[str, Any]:
         initial_state["intents"] = payload["intents"]
 
     session_id = payload.get("session_id", "default")
+    user_id = payload.get("user_id")
 
     config = RunnableConfig(
         configurable={
             "thread_id": session_id,
+            "user_id": user_id,
         }
     )
 

@@ -6,22 +6,27 @@ from util_services.llm_wrapper import invoke_llm
 def intent_analyzer_node(state: FinanceAgentState):
     print("[FINANCE FLOW_INVOKE][intent_analyzer_node]")
 
+    # Use dict-style access for TypedDict
+    intents = state.get("intents")
+    user_input = state.get("user_input", "")
+    messages = state.get("messages", [])
+
     # If intents pre-set (e.g. from direct API call), skip LLM classification
-    if state.intents:
-        new_messages = [{"type": "human", "content": state.user_input}]
+    if intents:
+        new_messages = [{"type": "human", "content": user_input}]
         return {
-            "intents": state.intents,
+            "intents": intents,
             "messages": new_messages,
             "human_clarification_flag": False,
         }
 
     # Append the current user input to messages for this turn
-    new_messages = [{"type": "human", "content": state.user_input}]
+    new_messages = [{"type": "human", "content": user_input}]
 
     # Format conversation history - Style A (Verbose)
-    if state.messages and len(state.messages) > 0:
+    if messages and len(messages) > 0:
         formatted_messages = []
-        for msg in state.messages:
+        for msg in messages:
             # Handle both dict and Message object formats
             if isinstance(msg, dict):
                 role = "Human" if msg.get('type') == 'human' else "AI"
@@ -36,7 +41,7 @@ def intent_analyzer_node(state: FinanceAgentState):
         conversation_history = "Conversation History:\n(No previous messages)"
 
     system_prompt = FINANCE_INTENT_ANALYZER_PROMPT.format(
-        user_input=state.user_input,
+        user_input=user_input,
         conversation_history=conversation_history
     )
     parsed_response = invoke_llm(system_prompt, FinanceIntentOutput)

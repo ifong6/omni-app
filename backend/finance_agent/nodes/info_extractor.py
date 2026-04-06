@@ -14,10 +14,10 @@ logger = logging.getLogger(__name__)
 
 
 def info_extractor_node(state: FinanceAgentState):
-    logger.info("[info_extractor_node] Intents: %s", state.intents)
+    logger.info("[info_extractor_node] Intents: %s", state.get("intents"))
 
     # STEP 1: Read required fields from template_fields (set by resolver node)
-    template_fields = state.template_fields
+    template_fields = state.get("template_fields")
 
     if template_fields and "user" in template_fields:
         user_fields = template_fields["user"]
@@ -25,7 +25,7 @@ def info_extractor_node(state: FinanceAgentState):
         logger.info("  [SCHEMA] Using %d user fields from template_fields", len(required_fields))
     else:
         # Fallback: resolver didn't run or produced no result
-        intents = state.intents or []
+        intents = state.get("intents") or []
         required_fields = get_required_fields_for_intents(intents)
         user_fields = None
         logger.info("  [FALLBACK] Using %d hardcoded fields", len(required_fields))
@@ -34,15 +34,15 @@ def info_extractor_node(state: FinanceAgentState):
 
     # STEP 2: Extract from current input + conversation history
     newly_extracted = extract_info(
-        user_input=state.user_input,
-        messages=state.messages,
+        user_input=state.get("user_input"),
+        messages=state.get("messages"),
         required_fields=required_fields,
         user_fields=user_fields,
     )
     logger.debug("Newly extracted: %s", newly_extracted)
 
     # STEP 3: Merge with previous extraction
-    accumulated_info = merge_extracted_info(state.extracted_info or {}, newly_extracted or {})
+    accumulated_info = merge_extracted_info(state.get("extracted_info") or {}, newly_extracted or {})
     logger.debug("Accumulated info: %s", accumulated_info)
 
     # STEP 4: Validate completeness

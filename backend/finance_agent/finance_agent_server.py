@@ -13,6 +13,7 @@ def call_finance_agent_flow(request: UserRequest):
             "user_input": request.message,
             "session_id": request.session_id,
             "agent_type": "finance_agent",
+            "user_id": request.user_id,
         }
         result = finance_agent_flow(payload)
         print("**----Result------**", result)
