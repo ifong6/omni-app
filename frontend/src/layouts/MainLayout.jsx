@@ -8,7 +8,7 @@ import { NotificationCenter } from '../components/Notification/NotificationCente
 import TemplatePreviewPanel from '../components/TemplatePreviewPanel'
 import { useActiveTemplateStore } from '../state/activeTemplateStore'
 
-const HIDE_CHAT_ROUTES = ['/', '/chat', '/library', '/preview']
+const HIDE_CHAT_ROUTES = ['/', '/chat', '/library', '/preview', '/workflow-setup']
 
 const MainLayout = () => {
   const [isSidebarExpanded, setIsSidebarExpanded] = useState(false)
@@ -44,7 +44,7 @@ const MainLayout = () => {
       {/* Main Content Area - adjusts margin based on sidebar state */}
       <div
         className={`flex-1 flex flex-col transition-all duration-350 ease-apple ${
-          isSidebarExpanded ? 'ml-64' : 'ml-16'
+          isSidebarExpanded ? 'ml-72' : 'ml-16'
         }`}
         style={{ paddingRight: rightOffset }}
       >
@@ -52,6 +52,7 @@ const MainLayout = () => {
         <div className="flex items-center justify-end px-6 py-3 shrink-0">
           <NotificationCenter />
         </div>
+
         <div className="flex flex-1 flex-col overflow-y-auto">
           <Outlet />
         </div>

@@ -74,8 +74,21 @@ export const callAgentOrchestrator = async (message) => {
     
     // 处理不同的响应状态
     if (data.status === 'success') {
-      // result is normally a string or object
-      let successMessage = data.result || 'No response'
+      // result may be a JSON string from finance_agent (needs parsing)
+      let parsedResult = data.result
+
+      // If result is a JSON string, parse it to get the structured data
+      if (typeof parsedResult === 'string') {
+        try {
+          parsedResult = JSON.parse(parsedResult)
+        } catch (e) {
+          // If parsing fails, keep it as string
+          console.warn('Could not parse result as JSON:', e)
+        }
+      }
+
+      // Extract message from parsed result (if it has message field)
+      let successMessage = parsedResult?.message || parsedResult || 'No response'
       if (typeof successMessage === 'object') {
         successMessage = JSON.stringify(successMessage)
       }
@@ -83,7 +96,7 @@ export const callAgentOrchestrator = async (message) => {
       return {
         success: true,
         message: successMessage,
-        data: data.result,
+        data: parsedResult,  // Use parsed result, not raw string
         needsHumanFeedback: false,
         quotationData: null // Orchestrator handles extraction internally now
       }

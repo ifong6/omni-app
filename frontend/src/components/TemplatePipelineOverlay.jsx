@@ -1,10 +1,72 @@
-import { useState, useEffect, useRef, useCallback } from 'react'
+import { useState, useEffect, useRef, useCallback, useMemo } from 'react'
 import SignatureLayoutEditor from './SignatureLayoutEditor'
 import JsxPreview from './JsxPreview'
 import PipelineStatusBar from './PipelineStatusBar'
 import { useTemplateJob } from '../hooks/useTemplateJob'
 
 const FLASK_API_BASE_URL = import.meta.env.VITE_FLASK_API_BASE_URL || 'http://localhost:5001'
+const BATCH_POLL_INTERVAL = 3000
+const BATCH_MAX_POLLS = 300 // ~15 minutes
+
+/**
+ * Hook that polls batch status endpoint.
+ * @param {string|null} batchId
+ * @returns {{ status, progress, error }}
+ */
+function useBatchJob(batchId) {
+  const [data, setData] = useState({ status: 'running', progress: null, error: null })
+
+  useEffect(() => {
+    if (!batchId) return
+    setData({ status: 'running', progress: null, error: null })
+
+    let cancelled = false
+    const controller = new AbortController()
+    let pollCount = 0
+    let timeoutId = null
+
+    const poll = async () => {
+      if (cancelled) return
+      pollCount++
+      if (pollCount > BATCH_MAX_POLLS) {
+        if (!cancelled) setData(prev => ({ ...prev, status: 'failed', error: 'Batch timed out.' }))
+        return
+      }
+
+      try {
+        const res = await fetch(
+          `${FLASK_API_BASE_URL}/api/upload/status/${encodeURIComponent(batchId)}`,
+          { signal: controller.signal },
+        )
+        if (cancelled) return
+
+        if (!res.ok) {
+          if (res.status === 404) {
+            setData({ status: 'failed', progress: null, error: 'Batch not found.' })
+            return
+          }
+          if (!cancelled) timeoutId = setTimeout(poll, BATCH_POLL_INTERVAL)
+          return
+        }
+
+        const body = await res.json()
+        if (cancelled) return
+        setData({ status: body.status, progress: body.progress, error: body.error || null })
+
+        if (body.status === 'completed' || body.status === 'completed_with_errors') return
+      } catch (err) {
+        if (err.name === 'AbortError') return
+      }
+
+      if (!cancelled) timeoutId = setTimeout(poll, BATCH_POLL_INTERVAL)
+    }
+
+    poll()
+    return () => { cancelled = true; controller.abort(); if (timeoutId) clearTimeout(timeoutId) }
+  }, [batchId])
+
+  return data
+}
 
 /** Extract default values from a props schema for JsxPreview rendering. */
 function extractDefaults(schema) {
@@ -43,7 +105,14 @@ export default function TemplatePipelineOverlay({
   onCancel,
   onRetry,
 }) {
-  const job = useTemplateJob(jobId)
+  const isBatchMode = typeof jobId === 'string' && jobId.startsWith('batch:')
+  const batchId = isBatchMode ? jobId.slice(6) : null
+  const singleJobId = isBatchMode ? null : jobId
+
+  // Single-file polling (inactive when batchId is set)
+  const job = useTemplateJob(singleJobId)
+  // Batch polling (inactive when batchId is null)
+  const batch = useBatchJob(batchId)
 
   // Internal mode: 'pipeline' | 'layout' | 'review'
   const [mode, setMode] = useState('pipeline')
@@ -364,6 +433,152 @@ export default function TemplatePipelineOverlay({
   }, [])
 
   const adjustCount = Object.keys(layoutAdjustments).length
+
+  // ── Render: Batch mode ──
+
+  if (isBatchMode) {
+    const p = batch.progress || { completed: 0, running: 0, failed: 0, total: 0 }
+    const total = p.total || 1
+    const done = p.completed + p.failed
+    const pct = Math.round((done / total) * 100)
+    const isDone = batch.status === 'completed' || batch.status === 'completed_with_errors'
+    const isFailed = batch.status === 'failed'
+    const hasErrors = p.failed > 0
+
+    let statusLabel = `Processing ${p.running} of ${total} templates...`
+    let detailText = `${p.completed} completed`
+    let barColor = 'bg-[#8B5CF6]'
+
+    if (isDone && !hasErrors) {
+      statusLabel = `All ${total} templates ready!`
+      detailText = 'Templates have been saved to your library'
+      barColor = 'bg-emerald-500'
+    } else if (isDone && hasErrors) {
+      statusLabel = `Completed with ${p.failed} error${p.failed !== 1 ? 's' : ''}`
+      detailText = `${p.completed} of ${total} templates saved successfully`
+      barColor = 'bg-amber-500'
+    } else if (isFailed) {
+      statusLabel = 'Batch failed'
+      detailText = batch.error || 'An unexpected error occurred'
+      barColor = 'bg-red-500'
+    }
+
+    return (
+      <div className="absolute inset-0 z-40 flex items-center justify-center rounded-3xl overflow-hidden">
+        <div
+          className="absolute inset-0 bg-black/50 backdrop-blur-sm"
+          onClick={isDone || isFailed ? onClose : undefined}
+          style={{ cursor: isDone || isFailed ? 'pointer' : 'default' }}
+        />
+        <div className="relative max-w-md w-full mx-4">
+          <div className={`relative rounded-xl border p-5 transition-all duration-500 ease-out w-full ${
+            isDone && !hasErrors ? 'border-emerald-300 bg-emerald-50'
+            : isDone && hasErrors ? 'border-amber-300 bg-amber-50'
+            : isFailed ? 'border-red-300 bg-red-50/30'
+            : 'border-gray-200 bg-white'
+          }`}>
+            <p className="text-xs text-gray-400 mb-1.5">
+              Batch Pipeline — {total} template{total !== 1 ? 's' : ''}
+            </p>
+
+            <div className="flex items-center gap-2.5 mb-3">
+              {isDone && !hasErrors && (
+                <div className="flex-shrink-0" role="img" aria-label="Completed">
+                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+                    <circle cx="12" cy="12" r="12" fill="#059669" />
+                    <path d="M7 12.5l3 3 7-7" stroke="#fff" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" />
+                  </svg>
+                </div>
+              )}
+              {isDone && hasErrors && (
+                <div className="flex-shrink-0" role="img" aria-label="Completed with errors">
+                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+                    <circle cx="12" cy="12" r="12" fill="#D97706" />
+                    <path d="M12 8v5M12 15.5v.5" stroke="#fff" strokeWidth="2" strokeLinecap="round" />
+                  </svg>
+                </div>
+              )}
+              {isFailed && (
+                <div className="flex-shrink-0" role="img" aria-label="Failed">
+                  <svg width="24" height="24" viewBox="0 0 24 24" fill="none">
+                    <circle cx="12" cy="12" r="12" fill="#EF4444" />
+                    <path d="M8 8l8 8M16 8l-8 8" stroke="#fff" strokeWidth="2" strokeLinecap="round" />
+                  </svg>
+                </div>
+              )}
+              <p className={`text-sm ${
+                isDone && !hasErrors ? 'text-emerald-700 font-medium'
+                : isDone && hasErrors ? 'text-amber-700 font-medium'
+                : isFailed ? 'text-red-600'
+                : 'text-gray-900'
+              }`}>
+                {statusLabel}
+              </p>
+            </div>
+
+            {/* Progress bar */}
+            <div className="flex items-center gap-2.5 mb-3">
+              <div
+                className="flex-1 h-2 bg-gray-100 rounded-full overflow-hidden"
+                role="progressbar"
+                aria-valuenow={pct}
+                aria-valuemin="0"
+                aria-valuemax="100"
+              >
+                <div
+                  className={`h-full rounded-full transition-all duration-600 ease-out ${barColor} ${
+                    !isDone && !isFailed ? 'animate-progress-pulse' : ''
+                  }`}
+                  style={{ width: `${pct}%` }}
+                />
+              </div>
+              {!isDone && !isFailed && (
+                <span className="text-xs font-medium text-gray-400 tabular-nums w-8 text-right shrink-0">
+                  {pct}%
+                </span>
+              )}
+            </div>
+
+            {/* Completion counts */}
+            <p className={`text-xs ${
+              isDone && !hasErrors ? 'text-emerald-600'
+              : isDone && hasErrors ? 'text-amber-600'
+              : isFailed ? 'text-red-500'
+              : 'text-gray-500'
+            }`}>
+              {detailText}
+            </p>
+          </div>
+
+          {/* Cancel button during processing */}
+          {!isDone && !isFailed && onCancel && (
+            <div className="flex justify-center mt-4">
+              <button
+                type="button"
+                onClick={onCancel}
+                className="px-6 py-2 text-sm font-medium text-white/70 hover:text-white bg-transparent border border-white/20 hover:border-white/40 rounded-lg transition-colors duration-200"
+              >
+                Cancel
+              </button>
+            </div>
+          )}
+
+          {/* Close button when done */}
+          {(isDone || isFailed) && onClose && (
+            <div className="flex justify-center mt-3">
+              <button
+                type="button"
+                onClick={onClose}
+                className="px-6 py-2 text-sm font-medium text-white/50 hover:text-white/80 bg-transparent border-none cursor-pointer transition-colors duration-200"
+              >
+                Close
+              </button>
+            </div>
+          )}
+        </div>
+      </div>
+    )
+  }
 
   // ── Render: Review mode ──
 

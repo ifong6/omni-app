@@ -23,6 +23,7 @@
     "preview:node22": "/opt/homebrew/opt/node@22/bin/node /opt/homebrew/opt/node@22/bin/npm run preview"
   },
   "dependencies": {
+    "@fortawesome/fontawesome-free": "^7.2.0",
     "@imgly/background-removal": "^1.7.0",
     "@imgly/background-removal-data": "^1.4.5",
     "@react-pdf/renderer": "^4.3.1",

@@ -6,7 +6,7 @@ import { useAuth } from '../../auth/AuthContext'
 interface UploadedFile {
   id: string
   file: File
-  type: 'pdf' | 'word' | 'powerpoint' | 'unknown'
+  type: 'pdf' | 'word' | 'powerpoint' | 'excel' | 'unknown'
   conversions?: Record<string, { conversionType: string; data: any; html: string | null; convertedAt: number }>
 }
 
@@ -14,6 +14,7 @@ type ConversionType = 'invoice' | 'quotation' | 'receipt' | 'purchase-order' | '
 
 interface UploaderProps {
   mode?: 'upload' | 'create-template' | 'use-template'
+  uploadType?: 'template' | 'job'  // Determines dialog text and accepted file types
   docType?: string
   templateId?: string
   onClose?: () => void
@@ -27,12 +28,14 @@ const ACCEPTED_TYPES: Record<string, UploadedFile['type']> = {
   'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'word',
   'application/vnd.ms-powerpoint': 'powerpoint',
   'application/vnd.openxmlformats-officedocument.presentationml.presentation': 'powerpoint',
+  'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet': 'excel',
 }
 
 const FILE_ICONS: Record<UploadedFile['type'], string> = {
   pdf: '📄',
   word: '📝',
   powerpoint: '📊',
+  excel: '📊',
   unknown: '📎',
 }
 
@@ -40,6 +43,7 @@ const FILE_LABELS: Record<UploadedFile['type'], string> = {
   pdf: 'PDF',
   word: 'Word',
   powerpoint: 'PowerPoint',
+  excel: 'Excel',
   unknown: 'File',
 }
 
@@ -116,6 +120,34 @@ export default function Uploader(props: UploaderProps) {
   const templateId = props.templateId ?? locationState?.templateId
   const docType = props.docType ?? locationState?.docType ?? 'quotation'
   const isModal = !!props.onClose
+  const uploadType = props.uploadType ?? 'template'  // Default to 'template' for backward compatibility
+
+  // Upload type configuration (template vs job)
+  const uploadConfig = {
+    template: {
+      title: 'Create Template',
+      subtitle: 'Upload a PDF to extract its structure and create a reusable template',
+      actionButton: 'Create Template',
+      acceptedFormats: '.pdf,.xlsx',
+      formatLabels: [
+        { label: 'PDF', color: 'red' },
+        { label: 'Excel', color: 'green' },
+      ]
+    },
+    job: {
+      title: 'Job Registry',
+      subtitle: 'Upload and review job lists for registration',
+      actionButton: 'Register Job Info',
+      acceptedFormats: '.xlsx,.pdf,.jpg,.jpeg,.png',
+      formatLabels: [
+        { label: 'Excel', color: 'green' },
+        { label: 'PDF', color: 'red' },
+        { label: 'Images', color: 'blue' }
+      ]
+    }
+  }
+
+  const config = uploadConfig[uploadType]
 
   const [files, setFiles] = useState<UploadedFile[]>([])
   const [isDragging, setIsDragging] = useState(false)
@@ -124,6 +156,7 @@ export default function Uploader(props: UploaderProps) {
   const [conversionResult, setConversionResult] = useState<ConversionResult | null>(null)
   const [isLoading, setIsLoading] = useState(true)
   const [creatingTemplateFor, setCreatingTemplateFor] = useState<string | null>(null)
+  const [templateSourceId, setTemplateSourceId] = useState<string | null>(null)
   const [serviceLine, setServiceLine] = useState<'design' | 'inspection'>('design')
   const dragCounter = useRef(0)
   const dropdownRefs = useRef<Map<string, HTMLDivElement>>(new Map())
@@ -229,6 +262,20 @@ export default function Uploader(props: UploaderProps) {
 
   const fileInputRef = useRef<HTMLInputElement>(null)
 
+  const handleAnalyzeAndCreate = async () => {
+    if (!props.onPipelineStart || !templateSourceId) return
+
+    const formData = new FormData()
+    files.forEach((f) => formData.append('files[]', f.file))
+    if (user?.id) formData.append('user_id', user.id)
+    formData.append('doc_type', docType)
+    formData.append('batch', 'true')
+    // Mark which file is the template source (fallback to 0 if not found)
+    const sourceIndex = Math.max(0, files.findIndex(f => f.id === templateSourceId))
+    formData.append('template_source_index', String(sourceIndex))
+    props.onPipelineStart(formData)
+  }
+
   const handleCreateTemplate = async (fileId: string) => {
     const file = files.find((f) => f.id === fileId)
     if (!file) return
@@ -238,6 +285,7 @@ export default function Uploader(props: UploaderProps) {
     if (user?.id) formData.append('user_id', user.id)
     formData.append('service_line', serviceLine)
     formData.append('template_name', file.file.name)
+    formData.append('doc_type', docType)
 
     // Delegate to parent (Library) for pipeline overlay
     if (props.onPipelineStart) {
@@ -459,6 +507,19 @@ export default function Uploader(props: UploaderProps) {
     loadStoredFiles()
   }, [])
 
+  // Auto-select first file as template source when files change
+  useEffect(() => {
+    if (mode !== 'create-template') return
+    if (files.length === 0) {
+      setTemplateSourceId(null)
+      return
+    }
+    // If current selection is still valid, keep it
+    if (templateSourceId && files.some(f => f.id === templateSourceId)) return
+    // Otherwise, select the first file
+    setTemplateSourceId(files[0].id)
+  }, [files, mode, templateSourceId])
+
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
       if (openDropdown) {
@@ -649,11 +710,11 @@ export default function Uploader(props: UploaderProps) {
         <div className="flex items-center justify-between mb-4">
         </div>
         <h1 className={`font-bold text-gray-900 ${mode === 'create-template' ? 'text-3xl md:text-4xl mb-3 md:mb-4' : 'text-2xl sm:text-3xl md:text-4xl mb-2'}`}>
-          {mode === 'create-template' ? 'Create Template' : mode === 'use-template' ? 'Use Template' : 'Document Uploader'}
+          {mode === 'create-template' ? config.title : mode === 'use-template' ? 'Use Template' : 'Document Uploader'}
         </h1>
         <p className={`text-gray-600 ${mode === 'create-template' ? 'text-base md:text-lg' : 'text-sm sm:text-base'}`}>
-          {mode === 'create-template' 
-            ? 'Upload a PDF to extract its structure and create a reusable template'
+          {mode === 'create-template'
+            ? config.subtitle
             : mode === 'use-template'
             ? 'Upload a PDF to auto-fill the selected template'
             : 'Upload your documents securely'}
@@ -684,7 +745,7 @@ export default function Uploader(props: UploaderProps) {
             ref={fileInputRef}
             type="file"
             multiple
-            accept=".pdf,.doc,.docx,.ppt,.pptx"
+            accept={mode === 'create-template' ? config.acceptedFormats : ".pdf,.doc,.docx,.ppt,.pptx"}
             onChange={handleFileInput}
             className="hidden"
           />
@@ -701,68 +762,93 @@ export default function Uploader(props: UploaderProps) {
             </button>
           </div>
           <div className={`flex flex-wrap justify-center gap-2 ${mode === 'create-template' ? 'mt-8' : 'mt-6'}`}>
-            <span className="px-3 py-1 text-xs font-medium bg-red-100 text-red-700 rounded-full">PDF</span>
-            <span className="px-3 py-1 text-xs font-medium bg-green-100 text-green-700 rounded-full">Excel</span>
+            {mode === 'create-template' ? (
+              config.formatLabels.map((format, idx) => (
+                <span
+                  key={idx}
+                  className={`px-3 py-1 text-xs font-medium rounded-full ${
+                    format.color === 'red' ? 'bg-red-100 text-red-700' :
+                    format.color === 'green' ? 'bg-green-100 text-green-700' :
+                    format.color === 'blue' ? 'bg-blue-100 text-blue-700' :
+                    'bg-gray-100 text-gray-700'
+                  }`}
+                >
+                  {format.label}
+                </span>
+              ))
+            ) : (
+              <>
+                <span className="px-3 py-1 text-xs font-medium bg-red-100 text-red-700 rounded-full">PDF</span>
+                <span className="px-3 py-1 text-xs font-medium bg-green-100 text-green-700 rounded-full">Excel</span>
+              </>
+            )}
           </div>
         </div>
 
         {files.length > 0 && (
           <section className={`bg-white rounded-2xl shadow-sm border border-gray-200 ${mode === 'create-template' ? 'mt-10 md:mt-12 p-6 md:p-8' : 'mt-6 sm:mt-8 p-4 sm:p-6'}`}>
-            <div className={`flex flex-col sm:flex-row sm:justify-between sm:items-center gap-2 sm:gap-0 ${mode === 'create-template' ? 'mb-6' : 'mb-4'}`}>
+            <div className={`flex flex-col sm:flex-row sm:justify-between sm:items-center gap-2 sm:gap-0 ${mode === 'create-template' ? 'mb-4' : 'mb-4'}`}>
               <h3 className={`font-semibold text-gray-900 ${mode === 'create-template' ? 'text-lg md:text-xl' : 'text-base sm:text-lg'}`}>
                 Uploaded Files ({files.length})
               </h3>
-              <button
-                onClick={clearAllFiles}
-                className="text-sm text-red-600 hover:text-red-700 transition-colors self-start sm:self-auto"
-              >
-                Clear All
-              </button>
+              <div className="flex items-center gap-3 self-start sm:self-auto">
+                {mode === 'create-template' && files.length > 0 && props.onPipelineStart && (
+                  <button
+                    onClick={handleAnalyzeAndCreate}
+                    disabled={!templateSourceId || !!creatingTemplateFor}
+                    className="px-5 py-2.5 text-sm font-medium bg-purple-600 hover:bg-purple-700 disabled:bg-purple-400 disabled:cursor-not-allowed text-white rounded-lg transition-colors"
+                  >
+                    {creatingTemplateFor ? 'Processing...' : 'Analyze & Create'}
+                  </button>
+                )}
+                <button
+                  onClick={clearAllFiles}
+                  className="text-sm text-red-600 hover:text-red-700 transition-colors"
+                >
+                  Clear All
+                </button>
+              </div>
             </div>
+            {mode === 'create-template' && files.length > 1 && (
+              <p className="text-sm text-gray-500 mb-4">
+                Select which file to use as the template layout. All files contribute to automation knowledge.
+              </p>
+            )}
             <ul className={`${mode === 'create-template' ? 'space-y-4' : 'space-y-3'}`}>
-              {files.map((uploadedFile) => (
+              {files.map((uploadedFile) => {
+                const isTemplateSource = mode === 'create-template' && templateSourceId === uploadedFile.id
+                return (
                 <li
                   key={uploadedFile.id}
-                  className={`flex items-center bg-gray-50 rounded-xl ${mode === 'create-template' ? 'gap-4 md:gap-6 p-4 md:p-5' : 'gap-3 sm:gap-4 p-3'}`}
+                  className={`flex items-center bg-gray-50 rounded-xl ${mode === 'create-template' ? 'gap-4 md:gap-6 p-4 md:p-5' : 'gap-3 sm:gap-4 p-3'} ${isTemplateSource ? 'ring-2 ring-purple-200 bg-purple-50/50' : ''}`}
                 >
+                  {mode === 'create-template' && files.length > 1 && (
+                    <input
+                      type="radio"
+                      name="template-source"
+                      checked={isTemplateSource}
+                      onChange={() => setTemplateSourceId(uploadedFile.id)}
+                      className="w-4 h-4 text-purple-600 border-gray-300 focus:ring-purple-500 cursor-pointer shrink-0"
+                    />
+                  )}
                   <div className={`${mode === 'create-template' ? 'text-3xl md:text-4xl' : 'text-2xl sm:text-3xl'}`}>{FILE_ICONS[uploadedFile.type]}</div>
                   <div className="flex-1 min-w-0">
-                    <p className={`font-medium text-gray-900 truncate ${mode === 'create-template' ? 'text-base md:text-lg mb-1' : 'text-sm sm:text-base'}`}>
-                      {uploadedFile.file.name}
-                    </p>
-                    <p className={`text-gray-500 ${mode === 'create-template' ? 'text-sm md:text-base' : 'text-sm'}`}>
+                    <div className="flex items-center gap-2">
+                      <p className={`font-medium text-gray-900 truncate ${mode === 'create-template' ? 'text-base md:text-lg' : 'text-sm sm:text-base'}`}>
+                        {uploadedFile.file.name}
+                      </p>
+                      {isTemplateSource && (
+                        <span className="shrink-0 px-2 py-0.5 text-xs font-medium rounded-full bg-purple-100 text-purple-700 border border-purple-200">
+                          Template Source
+                        </span>
+                      )}
+                    </div>
+                    <p className={`text-gray-500 ${mode === 'create-template' ? 'text-sm md:text-base mt-0.5' : 'text-sm'}`}>
                       {FILE_LABELS[uploadedFile.type]} • {formatFileSize(uploadedFile.file.size)}
                     </p>
                   </div>
                   <div className={`flex items-center ${mode === 'create-template' ? 'gap-3' : 'gap-2'}`}>
-                    {mode === 'create-template' ? (
-                      <button
-                        onClick={() => handleCreateTemplate(uploadedFile.id)}
-                        disabled={creatingTemplateFor === uploadedFile.id}
-                        className={`relative overflow-hidden bg-purple-600 hover:bg-purple-700 disabled:bg-purple-400 text-white font-medium rounded-lg transition-colors ${mode === 'create-template' ? 'px-6 py-2.5 text-base whitespace-nowrap' : 'px-4 py-2 text-sm'}`}
-                      >
-                        {creatingTemplateFor === uploadedFile.id ? (
-                          <>
-                            <span className="relative z-10 flex items-center gap-2.5">
-                              <svg className="w-4 h-4 animate-spin" style={{ animationDuration: '1.2s' }} xmlns="http://www.w3.org/2000/svg" fill="none" viewBox="0 0 24 24">
-                                <circle className="opacity-20" cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="3"></circle>
-                                <path className="opacity-60" fill="currentColor" d="M4 12a8 8 0 018-8V0C5.373 0 0 5.373 0 12h4zm2 5.291A7.962 7.962 0 014 12H0c0 3.042 1.135 5.824 3 7.938l3-2.647z"></path>
-                              </svg>
-                              Processing...
-                            </span>
-                            <div 
-                              className="absolute bottom-0 left-0 right-0 h-[2px] bg-gradient-to-r from-transparent via-white/40 to-transparent animate-shimmer"
-                              style={{
-                                backgroundSize: '200% 100%',
-                                animation: 'shimmer 2s ease-in-out infinite'
-                              }}
-                            ></div>
-                          </>
-                        ) : (
-                          <span>Create Template</span>
-                        )}
-                      </button>
-                    ) : mode === 'use-template' ? (
+                    {mode === 'create-template' ? null : mode === 'use-template' ? (
                       <button
                         onClick={() => handleUseTemplate(uploadedFile.id)}
                         disabled={converting === uploadedFile.id}
@@ -856,7 +942,8 @@ export default function Uploader(props: UploaderProps) {
                     </button>
                   </div>
                 </li>
-              ))}
+                )
+              })}
             </ul>
           </section>
         )}
