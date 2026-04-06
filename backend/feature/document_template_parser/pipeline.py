@@ -466,10 +466,16 @@ async def run_full(
 
     # Steps 1a + 1b in parallel — independent: 1a needs pdf, 1b needs screenshot
     _progress("parsing")
-    parsed_data, kimi_output = await asyncio.gather(
-        step_1a_llamaparse(pdf_path, output_dir, results),
-        step_1b_kimi_layout(output_dir, results),
-    )
+    try:
+        parsed_data, kimi_output = await asyncio.gather(
+            step_1a_llamaparse(pdf_path, output_dir, results),
+            step_1b_kimi_layout(output_dir, results),
+        )
+    except Exception as e:
+        log("PARSING", f"Analysis failed: {type(e).__name__}: {e}")
+        raise RuntimeError(
+            f"Document analysis failed: {e}"
+        ) from e
 
     # Classify document type from parsed text (instant, after 1a completes)
     detected_doc_type = classify_doc_type(parsed_data.get("raw_text", ""))

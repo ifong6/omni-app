@@ -43,13 +43,31 @@ function resolvePhase(status, currentStep) {
 }
 
 /**
+ * Map step names to user-friendly phase descriptions for error messages.
+ */
+const STEP_LABELS = {
+  preprocess: 'preparing your document',
+  parsing: 'analyzing your document',
+  merge: 'merging content with layout',
+  validate: 'validating the template',
+  diagnose: 'diagnosing visual differences',
+  refine: 'refining the template',
+  revalidate: 're-validating improvements',
+  templatize: 'converting to interactive template',
+  final_output: 'finalizing the template',
+}
+
+/**
  * Normalize backend error to a display string.
- * The backend may return a string or a dict like { detail: "...", code: "..." }.
+ * The backend may return a string or a dict like { detail: "...", step: "..." }.
  */
 function normalizeError(err) {
   if (!err) return null
   if (typeof err === 'string') return err
-  return err.detail || err.message || JSON.stringify(err)
+  const detail = err.detail || err.message || JSON.stringify(err)
+  const stepLabel = STEP_LABELS[err.step]
+  if (stepLabel) return `Error while ${stepLabel}: ${detail}`
+  return detail
 }
 
 /**
