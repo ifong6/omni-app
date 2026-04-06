@@ -26,7 +26,9 @@ def create_app() -> Flask:
     backend_dir = Path(__file__).resolve().parent
 
     load_dotenv(dotenv_path=repo_root / ".env", override=False)
+    load_dotenv(dotenv_path=repo_root / ".env.local", override=True)
     load_dotenv(dotenv_path=backend_dir / ".env", override=True)
+    load_dotenv(dotenv_path=backend_dir / ".env.local", override=True)
 
     app = Flask(__name__)
     # Enable CORS for frontend dev server - using manual handlers for Safari compatibility
