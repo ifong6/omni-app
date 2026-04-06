@@ -143,7 +143,7 @@ async def get_layout_classification(job_id: str):
     if not classification_path.exists():
         raise HTTPException(status_code=404, detail="Classification not available yet")
 
-    return json.loads(classification_path.read_text())
+    return json.loads(classification_path.read_text(encoding="utf-8"))
 
 
 def _find_latest(job_dir: Path, prefix: str) -> Path | None:

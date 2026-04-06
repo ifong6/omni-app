@@ -67,7 +67,8 @@ def save(directory: Path, name: str, content) -> Path:
     path.write_text(
         content
         if isinstance(content, str)
-        else json.dumps(content, indent=2, ensure_ascii=False, default=str)
+        else json.dumps(content, indent=2, ensure_ascii=False, default=str),
+        encoding="utf-8",
     )
     print(f"  Saved: {directory.name}/{name} ({path.stat().st_size} bytes)")
     return path

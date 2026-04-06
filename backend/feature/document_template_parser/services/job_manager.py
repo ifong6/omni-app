@@ -109,7 +109,7 @@ class JobManager:
             job_dir = settings.STORAGE_ROOT / record.job_id
             job_dir.mkdir(parents=True, exist_ok=True)
             status_file = job_dir / "status.json"
-            status_file.write_text(record.model_dump_json(indent=2))
+            status_file.write_text(record.model_dump_json(indent=2), encoding="utf-8")
         except Exception:
             pass  # Non-critical, in-memory is primary
 
@@ -118,7 +118,7 @@ class JobManager:
         try:
             status_file = settings.STORAGE_ROOT / job_id / "status.json"
             if status_file.exists():
-                record = JobRecord.model_validate_json(status_file.read_text())
+                record = JobRecord.model_validate_json(status_file.read_text(encoding="utf-8"))
                 self._jobs[job_id] = record
                 return record
         except Exception:

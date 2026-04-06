@@ -62,7 +62,7 @@ class Preprocessor:
         # Step 2b: Check cache — if job_dir exists, reuse artifacts
         if job_dir.exists() and (job_dir / "meta.json").exists():
             try:
-                cached_meta = json.loads((job_dir / "meta.json").read_text())
+                cached_meta = json.loads((job_dir / "meta.json").read_text(encoding="utf-8"))
                 pdf_ref = cached_meta.get("pdf_ref", str(job_dir / "source.pdf"))
                 return JobArtifacts(
                     job_id=job_id,
@@ -102,7 +102,7 @@ class Preprocessor:
             "screenshot_ref": str(screenshot_path.absolute()),
             "file_size_bytes": pdf_path.stat().st_size,
         }
-        (job_dir / "meta.json").write_text(json.dumps(metadata, indent=2))
+        (job_dir / "meta.json").write_text(json.dumps(metadata, indent=2, ensure_ascii=False), encoding="utf-8")
 
         return JobArtifacts(
             job_id=job_id,

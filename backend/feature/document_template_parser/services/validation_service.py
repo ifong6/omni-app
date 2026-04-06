@@ -53,7 +53,7 @@ async def run_validation_async(
     output_dir.mkdir(parents=True, exist_ok=True)
 
     jsx_file = output_dir / "render_input.jsx"
-    jsx_file.write_text(jsx)
+    jsx_file.write_text(jsx, encoding="utf-8")
     render_png = output_dir / "render_output.png"
 
     # Puppeteer render
