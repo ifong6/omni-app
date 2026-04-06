@@ -33,6 +33,9 @@ export type {
 } from "./reconcile-upload";
 export type {
   ChatMessage,
+  AttachedFile,
+  AttachedDocument,
+  UiAction,
   ReconcileAgentRequest,
   ReconcileAgentResponse,
 } from "./reconcile-chat";
