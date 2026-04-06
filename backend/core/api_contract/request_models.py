@@ -9,7 +9,7 @@ class BaseRequest(BaseModel):
 
 
 class UserRequest(BaseRequest):
-    pass
+    user_id: Optional[str] = None
 
 
 class HumanFeedbackRequest(BaseRequest):

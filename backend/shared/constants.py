@@ -79,6 +79,8 @@ USER_AGENT: str = "omnigence-template-engine/1.0"
 from pathlib import Path as _Path
 
 TEMPLATE_STORAGE_DIR: _Path = _Path(__file__).resolve().parent.parent.parent / "template_storage"
+JOB_STORAGE_DIR: _Path = _Path(__file__).resolve().parent.parent.parent / "job_storage"
+LEARNED_PROFILE_FILENAME: str = "_learned.json"
 
 # Props controlled by the frontend — never filled by the backend pipeline
 SKIP_PROPS: set = {"interactive", "signature_map", "logo_map", "setProps"}
@@ -133,6 +135,10 @@ DOC_TYPE_TITLES: Dict[str, str] = {
 
 # Document type classification priority (more-specific types checked first)
 DOC_TYPE_PRIORITY: List[str] = ["invoice", "purchase", "receipt", "quotation"]
+
+# Batch pipeline settings
+BATCH_MAX_FILES: int = 10
+BATCH_MAX_WORKERS: int = 3
 
 # =============================================================================
 # Default Table Columns
