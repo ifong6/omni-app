@@ -1,4 +1,4 @@
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useEffect, useMemo, useRef } from 'react'
 import { FLASK_API_BASE_URL } from '../utils/flaskApiBase'
 
 const POLL_INTERVAL = 3000
@@ -15,6 +15,8 @@ const STEP_PHASE_MAP = {
   'extract':      { phase: 0, label: 'Starting templatization...', detail: 'Preparing to process your document',           pct: 2 },
   'preprocess':   { phase: 0, label: 'Starting templatization...', detail: 'Preparing to process your document',           pct: 5 },
   'parsing':      { phase: 1, label: 'Analyzing document...',      detail: 'Extracting text and structure from your PDF',  pct: 15 },
+  'parsing_layout':{ phase: 1, label: 'Analyzing document...',     detail: 'Text extracted, finishing layout analysis...',  pct: 20 },
+  'parsing_text': { phase: 1, label: 'Analyzing document...',      detail: 'Layout ready, finishing text extraction...',    pct: 20 },
   'merge':        { phase: 1, label: 'Analyzing document...',      detail: 'Merging content with layout analysis',         pct: 25 },
   'validate':     { phase: 2, label: 'Converting to template...',  detail: 'Checking visual accuracy of template',         pct: 35 },
   'diagnose':     { phase: 2, label: 'Converting to template...',  detail: 'Diagnosing and improving output',              pct: 40 },
@@ -48,6 +50,8 @@ function resolvePhase(status, currentStep) {
 const STEP_LABELS = {
   preprocess: 'preparing your document',
   parsing: 'analyzing your document',
+  parsing_layout: 'analyzing your document',
+  parsing_text: 'analyzing your document',
   merge: 'merging content with layout',
   validate: 'validating the template',
   diagnose: 'diagnosing visual differences',
@@ -85,6 +89,27 @@ export function useTemplateJob(jobId) {
   const [status, setStatus] = useState('pending')
   const [currentStep, setCurrentStep] = useState('')
   const [error, setError] = useState(null)
+  const [elapsed, setElapsed] = useState(0)
+  const stepStartRef = useRef(Date.now())
+  const prevStepRef = useRef('')
+  const timerRef = useRef(null)
+
+  // Tick elapsed every second while processing
+  useEffect(() => {
+    const isActive = status === 'pending' || status === 'processing'
+    if (isActive && currentStep) {
+      // Reset timer when step changes
+      if (currentStep !== prevStepRef.current) {
+        stepStartRef.current = Date.now()
+        prevStepRef.current = currentStep
+        setElapsed(0)
+      }
+      timerRef.current = setInterval(() => {
+        setElapsed(Math.floor((Date.now() - stepStartRef.current) / 1000))
+      }, 1000)
+    }
+    return () => { if (timerRef.current) clearInterval(timerRef.current) }
+  }, [status, currentStep])
 
   useEffect(() => {
     if (!jobId) return
@@ -93,6 +118,9 @@ export function useTemplateJob(jobId) {
     setStatus('pending')
     setCurrentStep('')
     setError(null)
+    setElapsed(0)
+    stepStartRef.current = Date.now()
+    prevStepRef.current = ''
 
     let cancelled = false
     const controller = new AbortController()
@@ -184,6 +212,7 @@ export function useTemplateJob(jobId) {
     error,
     phaseInfo,
     progress,
+    elapsed,
     layoutEditorReady: status === 'awaiting_layout',
   }
 }

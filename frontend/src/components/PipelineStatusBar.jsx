@@ -124,6 +124,7 @@ export default function PipelineStatusBar({
   progress = 0,
   statusLabel = '',
   detailText = '',
+  elapsed = 0,
   onRetry,
   errorDetail,
   className = '',
@@ -256,9 +257,14 @@ export default function PipelineStatusBar({
           })}
         </div>
 
-        {/* Detail text */}
+        {/* Detail text with elapsed timer */}
         <p className={`text-xs ${detailColorClass}`} aria-live="polite">
           {detailText}
+          {isProcessing && elapsed > 0 && (
+            <span className="text-gray-400 ml-1.5">
+              ({elapsed < 60 ? `${elapsed}s` : `${Math.floor(elapsed / 60)}m ${elapsed % 60}s`})
+            </span>
+          )}
         </p>
 
         {/* Error detail toggle */}

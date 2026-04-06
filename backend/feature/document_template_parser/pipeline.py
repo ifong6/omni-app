@@ -466,10 +466,21 @@ async def run_full(
 
     # Steps 1a + 1b in parallel — independent: 1a needs pdf, 1b needs screenshot
     _progress("parsing")
+
+    async def _step_1a_tracked(pdf, out, res):
+        result = await step_1a_llamaparse(pdf, out, res)
+        _progress("parsing_layout")  # text done, still waiting for layout
+        return result
+
+    async def _step_1b_tracked(out, res):
+        result = await step_1b_kimi_layout(out, res)
+        _progress("parsing_text")  # layout done, still waiting for text
+        return result
+
     try:
         parsed_data, kimi_output = await asyncio.gather(
-            step_1a_llamaparse(pdf_path, output_dir, results),
-            step_1b_kimi_layout(output_dir, results),
+            _step_1a_tracked(pdf_path, output_dir, results),
+            _step_1b_tracked(output_dir, results),
         )
     except Exception as e:
         log("PARSING", f"Analysis failed: {type(e).__name__}: {e}")
