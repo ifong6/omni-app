@@ -128,7 +128,11 @@ export const useActiveTemplateStore = create<ActiveTemplateState>((set, get) => 
     }
   },
 
-  setActiveChatDoc: (id) => set({ activeChatDocId: id, activeSource: 'chat' }),
+  setActiveChatDoc: (id) => {
+    const exists = get().chatDocuments.some((d) => d.id === id);
+    if (!exists) return;
+    set({ activeChatDocId: id, activeSource: 'chat' });
+  },
 
   setActiveSource: (source) => set({ activeSource: source }),
 }));
