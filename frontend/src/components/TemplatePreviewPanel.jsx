@@ -127,20 +127,22 @@ export default function TemplatePreviewPanel() {
         </button>
       </div>
 
-      {/* Tab Bar — visible when both library and chat sources exist */}
-      {showLibraryTab && showChatTabs && (
+      {/* Tab Bar — visible when multiple sources exist */}
+      {((showLibraryTab && showChatTabs) || chatDocuments.length > 1) && (
         <div className="flex items-center gap-0.5 px-3 py-1 border-b border-gray-100 shrink-0 overflow-x-auto">
-          <button
-            type="button"
-            onClick={() => setActiveSource('library')}
-            className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
-              activeSource === 'library'
-                ? 'bg-[#8B5CF6]/10 text-[#8B5CF6] border-b-2 border-[#8B5CF6]'
-                : 'text-gray-500 hover:text-gray-700 hover:bg-gray-50'
-            }`}
-          >
-            Library
-          </button>
+          {showLibraryTab && (
+            <button
+              type="button"
+              onClick={() => setActiveSource('library')}
+              className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
+                activeSource === 'library'
+                  ? 'bg-[#8B5CF6]/10 text-[#8B5CF6] border-b-2 border-[#8B5CF6]'
+                  : 'text-gray-500 hover:text-gray-700 hover:bg-gray-50'
+              }`}
+            >
+              Library
+            </button>
+          )}
           {chatDocuments.map((doc) => (
             <div key={doc.id} className="flex items-center">
               <button

@@ -8,14 +8,13 @@ interface DocumentCardProps {
 }
 
 export function DocumentCard({ document, timestamp }: DocumentCardProps) {
-  const { chatDocuments, addChatDocument, setActiveChatDoc, setActiveSource } =
+  const { chatDocuments, addChatDocument, setActiveChatDoc } =
     useActiveTemplateStore();
 
   const handleOpen = () => {
     const exists = chatDocuments.some((d) => d.id === document.id);
     if (exists) {
       setActiveChatDoc(document.id);
-      setActiveSource("chat");
     } else {
       addChatDocument({
         id: document.id,
