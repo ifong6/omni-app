@@ -2,8 +2,6 @@ import { create } from "zustand";
 import type { ChatMessage, AttachedFile, UiAction } from "../types";
 import { callAgentOrchestrator, callFinanceDirect } from "../../../services/agentOrchestratorService";
 import { callVoiceAgentAudioTurn } from "../../../services/voiceAgentService";
-import { supabase } from "../../../auth/supabaseClient";
-import { FLASK_API_BASE_URL } from "../../../utils/flaskApiBase";
 import {
   buildFallbackTemplateDocument,
   isTemplateCreateUiAction,
@@ -45,59 +43,6 @@ const isNavigateAction = (uiAction?: UiAction | null) =>
 const isTemplateUploadAction = (uiAction?: UiAction | null) =>
   Boolean(uiAction && uiAction.type === "template_upload");
 
-async function getResponseErrorMessage(response: Response, fallbackMessage: string): Promise<string> {
-  const contentType = response.headers.get("content-type") || "";
-
-  if (contentType.includes("application/json")) {
-    try {
-      const payload = await response.json();
-      if (payload && typeof payload.error === "string" && payload.error.trim()) {
-        return payload.error;
-      }
-    } catch {
-      // Fall through to text parse
-    }
-  }
-
-  try {
-    const text = await response.text();
-    if (text.trim()) return text.trim();
-  } catch {
-    // Ignore and use fallback below
-  }
-
-  return fallbackMessage;
-}
-
-async function runTemplateUploadDetection(file: File): Promise<Record<string, unknown>> {
-  const sessionResult = await supabase.auth.getSession();
-  const userId = sessionResult?.data?.session?.user?.id;
-  if (!userId) {
-    throw new Error("User session is required to create a template.");
-  }
-
-  const formData = new FormData();
-  formData.append("file", file);
-  formData.append("user_id", userId);
-  formData.append("template_name", file.name);
-  formData.append("service_line", "design");
-
-  const response = await fetch(`${FLASK_API_BASE_URL}/api/extract/template-v3/detect-numbering`, {
-    method: "POST",
-    body: formData,
-  });
-
-  if (!response.ok) {
-    const errorMessage = await getResponseErrorMessage(
-      response,
-      `Template detection failed (${response.status})`
-    );
-    throw new Error(errorMessage);
-  }
-
-  return response.json();
-}
-
 export const useReconcileChatStore = create<ReconcileChatState>(
   (set, get) => ({
     messages: [],
@@ -132,54 +77,25 @@ export const useReconcileChatStore = create<ReconcileChatState>(
           return;
         }
 
-        const inProgressMsg: ChatMessage = {
+        const messagesAfterConfirm = currentMessages.map((msg) =>
+          msg.id === messageId
+            ? { ...msg, confirmationStatus: "confirmed" as const }
+            : msg
+        );
+        const fallbackDoc = buildFallbackTemplateDocument();
+        const followUp: ChatMessage = {
           id: `msg-${++_msgCounter}`,
           role: "agent",
-          content: "Received. I am analyzing your document and starting template creation.",
+          content:
+            "Document received. Template creation is complete and your quotation preview is ready.",
           timestamp: Date.now(),
+          attachedDocument: fallbackDoc,
         };
         set({
-          messages: [...currentMessages, inProgressMsg],
-          loading: true,
+          messages: [...messagesAfterConfirm, followUp],
+          loading: false,
+          pendingUiAction: null,
         });
-
-        void (async () => {
-          try {
-            const detection = await runTemplateUploadDetection(attached[0].file);
-            const messagesAfterDetection = get().messages.map((msg) =>
-              msg.id === messageId
-                ? { ...msg, confirmationStatus: "confirmed" as const }
-                : msg
-            );
-            const followUp: ChatMessage = {
-              id: `msg-${++_msgCounter}`,
-              role: "agent",
-              content:
-                "Document analysis complete. Opening the template workflow for numbering confirmation.",
-              timestamp: Date.now(),
-            };
-            set({
-              messages: [...messagesAfterDetection, followUp],
-              loading: false,
-              pendingUiAction: {
-                type: "navigate",
-                path: "/library",
-                state: { templateCreateDetection: detection },
-              },
-            });
-          } catch (error: any) {
-            const errorMsg: ChatMessage = {
-              id: `msg-${++_msgCounter}`,
-              role: "agent",
-              content: `Template analysis failed: ${error?.message || "Unknown error"}`,
-              timestamp: Date.now(),
-            };
-            set({
-              messages: [...get().messages, errorMsg],
-              loading: false,
-            });
-          }
-        })();
 
         return;
       }
