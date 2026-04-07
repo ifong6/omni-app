@@ -6,6 +6,7 @@ implementation for both single-file and batch uploads.
 """
 from __future__ import annotations
 
+import json
 import os
 import re
 import time
@@ -14,34 +15,133 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from api.utils import cleanup_file
+from shared.constants import BATCH_CACHE_DIR
 
 from .logging_context import get_batch_logger
 from .models import DocNumberSegment, ExtractedDocInfo
 
 logger = get_batch_logger(__name__)
 
-# ── In-memory cache for Stage 1 → Stage 2 handoff ──
+# ── Disk-backed cache for Stage 1 → Stage 2 handoff ──
 
 _NUMBERING_JOB_TTL_SECONDS = 1800  # 30 minutes
 
-# job_id → job state dict.  Single-process only.
-NUMBERING_JOBS_CACHE: Dict[str, Dict[str, Any]] = {}
+
+class DiskBackedJobCache:
+    """Dict-like cache backed by per-job JSON files.
+
+    Survives Flask debug-mode restarts by persisting each entry to disk.
+    """
+
+    def __init__(self, cache_dir: Path):
+        self._dir = cache_dir
+        self._dir.mkdir(parents=True, exist_ok=True)
+        self._mem: Dict[str, Dict[str, Any]] = {}
+        self._load_from_disk()
+
+    # ── internal helpers ──
+
+    def _job_path(self, job_id: str) -> Path:
+        return self._dir / f"{job_id}.json"
+
+    @staticmethod
+    def _serialize(job: Dict[str, Any]) -> Dict[str, Any]:
+        """Convert a job dict to a JSON-safe dict (Path → str)."""
+        out = dict(job)
+        if isinstance(out.get("source_path"), Path):
+            out["source_path"] = str(out["source_path"])
+        return out
+
+    @staticmethod
+    def _deserialize(data: Dict[str, Any]) -> Dict[str, Any]:
+        """Restore a job dict from JSON (str → Path for source_path)."""
+        if isinstance(data.get("source_path"), str):
+            data["source_path"] = Path(data["source_path"])
+        return data
+
+    def _load_from_disk(self) -> None:
+        """Load all non-expired jobs from disk on startup."""
+        now = time.time()
+        for fp in self._dir.glob("*.json"):
+            try:
+                data = json.loads(fp.read_text(encoding="utf-8"))
+                if data.get("expires_at", 0) < now:
+                    fp.unlink(missing_ok=True)
+                    continue
+                job_id = data.get("job_id", fp.stem)
+                self._mem[job_id] = self._deserialize(data)
+            except Exception:
+                logger.warning("Failed to load cache file %s — skipping", fp.name)
+        if self._mem:
+            logger.info("Restored %d job(s) from disk cache", len(self._mem))
+
+    def _persist(self, job_id: str) -> None:
+        """Write a single job entry to disk."""
+        job = self._mem.get(job_id)
+        if job is None:
+            return
+        try:
+            payload = json.dumps(self._serialize(job), ensure_ascii=False, indent=2)
+            self._job_path(job_id).write_text(payload, encoding="utf-8")
+        except Exception:
+            logger.warning("Failed to persist cache for job %s", job_id)
+
+    def _remove_file(self, job_id: str) -> None:
+        try:
+            self._job_path(job_id).unlink(missing_ok=True)
+        except Exception:
+            pass
+
+    # ── dict-like API ──
+
+    def __setitem__(self, key: str, value: Dict[str, Any]) -> None:
+        self._mem[key] = value
+        self._persist(key)
+
+    def __getitem__(self, key: str) -> Dict[str, Any]:
+        return self._mem[key]
+
+    def __contains__(self, key: object) -> bool:
+        return key in self._mem
+
+    def get(self, key: str, default: Any = None) -> Any:
+        return self._mem.get(key, default)
+
+    def pop(self, key: str, *args: Any) -> Any:
+        result = self._mem.pop(key, *args)
+        self._remove_file(key)
+        return result
+
+    def items(self):
+        return self._mem.items()
+
+    def persist(self, key: str) -> None:
+        """Re-persist an entry after in-place mutation."""
+        self._persist(key)
+
+    def evict_expired(self) -> None:
+        """Remove expired entries and clean up their temp source files + disk files."""
+        now = time.time()
+        expired_ids = [
+            jid for jid, job in self._mem.items()
+            if job.get("expires_at", 0) < now
+        ]
+        for jid in expired_ids:
+            job = self._mem.pop(jid, None)
+            self._remove_file(jid)
+            if job:
+                source_path = job.get("source_path")
+                if source_path:
+                    cleanup_file(source_path)
+                logger.info("Evicted expired numbering job %s", jid)
+
+
+NUMBERING_JOBS_CACHE = DiskBackedJobCache(BATCH_CACHE_DIR)
 
 
 def evict_expired_jobs() -> None:
     """Remove expired entries and clean up their temp source files."""
-    now = time.time()
-    expired_ids = [
-        jid for jid, job in NUMBERING_JOBS_CACHE.items()
-        if job.get("expires_at", 0) < now
-    ]
-    for jid in expired_ids:
-        job = NUMBERING_JOBS_CACHE.pop(jid, None)
-        if job:
-            source_path = job.get("source_path")
-            if source_path:
-                cleanup_file(source_path)
-            logger.info("Evicted expired numbering job %s", jid)
+    NUMBERING_JOBS_CACHE.evict_expired()
 
 
 # ── Serialization helpers ──

@@ -169,6 +169,7 @@ def refine_numbering():
             "timestamp": time.time(),
         })
         job["refinement_history"] = history
+        NUMBERING_JOBS_CACHE.persist(job_id)
 
         logger.info(
             "Refinement #%d for job=%s field=%s: %s -> %s",
