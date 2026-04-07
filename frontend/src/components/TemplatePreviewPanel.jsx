@@ -244,13 +244,14 @@ export default function TemplatePreviewPanel() {
         </button>
       </div>
 
-      {/* Preview content — scrollable */}
-      <div className={`flex-1 overflow-auto ${isDragging ? 'pointer-events-none' : ''}`}>
+      {/* Preview content — fit to available height */}
+      <div className={`flex-1 min-h-0 ${isDragging ? 'pointer-events-none' : ''}`}>
         {activeJsxCode ? (
           <JsxPreview
             ref={previewRef}
             jsxCode={activeJsxCode}
             interactive={isEditing}
+            fitToHeight
             layoutMode={activeSource === 'library' && isAdjusting}
             layoutAdjustments={activeSource === 'library' ? layoutAdjustments : {}}
             onLayoutAdjust={activeSource === 'library' ? handleLayoutAdjust : undefined}
