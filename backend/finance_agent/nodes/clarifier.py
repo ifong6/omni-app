@@ -7,8 +7,8 @@ def clarifier_node(state: FinanceAgentState):
 
     # Build clarification message based on missing fields and what's already extracted
     messages = build_clarification_message(
-        missing_fields=state.missing_fields,
-        already_provided=state.extracted_info
+        missing_fields=state.get("missing_fields"),
+        already_provided=state.get("extracted_info")
     )
 
     print(f"  [DEBUG] Clarification messages: {messages}")

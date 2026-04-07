@@ -11,9 +11,9 @@ def job_crud_handler_node(state: FinanceAgentState):
     print("[HANDLER_INVOKE][job_crud_handler_node]")
     print("=" * 100)
 
-    user_input = state.user_input
-    index = state.index
-    extracted_info = state.extracted_info or {}
+    user_input = state.get("user_input", "")
+    index = state.get("index", 0)
+    extracted_info = state.get("extracted_info") or {}
 
     print(f"[HANDLER] User input: {user_input}")
     print(f"[HANDLER] Extracted Context: {extracted_info}")

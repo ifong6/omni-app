@@ -17,7 +17,9 @@ from finance_agent.state.intent_field_mapping import (
 )
 from finance_agent.services.template_schema_loader import (
     load_active_schema,
+    load_learned_profile,
     build_field_dictionary,
+    build_field_dictionary_from_learned,
 )
 
 logger = logging.getLogger(__name__)
@@ -42,7 +44,7 @@ def _fallback_field_dictionary(intents: list[str]) -> dict:
 
 def template_field_resolver_node(state: FinanceAgentState):
     logger.info("[template_field_resolver_node]")
-    intents = state.intents or []
+    intents = state.get("intents") or []
 
     if not intents:
         logger.warning("template_field_resolver_node called with empty intents")
@@ -51,9 +53,15 @@ def template_field_resolver_node(state: FinanceAgentState):
     # Try to find a template schema for any template-driven intent
     doc_type = None
     schema = None
+    learned = None
     for intent in intents:
         dt = INTENT_DOC_TYPE_MAP.get(intent)
         if dt is not None:
+            # Prefer learned profile (aggregated from multiple uploads)
+            try:
+                learned = load_learned_profile(dt)
+            except Exception:
+                learned = None
             try:
                 schema = load_active_schema(dt)
             except Exception:
@@ -63,11 +71,21 @@ def template_field_resolver_node(state: FinanceAgentState):
                     exc_info=True,
                 )
                 schema = None
-            if schema is not None:
+            if schema is not None or learned is not None:
                 doc_type = dt
                 break
 
-    if schema is not None:
+    if learned is not None:
+        # Use learned profile — richer knowledge from multiple uploads
+        field_dict = build_field_dictionary_from_learned(learned)
+        field_dict["doc_type"] = doc_type
+        field_dict["learned_profile"] = learned
+        user_count = len(field_dict.get("user", {}))
+        logger.info(
+            "Loaded learned profile for '%s': %d fields (%s confidence, %d samples)",
+            doc_type, user_count, learned.get("confidence", "?"), learned.get("sample_count", 0),
+        )
+    elif schema is not None:
         field_dict = build_field_dictionary(schema)
         if not field_dict.get("user"):
             logger.warning(

@@ -10,6 +10,8 @@ from flask import Flask, request, jsonify
 from dotenv import load_dotenv
 
 from api import template_bp, quotation_bp, health_bp, oauth_bp, finance_user_bp, onedrive_bp
+from api.controllers.workspace_controller import workspace_bp
+from feature.batch_upload import batch_upload_bp
 
 import os
 
@@ -67,6 +69,8 @@ def create_app() -> Flask:
     app.register_blueprint(oauth_bp)
     app.register_blueprint(finance_user_bp)
     app.register_blueprint(onedrive_bp)
+    app.register_blueprint(batch_upload_bp)
+    app.register_blueprint(workspace_bp)
 
     return app
 

@@ -256,6 +256,15 @@ function buildPreviewHtml(jsxCode, interactive = false, fitToHeight = false, sch
         if (__layoutMode) { __disableLayout(); __enableLayout(); }
         return;
       }
+      if (e.data && e.data.type === 'get-props') {
+        // Send current props back to parent
+        window.parent.postMessage({
+          type: 'props-response',
+          requestId: e.data.requestId,
+          props: currentProps
+        }, '*');
+        return;
+      }
     });
 
     // SignatureField — real canvas-based signing pad using signature_pad library
@@ -421,10 +430,12 @@ function buildPreviewHtml(jsxCode, interactive = false, fitToHeight = false, sch
     ${compiled}
 
     // Stateful wrapper so editing works
+    var currentProps = null; // Store current props for parent access
     function App() {
       var ref = React.useState(${JSON.stringify(placeholderProps)});
       var props = ref[0];
       var setProps = ref[1];
+      currentProps = props; // Update global reference
       return React.createElement(Template, { props: props, setProps: setProps });
     }
 
@@ -494,6 +505,24 @@ const JsxPreview = forwardRef(function JsxPreview({
     },
     disableLayout: () => {
       iframeRef.current?.contentWindow?.postMessage('disable-layout', '*')
+    },
+    getProps: () => {
+      return new Promise((resolve) => {
+        const requestId = `props-${Date.now()}-${Math.random()}`
+        const handler = (e) => {
+          if (e.data && e.data.type === 'props-response' && e.data.requestId === requestId) {
+            window.removeEventListener('message', handler)
+            resolve(e.data.props)
+          }
+        }
+        window.addEventListener('message', handler)
+        // Send request with timeout fallback
+        iframeRef.current?.contentWindow?.postMessage({ type: 'get-props', requestId }, '*')
+        setTimeout(() => {
+          window.removeEventListener('message', handler)
+          resolve(null)
+        }, 1000)
+      })
     },
   }))
 

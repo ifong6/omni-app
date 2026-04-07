@@ -3,8 +3,6 @@ Job monitoring and result retrieval endpoints.
 GET /templates/jobs/{job_id}           — poll status
 GET /templates/jobs/{job_id}/result    — get final JSX + publish info
 GET /templates/jobs/{job_id}/artifacts/{type} — serve images (reference, render, diff)
-POST /templates/jobs/{job_id}/layout-adjustments — save layout adjustments
-GET /templates/jobs/{job_id}/layout-classification — get classification data
 """
 import json
 from pathlib import Path
@@ -33,7 +31,6 @@ async def get_job_status(job_id: str):
         pixel_match_score=record.pixel_match_score,
         pixel_diff_pct=record.pixel_diff_pct,
         error=record.error,
-        layout_editor_ready=(record.status == JobStatus.AWAITING_LAYOUT),
     )
 
 

@@ -18,13 +18,31 @@ import { FLASK_API_BASE_URL } from '../utils/flaskApiBase'
  * Includes an LLM-powered refinement loop for pattern adjustment via feedback.
  */
 export default function NumberingConfirmationModal({
+  mode = 'template',  // 'template' | 'job'
+  // Template mode props:
   jobId,
   detectedNumbering,
   suggestedName,
+  // Job mode props:
+  uploadId,
+  detectedJobs,
+  totalItems,
+  // Doc type detection:
+  detectedDocType,
+  expectedDocType,
+  // Batch mode:
+  batchJobs,  // Array of { job_id, detected_doc_type, detected_numbering, suggested_template_name }
+  // Common:
+  patternSaved = false,
   onConfirm,
   onCancel,
 }) {
+  const isBatchMode = Array.isArray(batchJobs) && batchJobs.length > 0
   const [templateName, setTemplateName] = useState(suggestedName || '')
+  const [batchNames, setBatchNames] = useState(() =>
+    isBatchMode ? batchJobs.map(j => j.suggested_template_name || '') : []
+  )
+  const [jobs, setJobs] = useState(detectedJobs || [])
   const [pattern, setPattern] = useState(detectedNumbering?.format_pattern || '')
   const [segments, setSegments] = useState(detectedNumbering?.segments || [])
   const [explanation, setExplanation] = useState(detectedNumbering?.explanation || '')
@@ -48,14 +66,29 @@ export default function NumberingConfirmationModal({
   }, [showFeedback])
 
   const handleConfirm = () => {
-    onConfirm({
-      templateName,
-      numbering: {
-        ...detectedNumbering,
-        pattern,
-        segments,
-      },
-    })
+    if (isBatchMode) {
+      // Batch mode: pass array of confirmed jobs
+      onConfirm({
+        jobs: batchJobs.map((j, i) => ({
+          job_id: j.job_id,
+          templateName: batchNames[i] || j.suggested_template_name,
+          numbering: Object.values(j.detected_numbering || {})[0] || null,
+        })),
+      })
+    } else if (mode === 'job') {
+      // Job mode: pass jobs array
+      onConfirm(jobs)
+    } else {
+      // Template mode: pass template data
+      onConfirm({
+        templateName,
+        numbering: {
+          ...detectedNumbering,
+          pattern,
+          segments,
+        },
+      })
+    }
   }
 
   const handleRequestRefinement = async () => {
@@ -65,14 +98,19 @@ export default function NumberingConfirmationModal({
     setRefinementError('')
 
     try {
-      const response = await fetch(
-        `${FLASK_API_BASE_URL}/api/extract/template-v3/refine-numbering`,
-        {
-          method: 'POST',
-          headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify({ job_id: jobId, feedback: feedback.trim() }),
-        }
-      )
+      const endpoint = mode === 'job'
+        ? `${FLASK_API_BASE_URL}/api/jobs/refine-pattern`
+        : `${FLASK_API_BASE_URL}/api/upload/refine`
+
+      const payload = mode === 'job'
+        ? { upload_id: uploadId, feedback: feedback.trim() }
+        : { job_id: jobId, feedback: feedback.trim() }
+
+      const response = await fetch(endpoint, {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(payload),
+      })
 
       if (!response.ok) {
         const errData = await response.json().catch(() => ({}))
@@ -80,22 +118,37 @@ export default function NumberingConfirmationModal({
       }
 
       const data = await response.json()
-      const refinedNumbering = data.refined_numbering
 
-      // Update pattern and segments with refined version
-      setPattern(refinedNumbering.format_pattern)
-      if (refinedNumbering.segments) {
-        setSegments(refinedNumbering.segments)
+      if (mode === 'job') {
+        // Job mode: update pattern, segments, explanation, and jobs
+        setPattern(data.refined_pattern)
+        if (data.segments) {
+          setSegments(data.segments)
+        }
+        setExplanation(data.explanation || '')
+        if (data.jobs) {
+          setJobs(data.jobs)  // Update job preview with new job_no values
+        }
+      } else {
+        // Template mode: existing logic
+        const refinedNumbering = data.refined_numbering
+        setPattern(refinedNumbering.format_pattern)
+        if (refinedNumbering.segments) {
+          setSegments(refinedNumbering.segments)
+        }
+        setExplanation(refinedNumbering.explanation || '')
       }
-      setExplanation(refinedNumbering.explanation || '')
 
       // Record in history
+      const newPattern = mode === 'job' ? data.refined_pattern : data.refined_numbering.format_pattern
+      const newExplanation = mode === 'job' ? data.explanation : data.refined_numbering.explanation
+
       setHistory((prev) => [
         ...prev,
         {
           feedback: feedback.trim(),
-          pattern: refinedNumbering.format_pattern,
-          explanation: refinedNumbering.explanation || '',
+          pattern: newPattern,
+          explanation: newExplanation || '',
           iteration: data.iteration,
         },
       ])
@@ -130,7 +183,7 @@ export default function NumberingConfirmationModal({
           <div className="flex items-center gap-2">
             <HiCheckCircle className="text-green-500 text-2xl flex-shrink-0" />
             <h2 className="text-xl font-semibold text-gray-900">
-              Document Analysis Complete
+              {mode === 'job' ? 'Jobs Detected & Pattern Confirmed' : 'Document Analysis Complete'}
             </h2>
           </div>
           <button
@@ -145,32 +198,103 @@ export default function NumberingConfirmationModal({
         {/* Info Banner */}
         <div className="bg-blue-50 border border-blue-200 rounded-lg p-3 mb-6 flex gap-2">
           <HiInformationCircle className="text-blue-500 text-lg flex-shrink-0 mt-0.5" />
-          <p className="text-sm text-blue-800">
-            Please review the detected pattern and template name. You can edit them before continuing,
-            or ask AI to refine the pattern.
-          </p>
+          {mode === 'job' ? (
+            <div className="flex-1">
+              <p className="text-sm text-blue-900 font-medium">
+                Detected <strong>{detectedJobs?.length || 0} parent job{detectedJobs?.length !== 1 ? 's' : ''}</strong> with{' '}
+                <strong>{totalItems || 0} total item{totalItems !== 1 ? 's' : ''}</strong>
+              </p>
+              <p className="text-sm text-blue-700 mt-1.5">
+                Numbering pattern:{' '}
+                <code className="bg-blue-100 text-blue-800 px-2 py-0.5 rounded font-mono text-xs">
+                  {pattern}
+                </code>
+              </p>
+            </div>
+          ) : (
+            <p className="text-sm text-blue-800">
+              Please review the detected pattern and template name. You can edit them before continuing,
+              or ask AI to refine the pattern.
+            </p>
+          )}
         </div>
 
-        {/* Template Name Section */}
-        <div className="mb-6">
-          <label
-            htmlFor="ncm-template-name"
-            className="block text-sm font-medium text-gray-700 mb-2"
-          >
-            Template Name
-          </label>
-          <input
-            id="ncm-template-name"
-            type="text"
-            value={templateName}
-            onChange={(e) => setTemplateName(e.target.value)}
-            className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-shadow text-black"
-            placeholder="Enter template name"
-          />
-          <p className="text-xs text-gray-500 mt-1">
-            This name will appear in your template library
-          </p>
-        </div>
+        {/* Detected doc_type badge */}
+        {mode === 'template' && detectedDocType && (
+          <div className="mb-4 flex items-center gap-2">
+            <span className="text-sm text-gray-500">Document type:</span>
+            <span className="px-2.5 py-1 text-xs font-medium rounded-full bg-purple-100 text-purple-700 capitalize">
+              {detectedDocType}
+            </span>
+          </div>
+        )}
+
+        {/* Doc type mismatch warning */}
+        {mode === 'template' && detectedDocType && expectedDocType && detectedDocType !== expectedDocType && (
+          <div className="bg-amber-50 border border-amber-200 rounded-lg p-3 mb-4 flex gap-2">
+            <HiInformationCircle className="text-amber-500 text-lg flex-shrink-0 mt-0.5" />
+            <p className="text-sm text-amber-800">
+              This document looks like <strong className="capitalize">{detectedDocType}</strong>, but you uploaded from the{' '}
+              <strong className="capitalize">{expectedDocType}</strong> tab. It will be saved under{' '}
+              <strong className="capitalize">{detectedDocType}</strong>.
+            </p>
+          </div>
+        )}
+
+        {/* Batch Files Section */}
+        {isBatchMode && (
+          <div className="mb-6">
+            <label className="block text-sm font-medium text-gray-700 mb-3">
+              {batchJobs.length} Templates to Create
+            </label>
+            <div className="space-y-3">
+              {batchJobs.map((bj, idx) => (
+                <div key={bj.job_id} className="border border-gray-200 rounded-lg p-3">
+                  <div className="flex items-center gap-2 mb-2">
+                    <span className="px-2 py-0.5 text-xs font-medium rounded-full bg-purple-100 text-purple-700 capitalize">
+                      {bj.detected_doc_type}
+                    </span>
+                    <span className="text-xs text-gray-400">{bj.original_filename}</span>
+                  </div>
+                  <input
+                    type="text"
+                    value={batchNames[idx] || ''}
+                    onChange={(e) => {
+                      const updated = [...batchNames]
+                      updated[idx] = e.target.value
+                      setBatchNames(updated)
+                    }}
+                    className="w-full px-3 py-1.5 text-sm border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent text-black"
+                    placeholder="Template name"
+                  />
+                </div>
+              ))}
+            </div>
+          </div>
+        )}
+
+        {/* Template Name Section (template mode only, single file) */}
+        {mode === 'template' && !isBatchMode && (
+          <div className="mb-6">
+            <label
+              htmlFor="ncm-template-name"
+              className="block text-sm font-medium text-gray-700 mb-2"
+            >
+              Template Name
+            </label>
+            <input
+              id="ncm-template-name"
+              type="text"
+              value={templateName}
+              onChange={(e) => setTemplateName(e.target.value)}
+              className="w-full px-4 py-2 border border-gray-300 rounded-lg focus:ring-2 focus:ring-purple-500 focus:border-transparent transition-shadow text-black"
+              placeholder="Enter template name"
+            />
+            <p className="text-xs text-gray-500 mt-1">
+              This name will appear in your template library
+            </p>
+          </div>
+        )}
 
         {/* Numbering Pattern Section */}
         {detectedNumbering && (
@@ -183,7 +307,10 @@ export default function NumberingConfirmationModal({
             <div className="bg-gray-50 rounded-lg p-3 mb-3">
               <div className="text-xs text-gray-500 mb-1">Detected from:</div>
               <div className="font-mono text-sm text-gray-900">
-                {detectedNumbering.example_value}
+                {mode === 'job'
+                  ? (jobs[0]?.job_items?.[0]?.job_no || detectedNumbering?.example_value || 'N/A')
+                  : detectedNumbering.example_value
+                }
               </div>
             </div>
 
@@ -357,28 +484,158 @@ export default function NumberingConfirmationModal({
           </div>
         )}
 
+        {/* Job Preview Section (job mode only) */}
+        {mode === 'job' && jobs.length > 0 && (
+          <div className="mb-6">
+            <label className="block text-sm font-medium text-gray-700 mb-3">
+              Detected Jobs
+            </label>
+            <div className="space-y-3 max-h-96 overflow-y-auto">
+              {jobs.map((job, index) => (
+                <JobPreviewCard key={index} job={job} index={index} />
+              ))}
+            </div>
+          </div>
+        )}
+
         {/* Actions */}
         <div className="flex gap-3">
-          <button
-            onClick={onCancel}
-            className="flex-1 px-4 py-2.5 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 font-medium transition-colors"
-          >
-            Cancel
-          </button>
-          <button
-            onClick={handleConfirm}
-            disabled={!templateName.trim() || refining}
-            className="flex-1 px-4 py-2.5 bg-purple-600 text-white rounded-lg hover:bg-purple-700 disabled:bg-purple-300 disabled:cursor-not-allowed font-medium transition-colors"
-          >
-            Confirm & Continue
-          </button>
+          {patternSaved && mode === 'job' ? (
+            <button
+              onClick={onCancel}
+              className="flex-1 px-4 py-2.5 bg-emerald-600 text-white rounded-lg hover:bg-emerald-700 font-medium transition-colors"
+            >
+              Done
+            </button>
+          ) : (
+            <>
+              <button
+                onClick={onCancel}
+                className="flex-1 px-4 py-2.5 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 font-medium transition-colors"
+              >
+                Cancel
+              </button>
+              <button
+                onClick={handleConfirm}
+                disabled={
+                  (mode === 'template' && !isBatchMode && !templateName.trim()) ||
+                  (isBatchMode && batchNames.some(n => !n.trim())) ||
+                  refining
+                }
+                className="flex-1 px-4 py-2.5 bg-purple-600 text-white rounded-lg hover:bg-purple-700 disabled:bg-purple-300 disabled:cursor-not-allowed font-medium transition-colors"
+              >
+                {isBatchMode ? `Confirm & Start All (${batchJobs.length})` : mode === 'job' ? 'Confirm & Register' : 'Confirm & Continue'}
+              </button>
+            </>
+          )}
         </div>
 
-        {/* Estimated Time */}
-        <p className="text-center text-xs text-gray-400 mt-4">
-          Template generation will take approximately 7-8 minutes
-        </p>
+        {/* Footer Message */}
+        {patternSaved && mode === 'job' ? (
+          <p className="text-center text-xs text-emerald-600 mt-4">
+            Pattern registered successfully
+          </p>
+        ) : isBatchMode ? (
+          <p className="text-center text-xs text-gray-400 mt-4">
+            {batchJobs.length} templates will be processed in parallel
+          </p>
+        ) : mode === 'template' ? (
+          <p className="text-center text-xs text-gray-400 mt-4">
+            Template generation will take approximately 7-8 minutes
+          </p>
+        ) : (
+          <p className="text-center text-xs text-gray-600 mt-4">
+            Review the jobs above and click confirm to register them
+          </p>
+        )}
       </div>
+    </div>
+  )
+}
+
+/**
+ * Expandable card showing job details (copied from JobConfirmationModal)
+ */
+function JobPreviewCard({ job, index }) {
+  const [expanded, setExpanded] = useState(false)
+
+  return (
+    <div className="border border-gray-200 rounded-lg overflow-hidden hover:border-purple-300 transition-colors">
+      {/* Header (clickable to expand) */}
+      <div
+        className="px-4 py-3 bg-gray-50 cursor-pointer hover:bg-gray-100 transition-colors"
+        onClick={() => setExpanded(!expanded)}
+      >
+        <div className="flex items-center justify-between">
+          <div className="flex items-center gap-3 flex-1">
+            <button
+              className="text-gray-500 hover:text-gray-700 transition-colors"
+              onClick={(e) => {
+                e.stopPropagation()
+                setExpanded(!expanded)
+              }}
+            >
+              {expanded ? (
+                <HiChevronUp className="text-lg" />
+              ) : (
+                <HiChevronDown className="text-lg" />
+              )}
+            </button>
+            <div className="flex-1">
+              <p className="font-semibold text-gray-900">
+                {job.title || `Job ${index + 1}`}
+              </p>
+              <p className="text-sm text-gray-500 mt-0.5">
+                {job.job_items?.length || 0} item{job.job_items?.length !== 1 ? 's' : ''}
+                {job.status && <span className="ml-2 text-xs text-gray-400">• {job.status}</span>}
+              </p>
+            </div>
+          </div>
+          <div className="text-sm text-gray-600 flex items-center gap-2">
+            <span className="text-xs text-gray-500">Job No:</span>
+            <code className="bg-gray-200 text-gray-800 px-2 py-1 rounded font-mono text-xs">
+              {job.no}
+            </code>
+          </div>
+        </div>
+      </div>
+
+      {/* Expanded Content */}
+      {expanded && job.job_items && job.job_items.length > 0 && (
+        <div className="px-4 py-4 bg-white border-t border-gray-200">
+          <div className="overflow-x-auto">
+            <table className="w-full text-sm">
+              <thead>
+                <tr className="text-left text-gray-600 border-b border-gray-200">
+                  <th className="pb-2 pr-4 font-medium">Item No</th>
+                  <th className="pb-2 pr-4 font-medium">Title</th>
+                  <th className="pb-2 font-medium">Job Number</th>
+                </tr>
+              </thead>
+              <tbody>
+                {job.job_items.map((item, i) => (
+                  <tr
+                    key={i}
+                    className="border-b border-gray-100 last:border-0 hover:bg-purple-50/30"
+                  >
+                    <td className="py-2.5 pr-4 text-gray-700">
+                      {item.no}
+                    </td>
+                    <td className="py-2.5 pr-4 text-gray-900">
+                      {item.title}
+                    </td>
+                    <td className="py-2.5">
+                      <code className="bg-purple-100 text-purple-800 px-2 py-1 rounded font-mono text-xs">
+                        {item.job_no}
+                      </code>
+                    </td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </div>
+        </div>
+      )}
     </div>
   )
 }

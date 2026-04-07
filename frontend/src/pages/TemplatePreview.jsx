@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { HiArrowLeft, HiPrinter, HiAdjustments } from 'react-icons/hi'
+import { HiArrowLeft, HiPrinter, HiAdjustments, HiCheck, HiExclamation } from 'react-icons/hi'
 import { useActiveTemplateStore } from '../state/activeTemplateStore'
 import JsxPreview from '../components/JsxPreview'
 import { FLASK_API_BASE_URL } from '../utils/flaskApiBase'
@@ -39,7 +39,12 @@ export default function TemplatePreview() {
   const [error, setError] = useState('')
   const [schema, setSchema] = useState(null)
   const [isAdjusting, setIsAdjusting] = useState(false)
+  const [isSaving, setIsSaving] = useState(false)
+  const [saveStatus, setSaveStatus] = useState(null) // 'success' | 'error' | null
+  const [hasFieldChanges, setHasFieldChanges] = useState(false)
   const previewRef = useRef(null)
+  const originalDefaultsRef = useRef(null)
+  const checkChangesTimerRef = useRef(null)
 
   const adjustCount = Object.keys(layoutAdjustments).length
 
@@ -76,6 +81,14 @@ export default function TemplatePreview() {
         if (isSavedTemplate) {
           for (const [id, delta] of Object.entries(data.layout_adjustments || {})) {
             setLayoutAdjustment(id, delta.dx, delta.dy)
+          }
+          // Store original defaults for change detection
+          if (data.schema?.properties) {
+            const defaults = {}
+            for (const [key, prop] of Object.entries(data.schema.properties)) {
+              if (prop.default !== undefined) defaults[key] = prop.default
+            }
+            originalDefaultsRef.current = defaults
           }
         }
       } catch (err) {
@@ -122,6 +135,135 @@ export default function TemplatePreview() {
   const handleLayoutAdjust = useCallback((id, dx, dy) => {
     setLayoutAdjustment(id, dx, dy)
   }, [setLayoutAdjustment])
+
+  const handleSaveAdjustments = useCallback(async () => {
+    if (!templateId || adjustCount === 0) return
+
+    setIsSaving(true)
+    setSaveStatus(null)
+
+    try {
+      const response = await fetch(
+        `${API}/api/templates/${encodeURIComponent(templateId)}/layout-adjustments?doc_type=${encodeURIComponent(docType)}`,
+        {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ adjustments: layoutAdjustments }),
+        }
+      )
+
+      if (!response.ok) {
+        throw new Error('Failed to save adjustments')
+      }
+
+      setSaveStatus('success')
+      // Clear success message after 2 seconds
+      setTimeout(() => setSaveStatus(null), 2000)
+    } catch (err) {
+      console.error('Failed to save layout adjustments:', err)
+      setSaveStatus('error')
+      // Clear error message after 3 seconds
+      setTimeout(() => setSaveStatus(null), 3000)
+    } finally {
+      setIsSaving(false)
+    }
+  }, [templateId, docType, layoutAdjustments, adjustCount])
+
+  // Check if field values have changed from originals
+  const checkForFieldChanges = useCallback(async () => {
+    if (!isSavedTemplate || !originalDefaultsRef.current || !previewRef.current) {
+      setHasFieldChanges(false)
+      return
+    }
+
+    try {
+      const currentProps = await previewRef.current.getProps()
+      if (!currentProps) return
+
+      const originals = originalDefaultsRef.current
+      let hasChanges = false
+
+      for (const key in originals) {
+        const original = originals[key]
+        const current = currentProps[key]
+
+        // Skip non-editable fields
+        if (key === 'interactive' || key === 'signature_map' || key === 'logo_map') continue
+
+        // Compare values (handle JSON stringify for objects/arrays)
+        const origVal = typeof original === 'object' ? JSON.stringify(original) : String(original)
+        const currVal = typeof current === 'object' ? JSON.stringify(current) : String(current)
+
+        if (origVal !== currVal) {
+          hasChanges = true
+          break
+        }
+      }
+
+      setHasFieldChanges(hasChanges)
+    } catch (err) {
+      console.error('Failed to check for changes:', err)
+    }
+  }, [isSavedTemplate])
+
+  // Save edited field values back to schema
+  const handleSaveFieldChanges = useCallback(async () => {
+    if (!templateId || !hasFieldChanges || !previewRef.current) return
+
+    setIsSaving(true)
+    setSaveStatus(null)
+
+    try {
+      const currentProps = await previewRef.current.getProps()
+      if (!currentProps) throw new Error('Failed to get current props')
+
+      // Extract only the editable defaults (exclude UI state fields)
+      const updates = {}
+      for (const key in currentProps) {
+        if (key !== 'interactive' && key !== 'signature_map' && key !== 'logo_map') {
+          updates[key] = currentProps[key]
+        }
+      }
+
+      const response = await fetch(
+        `${API}/api/templates/${encodeURIComponent(templateId)}/schema-defaults?doc_type=${encodeURIComponent(docType)}`,
+        {
+          method: 'PUT',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ defaults: updates }),
+        }
+      )
+
+      if (!response.ok) {
+        const errorData = await response.json().catch(() => ({}))
+        throw new Error(errorData.error || 'Failed to save changes')
+      }
+
+      // Update original defaults to match saved values
+      originalDefaultsRef.current = { ...updates }
+      setHasFieldChanges(false)
+      setSaveStatus('success')
+      setTimeout(() => setSaveStatus(null), 2000)
+    } catch (err) {
+      console.error('Failed to save field changes:', err)
+      setSaveStatus('error')
+      setTimeout(() => setSaveStatus(null), 3000)
+    } finally {
+      setIsSaving(false)
+    }
+  }, [templateId, docType, hasFieldChanges])
+
+  // Periodically check for changes while viewing
+  useEffect(() => {
+    if (!isSavedTemplate) return
+
+    // Check immediately
+    checkForFieldChanges()
+
+    // Then check every 2 seconds
+    const interval = setInterval(checkForFieldChanges, 2000)
+    return () => clearInterval(interval)
+  }, [isSavedTemplate, checkForFieldChanges])
 
   const schemaDefaults = schema ? extractDefaults(schema) : null
   const label = isSavedTemplate ? templateId : 'Pipeline Result'
@@ -195,6 +337,41 @@ export default function TemplatePreview() {
 
             {isSavedTemplate && (
               <>
+                {/* Save button for edited field values */}
+                {hasFieldChanges && !isAdjusting && (
+                  <button
+                    type="button"
+                    onClick={handleSaveFieldChanges}
+                    disabled={isSaving}
+                    className={`flex items-center gap-1 px-2 py-1 text-xs font-medium rounded-md transition-colors ${
+                      saveStatus === 'success'
+                        ? 'bg-green-100 text-green-700'
+                        : saveStatus === 'error'
+                        ? 'bg-red-100 text-red-700'
+                        : 'bg-[#8B5CF6] text-white hover:bg-[#7C3AED]'
+                    } ${isSaving ? 'opacity-50 cursor-not-allowed' : ''}`}
+                  >
+                    {isSaving ? (
+                      <>
+                        <div className="w-3 h-3 border-2 border-white border-t-transparent rounded-full animate-spin" />
+                        Saving...
+                      </>
+                    ) : saveStatus === 'success' ? (
+                      <>
+                        <HiCheck className="text-sm" />
+                        Saved
+                      </>
+                    ) : saveStatus === 'error' ? (
+                      <>
+                        <HiExclamation className="text-sm" />
+                        Failed
+                      </>
+                    ) : (
+                      'Save'
+                    )}
+                  </button>
+                )}
+
                 <button
                   type="button"
                   onClick={handleToggleAdjust}
@@ -212,6 +389,7 @@ export default function TemplatePreview() {
                     </span>
                   )}
                 </button>
+
                 {adjustCount > 0 && (
                   <button
                     type="button"
