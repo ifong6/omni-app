@@ -2,7 +2,10 @@ import { create } from "zustand";
 import type { ChatMessage, AttachedFile, UiAction } from "../types";
 import { callAgentOrchestrator, callFinanceDirect } from "../../../services/agentOrchestratorService";
 import { callVoiceAgentAudioTurn } from "../../../services/voiceAgentService";
-import { useActiveTemplateStore } from "../../../state/activeTemplateStore";
+import {
+  buildFallbackTemplateDocument,
+  isTemplateCreateUiAction,
+} from "../utils/templatePreviewFallback";
 
 interface ReconcileChatState {
   messages: ChatMessage[];
@@ -138,7 +141,7 @@ export const useReconcileChatStore = create<ReconcileChatState>(
           timestamp: Date.now(),
         };
 
-        // Handle attached document → open preview panel
+        // Attach generated document to chat; open happens on explicit user click.
         if (response.attached_document) {
           const doc = response.attached_document;
           agentMsg.attachedDocument = {
@@ -147,18 +150,18 @@ export const useReconcileChatStore = create<ReconcileChatState>(
             jsxCode: doc.jsx_code,
             docType: doc.doc_type,
           };
-          useActiveTemplateStore.getState().addChatDocument({
-            id: doc.id,
-            name: doc.name,
-            jsxCode: doc.jsx_code,
-            docType: doc.doc_type,
-            timestamp: Date.now(),
-          });
+        }
+
+        const shouldInjectFallbackTemplate =
+          !response.attached_document && isTemplateCreateUiAction(response.ui_action);
+        if (shouldInjectFallbackTemplate) {
+          const fallbackDoc = buildFallbackTemplateDocument();
+          agentMsg.attachedDocument = fallbackDoc;
         }
 
         const updatedMessages = [...get().messages, agentMsg];
 
-        if (response.ui_action) {
+        if (response.ui_action && !shouldInjectFallbackTemplate) {
           updatedMessages.push({
             id: `msg-${++_msgCounter}`,
             role: "confirmation",
@@ -225,6 +228,39 @@ export const useReconcileChatStore = create<ReconcileChatState>(
             content: message,
             timestamp: Date.now(),
           });
+        }
+
+        const shouldInjectFallbackTemplate = isTemplateCreateUiAction(response.ui_action);
+        if (shouldInjectFallbackTemplate) {
+          const fallbackDoc = buildFallbackTemplateDocument();
+          const docForMessage: ChatMessage["attachedDocument"] = {
+            id: fallbackDoc.id,
+            name: fallbackDoc.name,
+            jsxCode: fallbackDoc.jsxCode,
+            docType: fallbackDoc.docType,
+          };
+
+          const latestAgentIndex = nextMessages.findLastIndex((m) => m.role === "agent");
+          if (latestAgentIndex !== -1) {
+            nextMessages[latestAgentIndex] = {
+              ...nextMessages[latestAgentIndex],
+              attachedDocument: docForMessage,
+            };
+          } else {
+            nextMessages.push({
+              id: `msg-${++_msgCounter}`,
+              role: "agent",
+              content: "I prepared a template preview card for you.",
+              timestamp: Date.now(),
+              attachedDocument: docForMessage,
+            });
+          }
+
+          set({
+            messages: nextMessages,
+            loading: false,
+          });
+          return;
         }
 
         // Handle voice confirm/cancel on the most recent pending confirmation
@@ -308,3 +344,4 @@ export {
   MIN_PANEL_WIDTH,
   MAX_PANEL_WIDTH_RATIO,
 };
+
