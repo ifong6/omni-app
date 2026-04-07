@@ -1,5 +1,6 @@
 import { useState, useEffect, useRef, useMemo } from 'react'
 import { useReconcileChatStore } from '../features/finance-reconciliation/state/reconcileChatSlice'
+import { useActiveTemplateStore } from '../state/activeTemplateStore'
 import {
   HiOutlineDocumentText,
   HiOutlineClipboardList,
@@ -121,9 +122,13 @@ const Home = () => {
   const [selectedYear, setSelectedYear] = useState(YEARS[0])
   const [quickActions, setQuickActions] = useState(FALLBACK_QUICK_ACTIONS)
   const { isExpanded, messages, setPendingIntent, pendingIntent, loading, pendingUiAction, clearPendingUiAction } = useReconcileChatStore()
+  const { isPanelOpen: isTemplatePanelOpen } = useActiveTemplateStore()
   const chatBarRef = useRef(null)
   const isChatMode = isExpanded && messages.length > 0
   const showHomeChatBar = !isChatMode // hide home bar once copilot is active
+  // Compact mode when side panels eat up viewport width
+  const isCompact = isTemplatePanelOpen && isChatMode
+  const isNarrow = isTemplatePanelOpen || isChatMode
 
   // Grab the last agent message to display as context in the redirect modal
   const lastAgentMessage = useMemo(() => {
@@ -188,15 +193,15 @@ const Home = () => {
         }`}
       >
         {/* Greeting */}
-        <div className={`text-center ${isChatMode ? 'mb-5' : 'mb-8'}`}>
-          <h1 className="text-4xl font-bold text-gray-900 mb-2 tracking-tight">{greeting}, User</h1>
-          <p className="text-lg text-gray-500">How can I help you?</p>
+        <div className={`text-center ${isCompact ? 'mb-3' : isChatMode ? 'mb-5' : 'mb-8'}`}>
+          <h1 className={`font-bold text-gray-900 mb-1 tracking-tight ${isCompact ? 'text-2xl' : 'text-4xl mb-2'}`}>{greeting}, User</h1>
+          {!isCompact && <p className="text-lg text-gray-500">How can I help you?</p>}
         </div>
 
         {/* Year selector + Summary Cards */}
-        <div className={`w-full max-w-5xl ${isChatMode ? 'mb-6' : 'mb-10'}`}>
+        <div className={`w-full ${isCompact ? 'max-w-2xl' : isNarrow ? 'max-w-3xl' : 'max-w-5xl'} ${isCompact ? 'mb-4' : isChatMode ? 'mb-6' : 'mb-10'}`}>
           {/* Year dots */}
-          <div className="flex items-center justify-center gap-3 mb-5">
+          <div className={`flex items-center justify-center gap-3 ${isCompact ? 'mb-3' : 'mb-5'}`}>
             {YEARS.map((year) => (
               <button
                 key={year}
@@ -216,7 +221,7 @@ const Home = () => {
           </div>
 
           {/* Cards grid */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+          <div className={`grid gap-3 ${isCompact ? 'grid-cols-2' : 'grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4'}`}>
             <SummaryCard data={summaryDataByYear[selectedYear].jobs} />
             <SummaryCard data={summaryDataByYear[selectedYear].quotations} />
             <SummaryCard data={summaryDataByYear[selectedYear].invoices} />
@@ -226,7 +231,7 @@ const Home = () => {
 
         {/* Chat Input */}
         {showHomeChatBar && (
-          <div className="w-full max-w-3xl mb-5">
+          <div className={`w-full ${isCompact ? 'max-w-xl' : 'max-w-3xl'} mb-5`}>
             <ReconcileChatBar
               ref={chatBarRef}
               placeholder={intentPlaceholders[pendingIntent] || "How can I help you today?"}
@@ -236,7 +241,7 @@ const Home = () => {
         )}
 
         {/* Quick Actions */}
-        <div className={`flex flex-wrap justify-center gap-2 max-w-3xl ${isChatMode ? 'mb-3' : 'mb-10'}`}>
+        <div className={`flex flex-wrap justify-center gap-2 ${isCompact ? 'max-w-xl' : 'max-w-3xl'} ${isCompact ? 'mb-2' : isChatMode ? 'mb-3' : 'mb-10'}`}>
           {quickActions.map((action) => {
             const Icon = ICON_MAP[action.icon_key] || DEFAULT_ICON
             return (

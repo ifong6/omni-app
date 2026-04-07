@@ -16,10 +16,13 @@ from datetime import datetime, timezone, timedelta
 from typing import Optional
 
 import httpx
+from pathlib import Path
 from dotenv import load_dotenv
 from supabase import create_client, Client
 
-load_dotenv()
+_repo_root = Path(__file__).resolve().parent.parent.parent
+load_dotenv(_repo_root / ".env", override=False)
+load_dotenv(_repo_root / ".env.local", override=True)
 
 TABLE = "provider_connections"
 
