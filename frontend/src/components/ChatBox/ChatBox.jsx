@@ -181,6 +181,17 @@ const ChatBox = ({
         } else if (result.receiptData) {
           console.log('📄 检测到收据数据', result.receiptData)
           handleFormGeneration('receipt', result.receiptData)
+        } else if (result.template) {
+          // NEW: Handle filled template from finance agent
+          console.log('📄 检测到填充模板', result.template)
+          const { doc_type, jsx_code, schema, template_name } = result.template
+          handleFormGeneration(doc_type, {
+            template_name,
+            jsx_code,
+            schema,
+            data: result.data || {},
+            source: 'finance_agent_v3'
+          })
         } else if (result.data) {
           // 尝试从data中提取报价单数据（向后兼容）
           const extractedQuotation = extractQuotationFromAgentOrchestrator(result.data)

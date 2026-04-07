@@ -16,16 +16,17 @@ from typing import Any, Dict, List, Optional, Set
 
 logger = logging.getLogger(__name__)
 
-from shared.constants import TEMPLATE_STORAGE_DIR, SKIP_PROPS
+from shared.constants import TEMPLATE_STORAGE_DIR, SKIP_PROPS, LEARNED_PROFILE_FILENAME
 
 
 def load_active_schema(doc_type: str) -> Optional[Dict[str, Any]]:
     """
     Load the schema for the active template of a given doc_type.
 
-    Lookup order:
-      1. template_storage/{doc_type}/schema.json   (canonical name)
-      2. first *.schema.json found                  (pipeline-generated)
+    Lookup strategy (unified with V3TemplateService):
+      1. Look for schemas with "x-active": true flag
+      2. If none marked active, prefer "schema.json" (canonical)
+      3. Fallback to first *_schema.json found (underscore pattern)
 
     Returns None if no schema exists.
     """
@@ -34,21 +35,120 @@ def load_active_schema(doc_type: str) -> Optional[Dict[str, Any]]:
         logger.info("No template_storage dir for doc_type '%s'", doc_type)
         return None
 
-    # Prefer exact "schema.json"
-    exact = storage_dir / "schema.json"
-    if exact.is_file():
-        logger.info("Loading template schema: %s", exact.name)
-        return json.loads(exact.read_text(encoding="utf-8"))
+    # Collect all schema files with underscore pattern (*_schema.json)
+    schema_files = sorted(storage_dir.glob("*_schema.json"))
 
-    # Fallback to *.schema.json glob
-    schema_files = sorted(storage_dir.glob("*.schema.json"))
+    # Also check for canonical schema.json
+    canonical = storage_dir / "schema.json"
+    if canonical.is_file() and canonical not in schema_files:
+        schema_files.insert(0, canonical)
+
     if not schema_files:
         logger.info("No schema found in template_storage/%s/", doc_type)
         return None
 
-    schema_path = schema_files[0]
-    logger.info("Loading template schema: %s", schema_path.name)
-    return json.loads(schema_path.read_text(encoding="utf-8"))
+    # Parse all schemas and find active one
+    schemas = []
+    for schema_path in schema_files:
+        try:
+            schema = json.loads(schema_path.read_text(encoding="utf-8"))
+            is_active = schema.get("x-active", False)
+            schemas.append({
+                "path": schema_path,
+                "schema": schema,
+                "is_active": is_active
+            })
+        except json.JSONDecodeError as e:
+            logger.warning(f"Corrupted schema file {schema_path}: {e}")
+            continue
+
+    if not schemas:
+        logger.warning(f"All schema files in {storage_dir} are corrupted")
+        return None
+
+    # Prioritize schemas marked as active
+    active_schemas = [s for s in schemas if s["is_active"]]
+
+    if active_schemas:
+        schema_info = active_schemas[0]
+        logger.info("Loading active template schema: %s", schema_info["path"].name)
+        return schema_info["schema"]
+    else:
+        # Fallback to first schema (preferring schema.json if it exists)
+        schema_info = schemas[0]
+        logger.info("Loading template schema (no active flag): %s", schema_info["path"].name)
+        return schema_info["schema"]
+
+
+def load_learned_profile(doc_type: str) -> Optional[Dict[str, Any]]:
+    """
+    Load the learned profile (_learned.json) for a doc_type.
+
+    The learned profile aggregates knowledge from all uploaded templates:
+    required/optional fields, company defaults, numbering patterns, etc.
+
+    Returns None if no learned profile exists (falls back to single schema).
+    """
+    learned_path = TEMPLATE_STORAGE_DIR / doc_type / LEARNED_PROFILE_FILENAME
+    if not learned_path.is_file():
+        return None
+
+    try:
+        profile = json.loads(learned_path.read_text(encoding="utf-8"))
+        logger.info(
+            "Loaded learned profile for '%s': %d samples, confidence=%s",
+            doc_type,
+            profile.get("sample_count", 0),
+            profile.get("confidence", "unknown"),
+        )
+        return profile
+    except (json.JSONDecodeError, OSError) as e:
+        logger.warning("Failed to load learned profile %s: %s", learned_path, e)
+        return None
+
+
+def build_field_dictionary_from_learned(profile: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:
+    """
+    Build a field dictionary from a learned profile.
+
+    Maps learned profile fields into the same bucket format as
+    build_field_dictionary() so downstream nodes work unchanged:
+      - required + optional fields → "user" bucket
+      - company_defaults → "default" bucket
+    """
+    buckets: Dict[str, Dict[str, Any]] = {"user": {}, "default": {}}
+
+    fields = profile.get("fields", {})
+
+    # Required fields → user bucket
+    for key, field_info in fields.get("required", {}).items():
+        if key in SKIP_PROPS:
+            continue
+        buckets["user"][key] = {
+            "type": field_info.get("type", "string"),
+            "learned_presence": field_info.get("seen_in", ""),
+        }
+
+    # Optional fields → user bucket (agent extracts if mentioned)
+    for key, field_info in fields.get("optional", {}).items():
+        if key in SKIP_PROPS:
+            continue
+        buckets["user"][key] = {
+            "type": field_info.get("type", "string"),
+            "learned_presence": field_info.get("seen_in", ""),
+            "optional": True,
+        }
+
+    # Company defaults → default bucket
+    for key, default_info in profile.get("company_defaults", {}).items():
+        buckets["default"][key] = {
+            "type": "string",
+            "default": default_info.get("value", ""),
+            "source": "default",
+            "confidence": default_info.get("confidence", ""),
+        }
+
+    return buckets
 
 
 def build_field_dictionary(schema: Dict[str, Any]) -> Dict[str, Dict[str, Any]]:

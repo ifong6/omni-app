@@ -427,6 +427,42 @@ async def _run_schema_inference_async(
     return table_schema
 
 
+# ─── XLSX Step 2 Alternative ──────────────────────────────────
+
+
+def step_2_xlsx_generate(parsed_data: dict, output_dir: Path, results: dict):
+    """Generate a React JSX table component directly from parsed Excel data (no Kimi scaffold)."""
+    from .prompts.claude_xlsx_generate import build_xlsx_generate_prompt
+    from .graph.models import ClaudeMergeOutput
+    from .config.settings import settings
+    from util_services.llm_wrapper import invoke_llm
+
+    dirs = _dirs(output_dir)
+    log("STEP 2 (XLSX)", "Claude — Generate table JSX from Excel data")
+    t0 = time.time()
+
+    columns = parsed_data.get("columns", [])
+    sample_rows = parsed_data.get("sample_rows", [])
+
+    prompt = build_xlsx_generate_prompt(parsed_data, columns, sample_rows)
+
+    merge_output: ClaudeMergeOutput = invoke_llm(
+        prompt=prompt,
+        response_model=ClaudeMergeOutput,
+        llm_model=settings.CLAUDE_MODEL,
+    )
+
+    results["timings"]["xlsx_generate"] = round(time.time() - t0, 2)
+    save(dirs["merge"], "merge_response.json", merge_output.model_dump())
+    save(dirs["merge"], "merged_component.jsx", merge_output.merged_jsx)
+    results["steps"].append(
+        {"step": "xlsx_generate", "status": "ok", "confidence": merge_output.confidence}
+    )
+    print(f"  Confidence: {merge_output.confidence} | Issues: {merge_output.issues}")
+    print(f"  Time: {results['timings']['xlsx_generate']}s")
+    return merge_output
+
+
 # ─── Flow Orchestrator ───────────────────────────────────────
 
 
@@ -436,6 +472,8 @@ async def run_full(
     template_name: Optional[str] = None,
     override_numbering_rules: Optional[Dict[str, Any]] = None,
     job_id: Optional[str] = None,
+    skip_aggregation: bool = False,
+    source_type: str = "pdf",
 ):
     """Full pipeline: steps 0 -> 8.
 
@@ -444,7 +482,155 @@ async def run_full(
         override_numbering_rules: User-confirmed numbering rules that bypass
             auto-detection. Stored in results for downstream persistence.
         job_id: Optional job ID for progress tracking via job_manager.
+        skip_aggregation: If True, skip the post-pipeline aggregation
+            (used in batch mode where aggregation runs after all jobs complete).
+        source_type: "pdf" or "xlsx" — determines which pipeline branch to use.
     """
+    if source_type == "xlsx":
+        return await _run_full_xlsx(
+            pdf_path, output_dir, template_name,
+            override_numbering_rules, job_id, skip_aggregation,
+        )
+
+    return await _run_full_pdf(
+        pdf_path, output_dir, template_name,
+        override_numbering_rules, job_id, skip_aggregation,
+    )
+
+
+async def _run_full_xlsx(
+    source_path: Path,
+    output_dir: Path,
+    template_name: Optional[str] = None,
+    override_numbering_rules: Optional[Dict[str, Any]] = None,
+    job_id: Optional[str] = None,
+    skip_aggregation: bool = False,
+):
+    """XLSX pipeline: parse → generate JSX → templatize → final output.
+
+    Skips: step 0 (screenshot), step 1b (Kimi), steps 3-6 (visual validation).
+    """
+    from .services.xlsx_parser import parse_xlsx_for_template
+
+    results: Dict[str, Any] = {"steps": [], "timings": {}}
+    if template_name:
+        results["template_name"] = template_name
+    if override_numbering_rules:
+        results["override_numbering_rules"] = override_numbering_rules
+    total_start = time.time()
+
+    def _progress(step: str):
+        if job_id:
+            from .services.job_manager import job_manager
+            job_manager.update_job(job_id, current_step=step)
+
+    _make_dirs(output_dir)
+    dirs = _dirs(output_dir)
+
+    # Step 0 (xlsx): parse excel to structured data (no screenshot)
+    _progress("preprocess")
+    log("STEP 0 (XLSX)", "Parse Excel spreadsheet")
+    t0 = time.time()
+
+    parsed_data = parse_xlsx_for_template(str(source_path))
+    save(dirs["preprocess"], "parsed_data.json", parsed_data)
+    # Also save to llamaparse dir for consistency with existing artifact layout
+    save(dirs["llamaparse"], "parsed_data.json", parsed_data)
+
+    results["timings"]["preprocess"] = round(time.time() - t0, 2)
+    results["steps"].append({"step": "preprocess", "status": "ok", "source_type": "xlsx"})
+    print(f"  Rows: {parsed_data['metadata']['row_count']}, Cols: {parsed_data['metadata']['col_count']}")
+    print(f"  Time: {results['timings']['preprocess']}s")
+
+    # Classify document type from parsed text
+    _progress("parsing")
+    detected_doc_type = classify_doc_type(parsed_data.get("raw_text", ""))
+    results["doc_type"] = detected_doc_type
+    log("CLASSIFY", f"Document classified as: {detected_doc_type}")
+
+    # Auto-detect numbering patterns
+    if not override_numbering_rules:
+        detected_rules = detect_numbering_from_parsed_data(parsed_data, detected_doc_type)
+        if detected_rules:
+            results["detected_numbering_rules"] = detected_rules
+            log("NUMBERING", f"Detected patterns: {list(detected_rules.keys())}")
+
+    # Step 2 (xlsx): generate table JSX directly (replaces merge step)
+    _progress("merge")
+    merge_output = step_2_xlsx_generate(parsed_data, output_dir, results)
+    best_jsx = merge_output.merged_jsx
+
+    # Schema inference (no visual validation to run in parallel with)
+    table_schema = None
+    if detected_doc_type in ("purchase", "quotation"):
+        try:
+            table_schema = await _run_schema_inference_async(
+                merge_output.merged_jsx, parsed_data, dirs["templatize"],
+            )
+        except Exception as e:
+            log("SCHEMA", f"Schema inference failed (non-fatal): {e}")
+
+    # Steps 3-6 skipped for xlsx (no reference image for visual comparison)
+    results["steps"].append({"step": "visual_validation", "status": "skipped", "reason": "xlsx_source"})
+
+    # Step 7: templatize (same as PDF)
+    _progress("templatize")
+    numbering_rules = results.get("override_numbering_rules") or results.get("detected_numbering_rules")
+    templatize_output = step_7_templatize(
+        best_jsx, parsed_data, None, output_dir, results,
+        table_schema=table_schema,
+        numbering_rules=numbering_rules,
+    )
+
+    # Repair JSX
+    jsx_code = templatize_output.template_jsx
+    jsx_code, jsx_fixes = repair_jsx(jsx_code)
+    if jsx_fixes:
+        log("JSX REPAIR", f"Applied {len(jsx_fixes)} fix(es)")
+        for fix in jsx_fixes:
+            print(f"  * {fix}")
+
+    # Step 8: final output (same as PDF)
+    final_jsx, final_schema = step_8_final_output(jsx_code, templatize_output.props_schema, output_dir)
+    results["steps"].append({"step": "final_output", "status": "ok"})
+
+    # Copy to template_storage
+    storage_name = template_name or source_path.stem
+    _copy_to_template_storage(detected_doc_type, storage_name, dirs["final"])
+
+    # Aggregate
+    if not skip_aggregation:
+        try:
+            from feature.document_template_parser.services.template_aggregator import aggregate_schemas
+            aggregate_schemas(detected_doc_type)
+        except Exception as e:
+            log("AGGREGATOR", f"Non-fatal: aggregation failed — {e}")
+    else:
+        log("AGGREGATOR", "Skipped (batch mode — aggregation deferred)")
+
+    results["result_jsx"] = final_jsx
+    results["result_schema"] = final_schema
+    results["original_name"] = source_path.stem
+
+    total_time = round(time.time() - total_start, 2)
+    results["timings"]["total"] = total_time
+
+    log("DONE", f"XLSX Pipeline Complete in {total_time}s")
+    print(f"  Timings: {json.dumps(results['timings'], indent=2)}")
+    save(output_dir, "e2e_results.json", results)
+    _print_output_structure(output_dir)
+    return results
+
+
+async def _run_full_pdf(
+    pdf_path: Path,
+    output_dir: Path,
+    template_name: Optional[str] = None,
+    override_numbering_rules: Optional[Dict[str, Any]] = None,
+    job_id: Optional[str] = None,
+    skip_aggregation: bool = False,
+):
+    """Original PDF pipeline: steps 0 -> 8."""
     results: Dict[str, Any] = {"steps": [], "timings": {}}
     if template_name:
         results["template_name"] = template_name
@@ -550,6 +736,16 @@ async def run_full(
     # ── Copy to template_storage ──
     storage_name = template_name or pdf_path.stem
     _copy_to_template_storage(detected_doc_type, storage_name, dirs["final"])
+
+    # ── Aggregate learned profile from all schemas in this doc_type ──
+    if not skip_aggregation:
+        try:
+            from feature.document_template_parser.services.template_aggregator import aggregate_schemas
+            aggregate_schemas(detected_doc_type)
+        except Exception as e:
+            log("AGGREGATOR", f"Non-fatal: aggregation failed — {e}")
+    else:
+        log("AGGREGATOR", "Skipped (batch mode — aggregation deferred)")
 
     # ── Return JSX + schema for frontend review (storage deferred until user confirms) ──
     results["result_jsx"] = final_jsx

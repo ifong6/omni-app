@@ -4,11 +4,11 @@ from finance_agent.prompts.planning_prompt_template import PLANNING_PROMPT_TEMPL
 
 def planner_node(state: FinanceAgentState):
     print("[FINANCE FLOW_INVOKE][planner_node]")
-    print(f"  [DEBUG] Current intents: {state.intents}")
-    print(f"  [DEBUG] Current index: {state.index}")
+    print(f"  [DEBUG] Current intents: {state.get('intents')}")
+    print(f"  [DEBUG] Current index: {state.get('index')}")
 
     # Plan handlers based on intents
-    system_prompt = PLANNING_PROMPT_TEMPLATE.format(intents=state.intents)
+    system_prompt = PLANNING_PROMPT_TEMPLATE.format(intents=state.get("intents"))
     parsed_response = invoke_llm(system_prompt, PlannerOutput)
 
     # Access as Pydantic model attributes

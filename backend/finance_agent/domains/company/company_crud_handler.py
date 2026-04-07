@@ -6,34 +6,15 @@ def company_crud_handler_node(state: FinanceAgentState):
     print("[FINANCE FLOW_INVOKE][company_crud_handler_node]")
 
     try:
-        response = invoke_react_agent(tools=company_crud_tools, user_input=state.user_input)
+        # Execute the React agent
+        response = invoke_react_agent(tools=company_crud_tools, user_input=state.get("user_input", ""))
         print("response: ", response)
 
-        # Append result to handler_results list
-        current_results = getattr(state, "handler_results", None) or []
-
-        # Extract output and ensure it's a string (not AIMessage or other object)
-        if isinstance(response, dict):
-            output = response.get("output", str(response))
-        else:
-            output = str(response)
-
-        # If output has a 'content' attribute (like AIMessage), extract it
-        if hasattr(output, 'content'):
-            output = output.content
-
-        # Final safety: ensure it's a string
-        output = str(output)
-
-        current_results.append({
-            "handler": "company_crud_handler",
-            "result": output
-        })
-
+        # Return raw agent response with 'output' key (matches quotation_crud_handler pattern)
+        # This ensures final_response_node can extract handler_result.get('output')
         return {
-            "validation_passed": True,
-            "index": state.index + 1,
-            "handler_results": current_results
+            "index": state.get("index", 0) + 1,
+            "handler_result": response  # Raw agent response with 'output' key
         }
 
     except Exception as e:
@@ -41,10 +22,12 @@ def company_crud_handler_node(state: FinanceAgentState):
         import traceback
         traceback.print_exc()
 
-        # Set error response to return to user
+        # Return error in handler_result format
         error_message = f"Error processing company request: {str(e)}"
         return {
-            "validation_passed": False,
-            "final_response": error_message,
-            "index": state.index + 1
+            "index": state.get("index", 0) + 1,
+            "handler_result": {
+                "output": error_message,
+                "intermediate_steps": []
+            }
         }

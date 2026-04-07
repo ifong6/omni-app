@@ -29,6 +29,7 @@ from core.api_contract.request_models import UserRequest, HumanFeedbackRequest, 
 from database.supabase.repo.quick_action_repo import QuickActionRepo
 from finance_agent.graph.finance_agent_flow import finance_agent_flow
 from api.services.dashboard_service import get_dashboard_jobs, get_dashboard_quotations, get_job_detail
+from api.controllers.job_controller import router as job_router
 try:
     from feature.reconcile_engine.core.reconcile_api import reconciliation_dashboard_router
 except ImportError as _e:
@@ -200,6 +201,7 @@ def get_dashboard_job_detail(job_id: int):
 
 
 app.include_router(router)
+app.include_router(job_router)
 if reconciliation_dashboard_router:
     app.include_router(reconciliation_dashboard_router)
 

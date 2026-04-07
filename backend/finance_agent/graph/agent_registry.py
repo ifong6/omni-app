@@ -4,6 +4,7 @@ from finance_agent.nodes.template_field_resolver import template_field_resolver_
 from finance_agent.nodes.info_extractor import info_extractor_node
 from finance_agent.nodes.clarifier import clarifier_node
 from finance_agent.nodes.planner import planner_node
+from finance_agent.nodes.template_filler import template_filler_node
 from finance_agent.domains.company.company_crud_handler import company_crud_handler_node
 from finance_agent.domains.job_list.job_crud_handler import job_crud_handler_node
 from finance_agent.domains.quotation.quotation_crud_handler import quotation_crud_handler_node
@@ -16,6 +17,7 @@ AGENT_NODES = {
     "info_extractor": info_extractor_node,
     "clarifier": clarifier_node,
     "planner": planner_node,
+    "template_filler": template_filler_node,
     "company_crud_handler": company_crud_handler_node,
     "job_crud_handler": job_crud_handler_node,
     "quotation_crud_handler": quotation_crud_handler_node,
@@ -26,6 +28,7 @@ STATIC_EDGES = [
     ("intent_analyzer", "template_field_resolver"),
     ("template_field_resolver", "info_extractor"),
     ("clarifier", "info_extractor"),  # Always loops back after user provides more info
+    ("planner", "template_filler"),  # Insert template_filler after planner
     ("final_response_node", END),
 ]
 
@@ -33,15 +36,15 @@ CONDITIONAL_EDGES = [
     # info_extractor routes based on completeness
     {
         "source": "info_extractor",
-        "path": lambda state: "clarifier" if state.human_clarification_flag else "planner",
+        "path": lambda state: "clarifier" if state.get("human_clarification_flag") else "planner",
         "path_map": {
             "clarifier": "clarifier",
             "planner": "planner",
         }
     },
-    # planner routes to handlers
+    # template_filler routes to handlers (inserted after planner)
     {
-        "source": "planner",
+        "source": "template_filler",
         "path": lambda state: route_to_next_handler(state),
         "path_map": {
             "job_crud_handler": "job_crud_handler",
@@ -85,8 +88,9 @@ CONDITIONAL_EDGES = [
 
 def route_to_next_handler(state: FinanceAgentState):
     print(f"  [DEBUG] route_to_next_handler called")
-    next_handlers = state.next_handlers
-    index = state.index
+    # Use dict-style access for TypedDict
+    next_handlers = state.get("next_handlers")
+    index = state.get("index", 0)
     print(f"  [DEBUG] next_handlers: {next_handlers}")
     print(f"  [DEBUG] index: {index}")
 

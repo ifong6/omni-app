@@ -23,15 +23,20 @@ def extract_template_v3(
     template_name: Optional[str] = None,
     original_name: Optional[str] = None,
     override_numbering_rules: Optional[Dict[str, Any]] = None,
+    skip_aggregation: bool = False,
+    source_type: str = "pdf",
 ) -> Tuple[Dict[str, Any], int]:
     """
     Start the V3 pipeline in a background thread.
 
     Returns immediately with a job_id (HTTP 202). The frontend polls
     GET /api/templates/jobs/{job_id} for status updates.
+
+    Args:
+        source_type: "pdf" or "xlsx" — determines which pipeline branch to use.
     """
     if not pdf_path.exists():
-        return {"error": f"PDF file not found: {pdf_path}"}, 404
+        return {"error": f"Source file not found: {pdf_path}"}, 404
 
     job_id = str(uuid.uuid4())
 
@@ -39,9 +44,10 @@ def extract_template_v3(
     output_dir = settings.STORAGE_ROOT / job_id
     output_dir.mkdir(parents=True, exist_ok=True)
 
-    # Copy PDF to persistent location (caller's temp file may be cleaned up)
-    persistent_pdf = output_dir / "source.pdf"
-    shutil.copy2(str(pdf_path), str(persistent_pdf))
+    # Copy source file to persistent location (caller's temp file may be cleaned up)
+    source_ext = pdf_path.suffix or f".{source_type}"
+    persistent_source = output_dir / f"source{source_ext}"
+    shutil.copy2(str(pdf_path), str(persistent_source))
 
     # Register job in job_manager
     job_manager.create_job(job_id)
@@ -52,11 +58,13 @@ def extract_template_v3(
                 job_id, status=JobStatus.PROCESSING, current_step="preprocess",
             )
             results = asyncio.run(run_full(
-                persistent_pdf,
+                persistent_source,
                 output_dir,
                 template_name=template_name,
                 override_numbering_rules=override_numbering_rules,
                 job_id=job_id,
+                skip_aggregation=skip_aggregation,
+                source_type=source_type,
             ))
 
             if not results or not results.get("steps"):

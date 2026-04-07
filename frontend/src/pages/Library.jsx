@@ -65,6 +65,7 @@ const Library = () => {
   const [showConfirmation, setShowConfirmation] = useState(false)
   const [isLoadingDetection, setIsLoadingDetection] = useState(false)
   const [detectionError, setDetectionError] = useState('')
+  const [pipelineDocType, setPipelineDocType] = useState(null)
   const lastConfirmedRef = useRef(null)
   const previewAbortRef = useRef(null)
   const isSubmittingRef = useRef(false)
@@ -142,9 +143,12 @@ const Library = () => {
     setIsLoadingDetection(true)
     setDetectionError('')
 
+    // Extract template source index before sending (Uploader marks which file is the template)
+    const templateSourceIndex = parseInt(formData.get('template_source_index') || '0', 10) || 0
+
     try {
       const response = await fetch(
-        `${FLASK_API_BASE_URL}/api/extract/template-v3/detect-numbering`,
+        `${FLASK_API_BASE_URL}/api/upload/detect`,
         { method: 'POST', body: formData },
       )
 
@@ -153,13 +157,15 @@ const Library = () => {
         throw new Error(errData.error || `Detection failed (${response.status})`)
       }
 
+      // Unified response: always { batch_id, jobs: [...], errors?: [...] }
       const data = await response.json()
 
-      // Show the confirmation modal with detected results
-      setConfirmationData(data)
+      const docTypes = [...new Set(data.jobs.map(j => j.detected_doc_type))]
+      if (docTypes.length === 1) setPipelineDocType(docTypes[0])
+      setConfirmationData({ ...data, isBatch: data.jobs.length > 1, templateSourceIndex })
       setShowConfirmation(true)
     } catch (err) {
-      console.error('Numbering detection error:', err)
+      console.error('Detection error:', err)
       setDetectionError(err.message || 'Failed to analyze document. Please try again.')
     } finally {
       setIsLoadingDetection(false)
@@ -171,18 +177,21 @@ const Library = () => {
    * pipeline (returns immediately with job_id). Polling is handled by the
    * overlay's useTemplateJob hook.
    */
-  const runStage2 = async (payload) => {
-    // Guard against double-submit while POST is in flight
+  /**
+   * Stage 2 (unified): Confirm and start pipeline(s) via /api/upload/complete.
+   * Works for both single-file (1 job) and batch (N jobs).
+   */
+  const runStage2 = async ({ batchId, jobs }) => {
     if (isSubmittingRef.current) return
     isSubmittingRef.current = true
 
     try {
       const response = await fetch(
-        `${FLASK_API_BASE_URL}/api/extract/template-v3/complete`,
+        `${FLASK_API_BASE_URL}/api/upload/complete`,
         {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
-          body: JSON.stringify(payload),
+          body: JSON.stringify({ batch_id: batchId, jobs }),
         },
       )
 
@@ -192,36 +201,38 @@ const Library = () => {
       }
 
       const data = await response.json()
-      const jobId = data.job_id
 
-      if (!jobId) {
-        throw new Error('No job_id returned from pipeline')
+      if (jobs.length === 1) {
+        // Single file: poll by job_id via the overlay's useTemplateJob hook
+        setPipelineRunning(jobs[0].job_id)
+      } else {
+        // Batch: poll by batch_id
+        setPipelineRunning(`batch:${data.batch_id}`)
       }
-
-      // Set the job ID — the overlay's useTemplateJob hook handles polling
-      setPipelineRunning(jobId)
     } catch (err) {
-      // Show detection error if pipeline couldn't start
       setDetectionError(err.message || 'Failed to start pipeline')
       setPipelineRunning(null)
     } finally {
       isSubmittingRef.current = false
+      setConfirmationData(null)
     }
   }
 
   const handleConfirmPattern = async (confirmed) => {
     setShowConfirmation(false)
 
-    const payload = {
-      job_id: confirmationData.job_id,
-      template_name: confirmed.templateName,
-      numbering: confirmed.numbering,
-    }
-    lastConfirmedRef.current = payload
-    setConfirmationData(null)
+    const batchId = confirmationData.batch_id
+    // Only send the template source job to the full pipeline
+    const sourceIdx = confirmationData.templateSourceIndex ?? 0
+    const sourceJob = confirmationData.jobs?.[sourceIdx] || confirmationData.jobs?.[0] || confirmationData
 
-    // runStage2 sets pipelineRunning to the jobId (or null on error)
-    await runStage2(payload)
+    const jobs = [{
+      job_id: sourceJob.job_id,
+      template_name: confirmed.templateName ?? sourceJob.suggested_template_name,
+      numbering: confirmed.numbering ?? Object.values(sourceJob.detected_numbering || {})[0],
+    }]
+    lastConfirmedRef.current = { batchId, jobs }
+    await runStage2({ batchId, jobs })
   }
 
   const handleRetryPipeline = () => {
@@ -243,7 +254,13 @@ const Library = () => {
 
   const handlePipelineClose = () => {
     setPipelineRunning(null)
-    loadTemplates()
+    if (pipelineDocType && pipelineDocType !== activeTemplate) {
+      setActiveTemplate(pipelineDocType)
+      // loadTemplates fires via useEffect when activeTemplate changes
+    } else {
+      loadTemplates()
+    }
+    setPipelineDocType(null)
   }
 
   const handleUseTemplate = (templateId) => {
@@ -365,8 +382,8 @@ const Library = () => {
       {pipelineRunning && (
         <TemplatePipelineOverlay
           jobId={pipelineRunning}
-          templateName={lastConfirmedRef.current?.template_name || ''}
-          numberingPattern={lastConfirmedRef.current?.numbering?.pattern || ''}
+          templateName={lastConfirmedRef.current?.jobs?.[0]?.template_name || ''}
+          numberingPattern={lastConfirmedRef.current?.jobs?.[0]?.numbering?.pattern || ''}
           onClose={handlePipelineClose}
           onComplete={handlePipelineClose}
           onCancel={handlePipelineCancel}
@@ -926,15 +943,21 @@ const Library = () => {
       )}
 
       {/* Numbering Confirmation Modal */}
-      {showConfirmation && confirmationData && (
-        <NumberingConfirmationModal
-          jobId={confirmationData.job_id}
-          detectedNumbering={Object.values(confirmationData.detected_numbering || {})[0] || null}
-          suggestedName={confirmationData.suggested_template_name}
-          onConfirm={handleConfirmPattern}
-          onCancel={handleConfirmationCancel}
-        />
-      )}
+      {showConfirmation && confirmationData && (() => {
+        const sourceIdx = confirmationData.templateSourceIndex ?? 0
+        const sourceJob = confirmationData.jobs?.[sourceIdx] || confirmationData.jobs?.[0]
+        return (
+          <NumberingConfirmationModal
+            jobId={sourceJob?.job_id}
+            detectedNumbering={Object.values(sourceJob?.detected_numbering || {})[0] || null}
+            suggestedName={sourceJob?.suggested_template_name}
+            detectedDocType={sourceJob?.detected_doc_type}
+            expectedDocType={activeTemplate}
+            onConfirm={handleConfirmPattern}
+            onCancel={handleConfirmationCancel}
+          />
+        )
+      })()}
     </div>
   )
 }

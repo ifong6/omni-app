@@ -1,98 +1,25 @@
 from __future__ import annotations
 
 import logging
-import os
-import time
-import uuid as uuid_mod
 from pathlib import Path
-from typing import Any, Dict, List, Optional, Tuple
+from typing import Optional, Tuple
 
 from flask import Blueprint, request, jsonify, send_file
-from shared.constants import DEFAULT_DOC_TYPE, TEMPLATE_STORAGE_DIR
+from shared.constants import DEFAULT_DOC_TYPE, TEMPLATE_STORAGE_DIR, VALID_DOC_TYPES
 
 from feature.template_engine.service import (
     delete_template_usecase,
     autofill_usecase,
 )
-from api.services.template_parser_v3_service import extract_template_v3
-from shared.constants import VALID_DOC_TYPES
 from api.utils import allowed_file, save_upload_to_temp, cleanup_file, is_valid_uuid
 
 logger = logging.getLogger(__name__)
 
 template_bp = Blueprint("template", __name__, url_prefix="/api")
 
-
-# ── Two-stage pipeline: in-memory cache for Stage 1 -> Stage 2 handoff ──
-
-# TTL in seconds for cached Stage 1 jobs. After this, the entry is evicted
-# and the temp PDF is cleaned up on the next eviction sweep.
-_NUMBERING_JOB_TTL_SECONDS = 1800  # 30 minutes
-
-# In-memory dict: job_id -> job state dict.  This is acceptable for a
-# single-process Flask dev server.  For multi-worker production deployments,
-# replace with Redis or another shared store.
-NUMBERING_JOBS_CACHE: Dict[str, Dict[str, Any]] = {}
-
-
-def _evict_expired_jobs() -> None:
-    """Remove expired entries and clean up their temp PDF files.
-
-    Called at the start of every cache-touching endpoint so stale entries
-    don't accumulate.  The scan is O(n) on the cache size which is bounded
-    by the number of concurrent users (typically <100 at this stage).
-    """
-    now = time.time()
-    expired_ids = [
-        jid for jid, job in NUMBERING_JOBS_CACHE.items()
-        if job.get("expires_at", 0) < now
-    ]
-    for jid in expired_ids:
-        job = NUMBERING_JOBS_CACHE.pop(jid, None)
-        if job:
-            pdf_path = job.get("pdf_path")
-            if pdf_path:
-                cleanup_file(pdf_path)
-            logger.info("Evicted expired numbering job %s", jid)
-
-
-def _serialize_numbering_rule(rule) -> Optional[Dict[str, Any]]:
-    """Serialize a NumberingRule (Pydantic model) to a plain dict for JSON.
-
-    Returns None if the input is None or not a NumberingRule instance.
-    """
-    if rule is None:
-        return None
-
-    # If it is already a dict (e.g. from cache after a refinement update),
-    # return it as-is.
-    if isinstance(rule, dict):
-        return rule
-
-    # Pydantic v2 model_dump
-    if hasattr(rule, "model_dump"):
-        data = rule.model_dump()
-    elif hasattr(rule, "dict"):
-        data = rule.dict()
-    else:
-        return None
-
-    # Convert enum values to plain strings for JSON serialization
-    for seg in data.get("segments", []):
-        if hasattr(seg.get("role"), "value"):
-            seg["role"] = seg["role"].value
-
-    return data
-
-
-def _serialize_all_numbering_rules(
-    rules: Dict[str, Any],
-) -> Dict[str, Optional[Dict[str, Any]]]:
-    """Serialize a dict of field_key -> NumberingRule for a JSON response."""
-    return {
-        field_key: _serialize_numbering_rule(rule)
-        for field_key, rule in rules.items()
-    }
+# ── Two-stage pipeline (detect/refine/complete) moved to feature.batch_upload ──
+# Unified endpoints are at /api/upload/*
+# See: backend/feature/batch_upload/routes.py
 
 
 def _get_user_id_from_request(*, source: str) -> Optional[str]:
@@ -740,7 +667,9 @@ def autofill_template():
             cleanup_file(temp_path)
 
 
-# GET routes
+# ── GET routes ─────────────────────────────────────────────────
+
+
 @template_bp.route("/templates", methods=["GET"])
 def get_templates():
     """
@@ -846,6 +775,9 @@ def get_template_preview(template_name: str):
     })
 
 
+# ── PUT routes ─────────────────────────────────────────────────
+
+
 @template_bp.route("/templates/<path:template_name>/layout-adjustments", methods=["PUT"])
 def update_layout_adjustments(template_name: str):
     """
@@ -891,7 +823,81 @@ def update_layout_adjustments(template_name: str):
     return jsonify({"success": True})
 
 
-# DELETE routes
+@template_bp.route("/templates/<path:template_name>/schema-defaults", methods=["PUT"])
+def update_schema_defaults(template_name: str):
+    """
+    Update default values in a template's schema.
+
+    JSON Body:
+        - defaults: dict of {field_name: new_default_value}
+
+    Query Parameters:
+        - doc_type: document type folder (default: quotation)
+    """
+    import json as _json
+
+    doc_type = request.args.get("doc_type", DEFAULT_DOC_TYPE)
+    err = _validate_doc_type(doc_type)
+    if err:
+        return err
+
+    # Verify the template exists
+    jsx_path = _safe_template_path(doc_type, f"{template_name}.jsx")
+    if jsx_path is None:
+        return jsonify({"error": "Invalid template name"}), 400
+    if not jsx_path.is_file():
+        return jsonify({"error": f"Template not found: {template_name}"}), 404
+
+    schema_path = _safe_template_path(doc_type, f"{template_name}_schema.json")
+    if schema_path is None or not schema_path.is_file():
+        return jsonify({"error": "Schema file not found"}), 404
+
+    body = request.get_json(silent=True) or {}
+    new_defaults = body.get("defaults", {})
+
+    if not isinstance(new_defaults, dict):
+        return jsonify({"error": "defaults must be an object"}), 400
+
+    try:
+        # Load existing schema
+        schema = _json.loads(schema_path.read_text(encoding="utf-8"))
+
+        if "properties" not in schema:
+            return jsonify({"error": "Invalid schema format"}), 400
+
+        # Update only the default values
+        updated_count = 0
+        for field_name, new_value in new_defaults.items():
+            if field_name in schema["properties"]:
+                schema["properties"][field_name]["default"] = new_value
+                updated_count += 1
+
+        # Write back to file
+        schema_path.write_text(
+            _json.dumps(schema, ensure_ascii=False, indent=2),
+            encoding="utf-8",
+        )
+
+        logger.info(
+            "Updated %d schema defaults for template %s/%s",
+            updated_count,
+            doc_type,
+            template_name,
+        )
+
+        return jsonify({
+            "success": True,
+            "updated_count": updated_count,
+        })
+
+    except Exception as e:
+        logger.exception("Failed to update schema defaults")
+        return jsonify({"error": f"Failed to update schema: {str(e)}"}), 500
+
+
+# ── DELETE routes ─────────────────────────────────────────────────
+
+
 @template_bp.route("/templates/<path:template_name>", methods=["DELETE"])
 def remove_template(template_name: str):
     """
@@ -934,6 +940,9 @@ def remove_template(template_name: str):
             companion.unlink()
 
     return jsonify({"success": True, "source": "filesystem"}), 200
+
+
+# ── Field configuration routes ─────────────────────────────────────
 
 
 @template_bp.route("/templates/<doc_type>/fields", methods=["GET"])
@@ -981,12 +990,13 @@ def update_template_fields(doc_type: str):
     return jsonify(payload), status
 
 
-# ── Job polling + layout editor routes ─────────────────────────
+# ── Job polling routes ─────────────────────────────────────────────
+
 
 @template_bp.route("/templates/jobs/<job_id>", methods=["GET"])
 def get_job_status(job_id: str):
-    """Poll job status. Returns layout_editor_ready when pipeline pauses at step 7.9."""
-    from feature.document_template_parser.services.job_manager import job_manager, JobStatus
+    """Poll job status for V3 pipeline progress."""
+    from feature.document_template_parser.services.job_manager import job_manager
 
     record = job_manager.get_job(job_id)
     if not record:
@@ -996,7 +1006,6 @@ def get_job_status(job_id: str):
         "job_id": record.job_id,
         "status": record.status.value,
         "current_step": record.current_step,
-        "layout_editor_ready": record.status == JobStatus.AWAITING_LAYOUT,
         "error": record.error,
     }), 200
 
@@ -1021,68 +1030,6 @@ def get_job_result(job_id: str):
         "doc_type": record.doc_type,
         "error": record.error,
     }), 200
-
-
-@template_bp.route("/templates/jobs/<job_id>/layout-classification", methods=["GET"])
-def get_layout_classification(job_id: str):
-    """Serve classification.json for the layout editor."""
-    import json as _json
-    from feature.document_template_parser.services.job_manager import job_manager
-    from feature.document_template_parser.config.settings import settings
-
-    record = job_manager.get_job(job_id)
-    if not record:
-        return jsonify({"error": f"Job {job_id} not found"}), 404
-
-    classification_path = settings.STORAGE_ROOT / job_id / "7_9_layout_editor" / "classification.json"
-    if not classification_path.exists():
-        return jsonify({"error": "Classification not available yet"}), 404
-
-    return jsonify(_json.loads(classification_path.read_text())), 200
-
-
-@template_bp.route("/templates/jobs/<job_id>/layout-template", methods=["GET"])
-def get_layout_template(job_id: str):
-    """Serve the template JSX snapshot for the layout editor background."""
-    from feature.document_template_parser.services.job_manager import job_manager
-    from feature.document_template_parser.config.settings import settings
-
-    record = job_manager.get_job(job_id)
-    if not record:
-        return jsonify({"error": f"Job {job_id} not found"}), 404
-
-    snapshot_path = settings.STORAGE_ROOT / job_id / "7_9_layout_editor" / "template_snapshot.jsx"
-    if not snapshot_path.exists():
-        return jsonify({"error": "Template snapshot not available yet"}), 404
-
-    return send_file(snapshot_path, mimetype="text/jsx; charset=utf-8")
-
-
-@template_bp.route("/templates/jobs/<job_id>/layout-adjustments", methods=["POST"])
-def save_layout_adjustments(job_id: str):
-    """Save layout adjustments and signal pipeline to resume."""
-    import json as _json
-    from feature.document_template_parser.services.job_manager import job_manager
-    from feature.document_template_parser.config.settings import settings
-    from api.services.template_parser_v3_service import signal_layout_ready
-
-    record = job_manager.get_job(job_id)
-    if not record:
-        return jsonify({"error": f"Job {job_id} not found"}), 404
-
-    adjustments = request.get_json(silent=True) or {}
-
-    editor_dir = settings.STORAGE_ROOT / job_id / "7_9_layout_editor"
-    editor_dir.mkdir(parents=True, exist_ok=True)
-    (editor_dir / "adjustments.json").write_text(
-        _json.dumps(adjustments, ensure_ascii=False, indent=2)
-    )
-
-    signalled = signal_layout_ready(job_id)
-    if not signalled:
-        logger.warning("signal_layout_ready returned False for job_id=%s — no active layout event found", job_id)
-
-    return jsonify({"status": "saved", "adjustments_count": len(adjustments)}), 200
 
 
 # ── Dev: E2E test artifact preview ──────────────────────────────
@@ -1162,4 +1109,3 @@ def dev_e2e_reference():
     if not ref_png.exists():
         return jsonify({"error": "No reference image found"}), 404
     return send_file(str(ref_png), mimetype="image/png")
-

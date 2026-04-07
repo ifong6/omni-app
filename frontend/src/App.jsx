@@ -12,6 +12,8 @@ import Login from './pages/Login'
 import Signup from './pages/Signup'
 import Profile from './pages/Profile'
 import TemplatePreview from './pages/TemplatePreview'
+import Workflow from './pages/Workflow'
+import WorkflowSetup from './pages/WorkflowSetup'
 // import ChatPage from './pages/ChatPage' // Chat page temporarily hidden
 import RequireAuth from './auth/RequireAuth'
 
@@ -21,6 +23,34 @@ const ReconcilePage = lazy(() => import('./features/finance-reconciliation/pages
 const CloudStoragePage = lazy(() => import('./features/finance-reconciliation/pages/CloudStoragePage'))
 const OAuthCallbackPage = lazy(() => import('./features/finance-reconciliation/pages/OAuthCallbackPage'))
 const ReconciliationDashboardPage = lazy(() => import('./features/finance-reconciliation/pages/ReconciliationDashboardPage'))
+
+// Placeholder pages for quick navigation items
+const CalendarPage = () => (
+  <div className="min-h-screen bg-[#F5F5F7] p-8">
+    <div className="max-w-5xl mx-auto">
+      <h1 className="text-3xl font-bold text-gray-900 mb-2">Calendar</h1>
+      <p className="text-gray-500">Coming soon...</p>
+    </div>
+  </div>
+)
+
+const InboxPage = () => (
+  <div className="min-h-screen bg-[#F5F5F7] p-8">
+    <div className="max-w-5xl mx-auto">
+      <h1 className="text-3xl font-bold text-gray-900 mb-2">Approvals</h1>
+      <p className="text-gray-500">Coming soon...</p>
+    </div>
+  </div>
+)
+
+const SearchPage = () => (
+  <div className="min-h-screen bg-[#F5F5F7] p-8">
+    <div className="max-w-5xl mx-auto">
+      <h1 className="text-3xl font-bold text-gray-900 mb-2">Search</h1>
+      <p className="text-gray-500">Coming soon...</p>
+    </div>
+  </div>
+)
 
 function App() {
   return (
@@ -55,11 +85,18 @@ function App() {
         <Route path="/" element={<Home />} />
         <Route path="/dashboard" element={<Dashboard />} />
         <Route path="/dashboard/jobs/:jobId" element={<JobDetail />} />
+        <Route path="/workflow" element={<Workflow />} />
+        <Route path="/workflow-setup" element={<WorkflowSetup />} />
         <Route path="/library" element={<Library />} />
         <Route path="/preview" element={<TemplatePreview />} />
         <Route path="/settings" element={<Settings />} />
         <Route path="/profile" element={<Profile />} />
         {/* <Route path="/chat" element={<ChatPage />} /> */}
+
+        {/* Quick navigation placeholder routes */}
+        <Route path="/calendar" element={<CalendarPage />} />
+        <Route path="/inbox" element={<InboxPage />} />
+        <Route path="/search" element={<SearchPage />} />
 
         {/* Finance Checker feature routes */}
         <Route

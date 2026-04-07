@@ -50,8 +50,8 @@
       },
       "default": [
         {
-          "id": "{{item_id}}",
           "description": "{{description}}",
+          "id": "{{item_id}}",
           "quantity": 0,
           "unit": "{{unit}}",
           "unit_price": 0
@@ -60,40 +60,49 @@
     },
     "remarks": {
       "type": "string",
-      "default": "1. 本報價不包括任何文件運輸及提交工作；\n2. 本報價不包括文件打印服務；\n3. 本報價在發出日起60天有效；\n4. 如對本報價有何問題請與我司聯繫。"
+      "default": "1. 本報價不包括任何文件運輸及提交工作；\n2. 本報價不包括文件打印服務；\n3. 本報價在發出日起60天有效；\n4. 如對本報價有何問題請與我司聯繫。",
+      "source": "default"
     },
     "customer_signature": {
       "type": "string",
-      "default": "{{customer_signature}}"
+      "default": "{{customer_signature}}",
+      "source": "frontend"
     },
     "customer_sign_date": {
       "type": "string",
-      "default": "{{customer_sign_date}}"
+      "default": "{{customer_sign_date}}",
+      "source": "frontend"
     },
     "company_signer_name": {
       "type": "string",
-      "default": "TAI WAI KIT"
+      "default": "TAI WEI KIT",
+      "source": "default"
     },
     "company_sign_date": {
       "type": "string",
-      "default": "{{company_sign_date}}"
+      "default": "{{company_sign_date}}",
+      "source": "frontend"
     },
     "company_address": {
       "type": "string",
-      "default": "澳門宋玉生廣場１８０號東南亞商業中心４樓Ａ"
+      "default": "澳門宋玉生廣場１８０號東南亞商業中心４樓Ａ",
+      "source": "default"
     },
     "company_phone": {
       "type": "string",
-      "default": "(853)28530688"
+      "default": "(853)28530688",
+      "source": "default"
     },
     "company_email": {
       "type": "string",
-      "default": "chunpak.consultancy@gmail.com"
+      "default": "chunpak.consultancy@gmail.com",
+      "source": "default"
     },
     "interactive": {
       "type": "boolean",
       "default": false,
-      "x-ui-state": true
+      "x-ui-state": true,
+      "source": "frontend"
     },
     "signature_map": {
       "type": "object",
@@ -101,10 +110,12 @@
       "additionalProperties": {
         "type": "string"
       },
-      "default": {}
+      "default": {},
+      "source": "frontend"
     }
   },
   "x-external-components": [
     "SignatureField"
-  ]
+  ],
+  "x-active": true
 }
