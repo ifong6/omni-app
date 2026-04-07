@@ -7,7 +7,7 @@ export interface VoiceAgentResponse {
   transcript: string;
   message: string;
   templateData?: Record<string, unknown> | null;
-  ui_action?: { type: string; path: string; state?: Record<string, unknown> } | null;
+  ui_action?: { type: string; path?: string; state?: Record<string, unknown> } | null;
   voice_confirm?: boolean;
   voice_cancel?: boolean;
 }

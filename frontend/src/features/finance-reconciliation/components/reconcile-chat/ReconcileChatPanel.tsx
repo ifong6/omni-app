@@ -2,6 +2,7 @@ import { useEffect, useRef, useState, useCallback } from "react";
 import { useNavigate } from "react-router-dom";
 import { Loader2, X, MoreHorizontal, Send, Mic, Square } from "lucide-react";
 import { useReconcileChatStore } from "../../state/reconcileChatSlice";
+import type { AttachedFile as ConfirmationAttachedFile } from "../../types/reconcile-chat";
 import { useVoiceRecorder } from "../../../../hooks/useVoiceRecorder";
 import { ChatMessageBubble } from "./ChatMessageBubble";
 import { ResizeHandle } from "./ResizeHandle";
@@ -26,6 +27,8 @@ export function ReconcileChatPanel() {
     sendVoiceAudio,
     pendingUiAction,
     clearPendingUiAction,
+    attachFilesToConfirmation,
+    removeFileFromConfirmation,
   } = useReconcileChatStore();
   const [draft, setDraft] = useState("");
   const [attachedFiles, setAttachedFiles] = useState<AttachedFile[]>([]);
@@ -36,10 +39,53 @@ export function ReconcileChatPanel() {
   const MAX_SIZE_MB = 10;
   const IMAGE_TYPES = ["image/png", "image/jpeg", "image/gif", "image/webp"];
 
+  const pendingTemplateUploadMessage =
+    [...messages]
+      .reverse()
+      .find(
+        (m) =>
+          m.role === "confirmation" &&
+          m.confirmationStatus === "pending" &&
+          m.uiAction?.type === "template_upload"
+      ) || null;
+  const isTemplateUploadPending = Boolean(pendingTemplateUploadMessage);
+  const templateUploadFiles: AttachedFile[] = isTemplateUploadPending
+    ? (pendingTemplateUploadMessage?.attachedFiles || []).map((f) => ({
+        id: f.id,
+        file: f.file,
+      }))
+    : [];
+
+  const pushTemplateUploadFiles = useCallback(
+    (files: AttachedFile[]) => {
+      if (!pendingTemplateUploadMessage) return;
+      const mapped: ConfirmationAttachedFile[] = files.map((f) => ({
+        id: f.id,
+        file: f.file,
+        name: f.file.name,
+      }));
+      attachFilesToConfirmation(pendingTemplateUploadMessage.id, mapped, true);
+    },
+    [attachFilesToConfirmation, pendingTemplateUploadMessage]
+  );
+
   const addDroppedFiles = useCallback(
     (fileList: FileList | null) => {
       if (!fileList || fileList.length === 0) return;
       const maxBytes = MAX_SIZE_MB * 1024 * 1024;
+
+      if (isTemplateUploadPending && pendingTemplateUploadMessage) {
+        const valid = Array.from(fileList).find((f) => f.size <= maxBytes);
+        if (!valid) return;
+        pushTemplateUploadFiles([
+          {
+            id: `${valid.name}-${Date.now()}-${Math.random().toString(36).slice(2, 8)}`,
+            file: valid,
+          },
+        ]);
+        return;
+      }
+
       const remaining = MAX_FILES - attachedFiles.length;
       if (remaining <= 0) return;
 
@@ -59,7 +105,12 @@ export function ReconcileChatPanel() {
         setAttachedFiles((prev) => [...prev, ...newFiles]);
       }
     },
-    [attachedFiles.length]
+    [
+      attachedFiles.length,
+      isTemplateUploadPending,
+      pendingTemplateUploadMessage,
+      pushTemplateUploadFiles,
+    ]
   );
 
   const handlePanelDragEnter = useCallback((e: React.DragEvent) => {
@@ -123,11 +174,17 @@ export function ReconcileChatPanel() {
   const navigate = useNavigate();
 
   useEffect(() => {
-    if (pendingUiAction) {
+    if (pendingUiAction?.type === "navigate" && pendingUiAction.path) {
       navigate(pendingUiAction.path, { state: pendingUiAction.state });
       clearPendingUiAction();
     }
   }, [pendingUiAction, navigate, clearPendingUiAction]);
+
+  useEffect(() => {
+    if (!isTemplateUploadPending && attachedFiles.length > 0) {
+      setAttachedFiles([]);
+    }
+  }, [isTemplateUploadPending, attachedFiles.length]);
 
   if (!isExpanded) return null;
   const showEmpty = messages.length === 0;
@@ -244,8 +301,13 @@ export function ReconcileChatPanel() {
       <div className="border-t border-gray-200 bg-white px-3 py-2 space-y-1">
         {/* Attached files preview */}
         <AttachedFileList
-          files={attachedFiles}
+          files={isTemplateUploadPending ? templateUploadFiles : attachedFiles}
           onRemove={(id) => {
+            if (isTemplateUploadPending && pendingTemplateUploadMessage) {
+              removeFileFromConfirmation(pendingTemplateUploadMessage.id, id);
+              return;
+            }
+
             const target = attachedFiles.find((f) => f.id === id);
             if (target?.preview) URL.revokeObjectURL(target.preview);
             setAttachedFiles((prev) => prev.filter((f) => f.id !== id));
@@ -291,8 +353,15 @@ export function ReconcileChatPanel() {
 
         <div className="flex items-center gap-2">
           <ChatFileAttach
-            files={attachedFiles}
-            onFilesChange={setAttachedFiles}
+            files={isTemplateUploadPending ? templateUploadFiles : attachedFiles}
+            onFilesChange={(nextFiles) => {
+              if (isTemplateUploadPending) {
+                pushTemplateUploadFiles(nextFiles.slice(0, 1));
+                return;
+              }
+              setAttachedFiles(nextFiles);
+            }}
+            maxFiles={isTemplateUploadPending ? 1 : MAX_FILES}
             disabled={loading || isRecording}
           />
           <input

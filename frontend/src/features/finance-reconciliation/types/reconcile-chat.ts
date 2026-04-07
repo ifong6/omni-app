@@ -1,6 +1,6 @@
 export interface UiAction {
   type: string;
-  path: string;
+  path?: string;
   state?: Record<string, unknown>;
 }
 

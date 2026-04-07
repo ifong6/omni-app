@@ -2,6 +2,8 @@ import { create } from "zustand";
 import type { ChatMessage, AttachedFile, UiAction } from "../types";
 import { callAgentOrchestrator, callFinanceDirect } from "../../../services/agentOrchestratorService";
 import { callVoiceAgentAudioTurn } from "../../../services/voiceAgentService";
+import { supabase } from "../../../auth/supabaseClient";
+import { FLASK_API_BASE_URL } from "../../../utils/flaskApiBase";
 import {
   buildFallbackTemplateDocument,
   isTemplateCreateUiAction,
@@ -25,7 +27,7 @@ interface ReconcileChatState {
   clearPendingUiAction: () => void;
   confirmAction: (messageId: string) => void;
   cancelAction: (messageId: string) => void;
-  attachFilesToConfirmation: (messageId: string, files: AttachedFile[]) => void;
+  attachFilesToConfirmation: (messageId: string, files: AttachedFile[], replace?: boolean) => void;
   removeFileFromConfirmation: (messageId: string, fileId: string) => void;
 }
 
@@ -38,6 +40,63 @@ const MIN_PANEL_WIDTH = 300;
 const MAX_PANEL_WIDTH_RATIO = 0.35; // max 35% of viewport
 
 let _msgCounter = 0;
+const isNavigateAction = (uiAction?: UiAction | null) =>
+  Boolean(uiAction && uiAction.type === "navigate" && uiAction.path);
+const isTemplateUploadAction = (uiAction?: UiAction | null) =>
+  Boolean(uiAction && uiAction.type === "template_upload");
+
+async function getResponseErrorMessage(response: Response, fallbackMessage: string): Promise<string> {
+  const contentType = response.headers.get("content-type") || "";
+
+  if (contentType.includes("application/json")) {
+    try {
+      const payload = await response.json();
+      if (payload && typeof payload.error === "string" && payload.error.trim()) {
+        return payload.error;
+      }
+    } catch {
+      // Fall through to text parse
+    }
+  }
+
+  try {
+    const text = await response.text();
+    if (text.trim()) return text.trim();
+  } catch {
+    // Ignore and use fallback below
+  }
+
+  return fallbackMessage;
+}
+
+async function runTemplateUploadDetection(file: File): Promise<Record<string, unknown>> {
+  const sessionResult = await supabase.auth.getSession();
+  const userId = sessionResult?.data?.session?.user?.id;
+  if (!userId) {
+    throw new Error("User session is required to create a template.");
+  }
+
+  const formData = new FormData();
+  formData.append("file", file);
+  formData.append("user_id", userId);
+  formData.append("template_name", file.name);
+  formData.append("service_line", "design");
+
+  const response = await fetch(`${FLASK_API_BASE_URL}/api/extract/template-v3/detect-numbering`, {
+    method: "POST",
+    body: formData,
+  });
+
+  if (!response.ok) {
+    const errorMessage = await getResponseErrorMessage(
+      response,
+      `Template detection failed (${response.status})`
+    );
+    throw new Error(errorMessage);
+  }
+
+  return response.json();
+}
 
 export const useReconcileChatStore = create<ReconcileChatState>(
   (set, get) => ({
@@ -53,6 +112,78 @@ export const useReconcileChatStore = create<ReconcileChatState>(
     clearPendingUiAction: () => set({ pendingUiAction: null }),
 
     confirmAction: (messageId) => {
+      const currentMessages = get().messages;
+      const targetMessage = currentMessages.find((msg) => msg.id === messageId);
+      if (!targetMessage) return;
+
+      if (isTemplateUploadAction(targetMessage.uiAction)) {
+        const attached = targetMessage.attachedFiles || [];
+        if (attached.length !== 1) {
+          const validationMsg: ChatMessage = {
+            id: `msg-${++_msgCounter}`,
+            role: "agent",
+            content:
+              attached.length === 0
+                ? "Please attach one document first, then click Confirm."
+                : "Please keep only one attachment for template creation.",
+            timestamp: Date.now(),
+          };
+          set({ messages: [...currentMessages, validationMsg] });
+          return;
+        }
+
+        const inProgressMsg: ChatMessage = {
+          id: `msg-${++_msgCounter}`,
+          role: "agent",
+          content: "Received. I am analyzing your document and starting template creation.",
+          timestamp: Date.now(),
+        };
+        set({
+          messages: [...currentMessages, inProgressMsg],
+          loading: true,
+        });
+
+        void (async () => {
+          try {
+            const detection = await runTemplateUploadDetection(attached[0].file);
+            const messagesAfterDetection = get().messages.map((msg) =>
+              msg.id === messageId
+                ? { ...msg, confirmationStatus: "confirmed" as const }
+                : msg
+            );
+            const followUp: ChatMessage = {
+              id: `msg-${++_msgCounter}`,
+              role: "agent",
+              content:
+                "Document analysis complete. Opening the template workflow for numbering confirmation.",
+              timestamp: Date.now(),
+            };
+            set({
+              messages: [...messagesAfterDetection, followUp],
+              loading: false,
+              pendingUiAction: {
+                type: "navigate",
+                path: "/library",
+                state: { templateCreateDetection: detection },
+              },
+            });
+          } catch (error: any) {
+            const errorMsg: ChatMessage = {
+              id: `msg-${++_msgCounter}`,
+              role: "agent",
+              content: `Template analysis failed: ${error?.message || "Unknown error"}`,
+              timestamp: Date.now(),
+            };
+            set({
+              messages: [...get().messages, errorMsg],
+              loading: false,
+            });
+          }
+        })();
+
+        return;
+      }
+
       const messages = get().messages.map((msg) =>
         msg.id === messageId
           ? { ...msg, confirmationStatus: "confirmed" as const }
@@ -67,9 +198,11 @@ export const useReconcileChatStore = create<ReconcileChatState>(
           : "Confirmed. Proceeding now.",
         timestamp: Date.now(),
       };
+      const nextPendingUiAction =
+        confirmed && isNavigateAction(confirmed.uiAction) ? confirmed.uiAction : null;
       set({
         messages: [...messages, followUp],
-        pendingUiAction: confirmed?.uiAction || null,
+        pendingUiAction: nextPendingUiAction,
       });
     },
 
@@ -88,11 +221,14 @@ export const useReconcileChatStore = create<ReconcileChatState>(
       set({ messages: [...messages, followUp] });
     },
 
-    attachFilesToConfirmation: (messageId, files) => {
+    attachFilesToConfirmation: (messageId, files, replace = false) => {
       set({
         messages: get().messages.map((msg) =>
           msg.id === messageId
-            ? { ...msg, attachedFiles: [...(msg.attachedFiles || []), ...files] }
+            ? {
+                ...msg,
+                attachedFiles: replace ? files : [...(msg.attachedFiles || []), ...files],
+              }
             : msg
         ),
       });
@@ -278,7 +414,11 @@ export const useReconcileChatStore = create<ReconcileChatState>(
                 content: "Confirmed. Proceeding now.",
                 timestamp: Date.now(),
               });
-              set({ messages: nextMessages, loading: false, pendingUiAction: pending.uiAction || null });
+              set({
+                messages: nextMessages,
+                loading: false,
+                pendingUiAction: isNavigateAction(pending.uiAction) ? pending.uiAction : null,
+              });
               return;
             } else {
               nextMessages[pendingIdx] = { ...pending, confirmationStatus: "cancelled" as const, attachedFiles: [] };
