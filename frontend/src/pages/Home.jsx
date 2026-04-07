@@ -122,7 +122,8 @@ const Home = () => {
   const [quickActions, setQuickActions] = useState(FALLBACK_QUICK_ACTIONS)
   const { isExpanded, messages, setPendingIntent, pendingIntent, loading, pendingUiAction, clearPendingUiAction } = useReconcileChatStore()
   const chatBarRef = useRef(null)
-  const showHomeChatBar = !(isExpanded && messages.length > 0) // hide home bar once copilot is active
+  const isChatMode = isExpanded && messages.length > 0
+  const showHomeChatBar = !isChatMode // hide home bar once copilot is active
 
   // Grab the last agent message to display as context in the redirect modal
   const lastAgentMessage = useMemo(() => {
@@ -179,19 +180,21 @@ const Home = () => {
   }
 
   return (
-    <div className="min-h-screen flex flex-col bg-[#F5F5F7]">
+    <div className="h-full min-h-0 flex flex-col bg-[#F5F5F7]">
       {/* Main Content - Centered */}
       <div
-        className="flex-1 flex flex-col items-center justify-center px-6 py-12 -mt-16"
+        className={`flex-1 flex flex-col items-center px-6 ${
+          isChatMode ? 'justify-start pt-4 pb-6' : 'justify-center py-8'
+        }`}
       >
         {/* Greeting */}
-        <div className="text-center mb-8">
+        <div className={`text-center ${isChatMode ? 'mb-5' : 'mb-8'}`}>
           <h1 className="text-4xl font-bold text-gray-900 mb-2 tracking-tight">{greeting}, User</h1>
           <p className="text-lg text-gray-500">How can I help you?</p>
         </div>
 
         {/* Year selector + Summary Cards */}
-        <div className="w-full max-w-5xl mb-10">
+        <div className={`w-full max-w-5xl ${isChatMode ? 'mb-6' : 'mb-10'}`}>
           {/* Year dots */}
           <div className="flex items-center justify-center gap-3 mb-5">
             {YEARS.map((year) => (
@@ -223,7 +226,7 @@ const Home = () => {
 
         {/* Chat Input */}
         {showHomeChatBar && (
-          <div className="w-full max-w-3xl mb-6">
+          <div className="w-full max-w-3xl mb-5">
             <ReconcileChatBar
               ref={chatBarRef}
               placeholder={intentPlaceholders[pendingIntent] || "How can I help you today?"}
@@ -233,7 +236,7 @@ const Home = () => {
         )}
 
         {/* Quick Actions */}
-        <div className="flex flex-wrap justify-center gap-2 mb-10 max-w-3xl">
+        <div className={`flex flex-wrap justify-center gap-2 max-w-3xl ${isChatMode ? 'mb-3' : 'mb-10'}`}>
           {quickActions.map((action) => {
             const Icon = ICON_MAP[action.icon_key] || DEFAULT_ICON
             return (

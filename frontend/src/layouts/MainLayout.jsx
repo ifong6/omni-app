@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Outlet, useLocation } from 'react-router-dom'
 import Sidebar from '../components/Sidebar/Sidebar'
 import { ReconcileChatBar } from '../features/finance-reconciliation/components/reconcile-chat/ReconcileChatBar'
@@ -26,6 +26,17 @@ const MainLayout = () => {
   // Template preview panel — now coexists with chat panel
   const { isPanelOpen: isTemplatePanelOpen, panelWidth: templatePanelWidth } = useActiveTemplateStore()
   const showTemplatePanel = isTemplatePanelOpen
+  const [renderTemplatePanel, setRenderTemplatePanel] = useState(showTemplatePanel)
+
+  useEffect(() => {
+    if (showTemplatePanel) {
+      setRenderTemplatePanel(true)
+      return
+    }
+
+    const timeout = setTimeout(() => setRenderTemplatePanel(false), 260)
+    return () => clearTimeout(timeout)
+  }, [showTemplatePanel])
 
   // Calculate total right offset — both panels can be visible simultaneously
   const templateOffset = showTemplatePanel ? templatePanelWidth + PANEL_GAP : 0
@@ -48,7 +59,7 @@ const MainLayout = () => {
         style={{ paddingRight: rightOffset }}
       >
         {/* Top bar with notification bell */}
-        <div className="flex items-center justify-end px-6 py-3 shrink-0">
+        <div className="relative z-20 flex items-center justify-end px-6 py-3 shrink-0">
           <NotificationCenter />
         </div>
         <div className="flex flex-1 flex-col overflow-y-auto">
@@ -71,9 +82,13 @@ const MainLayout = () => {
             <ReconcileChatPanel />
           </div>
         )}
-        {showTemplatePanel && (
+        {renderTemplatePanel && (
           <div
-            className="fixed z-30 shadow-lg border-l border-gray-200 bg-white"
+            className={`fixed z-30 shadow-lg border-l border-gray-200 bg-white transition-all duration-300 ease-out ${
+              showTemplatePanel
+                ? 'translate-x-0 opacity-100'
+                : 'translate-x-8 opacity-0 pointer-events-none'
+            }`}
             style={{
               top: '0px',
               bottom: '0px',
