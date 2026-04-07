@@ -10,7 +10,7 @@ import {
 const mainMenuItems = [
   { path: '/dashboard', label: 'Dashboard', iconClass: 'fas fa-chart-bar' },
   { path: '/workflow', label: 'Workflow', iconClass: 'fas fa-object-group' },
-  // { path: '/chat', label: 'Chat', iconClass: 'fas fa-comments' }, // Chat page temporarily hidden
+  { path: '/chat', label: 'Chat', iconClass: 'fas fa-comments' },
   { path: '/library', label: 'Library', iconClass: 'fas fa-book-open' },
   { path: '/finance', label: 'My Documents', iconClass: 'fas fa-folder-open' },
 ]
@@ -42,12 +42,13 @@ const Sidebar = ({ isExpanded, setIsExpanded }) => {
     // Navigate based on quick nav item
     if (id === 'home') {
       navigate('/')
+    } else if (id === 'chat') {
+      navigate('/chat')
     } else if (id === 'inbox') {
       navigate('/inbox')
     } else if (id === 'search') {
       navigate('/search')
     }
-    // chat stays on current page and shows chat view
   }
 
   // Mini sidebar (icon-only)

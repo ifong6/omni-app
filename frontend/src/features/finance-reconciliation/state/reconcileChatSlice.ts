@@ -211,9 +211,14 @@ export const useReconcileChatStore = create<ReconcileChatState>(
           agentMsg.attachedDocument = fallbackDoc;
         }
 
-        const updatedMessages = [...get().messages, agentMsg];
+        // When a confirmation bubble follows, it already displays the message text
+        // with action buttons — skip the separate agent message to avoid duplicates.
+        const hasConfirmation = response.ui_action && !shouldInjectFallbackTemplate;
+        const updatedMessages = hasConfirmation
+          ? [...get().messages]
+          : [...get().messages, agentMsg];
 
-        if (response.ui_action && !shouldInjectFallbackTemplate) {
+        if (hasConfirmation) {
           updatedMessages.push({
             id: `msg-${++_msgCounter}`,
             role: "confirmation",
@@ -351,6 +356,12 @@ export const useReconcileChatStore = create<ReconcileChatState>(
         }
 
         if (response.ui_action) {
+          // Remove the preceding agent message to avoid duplicate text —
+          // the confirmation bubble already displays the content.
+          const lastIdx = nextMessages.length - 1;
+          if (lastIdx >= 0 && nextMessages[lastIdx].role === "agent") {
+            nextMessages.pop();
+          }
           nextMessages.push({
             id: `msg-${++_msgCounter}`,
             role: "confirmation",

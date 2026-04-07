@@ -14,7 +14,7 @@ import Profile from './pages/Profile'
 import TemplatePreview from './pages/TemplatePreview'
 import Workflow from './pages/Workflow'
 import WorkflowSetup from './pages/WorkflowSetup'
-// import ChatPage from './pages/ChatPage' // Chat page temporarily hidden
+import ChatPage from './pages/ChatPage'
 import RequireAuth from './auth/RequireAuth'
 
 // Finance Reconciliation feature pages (lazy loaded)
@@ -91,7 +91,7 @@ function App() {
         <Route path="/preview" element={<TemplatePreview />} />
         <Route path="/settings" element={<Settings />} />
         <Route path="/profile" element={<Profile />} />
-        {/* <Route path="/chat" element={<ChatPage />} /> */}
+        <Route path="/chat" element={<ChatPage />} />
 
         {/* Quick navigation placeholder routes */}
         <Route path="/calendar" element={<CalendarPage />} />

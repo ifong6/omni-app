@@ -15,17 +15,19 @@ const MainLayout = () => {
   const { pathname } = useLocation()
   const showChat = !HIDE_CHAT_ROUTES.includes(pathname)
 
+  const isOnChatPage = pathname === '/chat'
   const PANEL_GAP = 12
 
   // When a conversation exists and the panel is expanded, hide the bottom bar and show copilot panel
   const { messages, isExpanded, panelWidth } = useReconcileChatStore()
   const hasConversation = messages.length > 0
-  const showPanel = isExpanded && hasConversation   // panel can show even on routes where bar is hidden
+  // On /chat page, ChatPage handles its own panels
+  const showPanel = !isOnChatPage && isExpanded && hasConversation
   const showBottomBar = showChat && !showPanel
 
-  // Template preview panel — now coexists with chat panel
+  // Template preview panel — now coexists with chat panel (but not on /chat)
   const { isPanelOpen: isTemplatePanelOpen, panelWidth: templatePanelWidth } = useActiveTemplateStore()
-  const showTemplatePanel = isTemplatePanelOpen
+  const showTemplatePanel = !isOnChatPage && isTemplatePanelOpen
   const [renderTemplatePanel, setRenderTemplatePanel] = useState(showTemplatePanel)
 
   useEffect(() => {
@@ -58,12 +60,14 @@ const MainLayout = () => {
         }`}
         style={{ paddingRight: rightOffset }}
       >
-        {/* Top bar with notification bell */}
-        <div className="relative z-20 flex items-center justify-end px-6 py-3 shrink-0">
-          <NotificationCenter />
-        </div>
+        {/* Top bar with notification bell (hidden on /chat for max space) */}
+        {!isOnChatPage && (
+          <div className="relative z-20 flex items-center justify-end px-6 py-3 shrink-0">
+            <NotificationCenter />
+          </div>
+        )}
 
-        <div className="flex flex-1 flex-col overflow-y-auto">
+        <div className={`flex flex-1 flex-col ${isOnChatPage ? 'min-h-0' : 'overflow-y-auto'}`}>
           <Outlet />
         </div>
         {showBottomBar && <ReconcileChatBar />}

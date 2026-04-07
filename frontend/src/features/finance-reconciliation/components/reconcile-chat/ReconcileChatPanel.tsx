@@ -13,7 +13,14 @@ import {
   type AttachedFile,
 } from "../../../../components/ChatFileAttach/ChatFileAttach";
 
-export function ReconcileChatPanel() {
+interface ReconcileChatPanelProps {
+  /** When true, fills parent container instead of using fixed height / resize handles */
+  embedded?: boolean;
+  /** Called when user clicks close — use for navigation in embedded mode */
+  onClose?: () => void;
+}
+
+export function ReconcileChatPanel({ embedded = false, onClose }: ReconcileChatPanelProps) {
   const {
     messages,
     isExpanded,
@@ -186,19 +193,13 @@ export function ReconcileChatPanel() {
     }
   }, [isTemplateUploadPending, attachedFiles.length]);
 
-  if (!isExpanded) return null;
+  if (!embedded && !isExpanded) return null;
   const showEmpty = messages.length === 0;
-  const quickChips = [
-    "Explain Omni-Agent security features",
-    "List Omni-Agent uses",
-    "Compare Omni-Agent with ChatGPT",
-  ];
-
   return (
     <div
       ref={panelRef}
-      style={{ height: panelHeight, flex: 1 }}
-      className="relative flex flex-col bg-white"
+      style={embedded ? { flex: 1 } : { height: panelHeight, flex: 1 }}
+      className="relative flex flex-col bg-white h-full"
       onDragEnter={handlePanelDragEnter}
       onDragLeave={handlePanelDragLeave}
       onDragOver={handlePanelDragOver}
@@ -211,30 +212,32 @@ export function ReconcileChatPanel() {
         </div>
       )}
 
-      {/* Left edge drag handle for width */}
-      <div
-        onMouseDown={(e) => {
-          e.preventDefault();
-          const startX = e.clientX;
-          const startWidth = panelRef.current?.offsetWidth ?? panelWidth;
+      {/* Left edge drag handle for width (hidden in embedded mode) */}
+      {!embedded && (
+        <div
+          onMouseDown={(e) => {
+            e.preventDefault();
+            const startX = e.clientX;
+            const startWidth = panelRef.current?.offsetWidth ?? panelWidth;
 
-          const onMove = (ev: MouseEvent) => {
-            const delta = startX - ev.clientX; // dragging left increases width
-            setPanelWidth(startWidth + delta);
-          };
+            const onMove = (ev: MouseEvent) => {
+              const delta = startX - ev.clientX; // dragging left increases width
+              setPanelWidth(startWidth + delta);
+            };
 
-          const onUp = () => {
-            document.removeEventListener("mousemove", onMove);
-            document.removeEventListener("mouseup", onUp);
-          };
+            const onUp = () => {
+              document.removeEventListener("mousemove", onMove);
+              document.removeEventListener("mouseup", onUp);
+            };
 
-          document.addEventListener("mousemove", onMove);
-          document.addEventListener("mouseup", onUp);
-        }}
-        className="absolute inset-y-0 -left-1 w-2 cursor-col-resize"
-        style={{ touchAction: "none" }}
-        aria-label="Resize width"
-      />
+            document.addEventListener("mousemove", onMove);
+            document.addEventListener("mouseup", onUp);
+          }}
+          className="absolute inset-y-0 -left-1 w-2 cursor-col-resize"
+          style={{ touchAction: "none" }}
+          aria-label="Resize width"
+        />
+      )}
 
       <div className="flex items-center justify-between px-4 py-2 border-b border-gray-200 bg-white">
         <div className="flex items-center gap-2">
@@ -251,7 +254,7 @@ export function ReconcileChatPanel() {
             <MoreHorizontal className="h-4 w-4" />
           </button>
         <button
-          onClick={toggleExpand}
+          onClick={onClose || toggleExpand}
           className="p-1 rounded-md text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors"
           aria-label="Close omni-agent"
         >
@@ -260,7 +263,7 @@ export function ReconcileChatPanel() {
         </div>
       </div>
 
-      <ResizeHandle onResize={setPanelHeight} panelRef={panelRef} />
+      {!embedded && <ResizeHandle onResize={setPanelHeight} panelRef={panelRef} />}
 
       <div
         ref={scrollRef}
@@ -272,19 +275,8 @@ export function ReconcileChatPanel() {
                 Hello!
               </div>
               <div className="text-sm text-gray-600">
-              How can I help you today?
-            </div>
-            <div className="flex flex-wrap gap-2">
-              {quickChips.map((chip) => (
-                <button
-                  key={chip}
-                  onClick={() => sendMessage(chip)}
-                  className="px-3 py-1.5 rounded-full text-sm bg-white border border-gray-200 shadow-sm hover:shadow transition-all"
-                >
-                  {chip}
-                </button>
-              ))}
-            </div>
+                How can I help you today?
+              </div>
           </div>
         ) : (
           <>

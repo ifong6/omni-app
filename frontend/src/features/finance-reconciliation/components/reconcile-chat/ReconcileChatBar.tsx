@@ -1,4 +1,5 @@
 import { useState, useRef, useCallback, useImperativeHandle, forwardRef } from "react";
+import { useNavigate } from "react-router-dom";
 import { ArrowUp, Mic, Square, Loader2 } from "lucide-react";
 import { useReconcileChatStore } from "../../state/reconcileChatSlice";
 import { useVoiceRecorder } from "../../../../hooks/useVoiceRecorder";
@@ -24,14 +25,16 @@ export const ReconcileChatBar = forwardRef<ReconcileChatBarHandle, ReconcileChat
   const [input, setInput] = useState("");
   const [attachedFiles, setAttachedFiles] = useState<AttachedFile[]>([]);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
+  const navigate = useNavigate();
   const { sendMessage, sendVoiceAudio, loading, toggleExpand, isExpanded, messages, pendingIntent, setPendingIntent } =
     useReconcileChatStore();
 
   const handleVoiceRecorded = useCallback(
     async (blob: Blob) => {
       await sendVoiceAudio(blob);
+      navigate('/chat');
     },
-    [sendVoiceAudio]
+    [sendVoiceAudio, navigate]
   );
 
   const {
@@ -61,11 +64,7 @@ export const ReconcileChatBar = forwardRef<ReconcileChatBarHandle, ReconcileChat
     sendMessage(input.trim());
     setInput("");
     setAttachedFiles([]);
-    requestAnimationFrame(() => {
-      if (textareaRef.current) {
-        textareaRef.current.style.height = "auto";
-      }
-    });
+    navigate('/chat');
   };
 
   const handleKeyDown = (e: React.KeyboardEvent) => {
