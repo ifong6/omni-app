@@ -14,7 +14,7 @@ class ComponentRegistry:
         for path in self.root_dir.glob("*.tsx"):
             name = path.stem
             # Simple content reading for now
-            content = path.read_text()
+            content = path.read_text(encoding="utf-8")
             self.components[name] = {
                 "name": name,
                 "path": str(path),

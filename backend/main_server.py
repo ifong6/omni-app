@@ -96,19 +96,18 @@ def _is_template_create_intent(text: str) -> bool:
 def call_main_flow(user_request: UserRequest):
     print(f"[API] New Request: {user_request.session_id} | {user_request.message}\n")
 
-    # Short-circuit: template-create intent → redirect to Library uploader
+    # Short-circuit: template-create intent -> request a single chat upload
     if _is_template_create_intent(user_request.message):
-        print("[API] Template-create intent detected, returning ui_action redirect")
+        print("[API] Template-create intent detected, returning in-chat upload action")
         return {
             "status": "success",
             "result": (
-                "Sure! I'll open the template creator for you. "
-                "Upload your document there and the system will build a reusable template from it."
+                "Sure. Please attach one document in chat and click confirm. "
+                "I will use that file to create your template."
             ),
             "ui_action": {
-                "type": "navigate",
-                "path": "/library",
-                "state": {"openCreateTemplate": True},
+                "type": "template_upload",
+                "state": {"maxFiles": 1},
             },
         }
 

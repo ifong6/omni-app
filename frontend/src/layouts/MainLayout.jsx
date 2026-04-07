@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Outlet, useLocation } from 'react-router-dom'
 import Sidebar from '../components/Sidebar/Sidebar'
 import { ReconcileChatBar } from '../features/finance-reconciliation/components/reconcile-chat/ReconcileChatBar'
@@ -23,15 +23,25 @@ const MainLayout = () => {
   const showPanel = isExpanded && hasConversation   // panel can show even on routes where bar is hidden
   const showBottomBar = showChat && !showPanel
 
-  // Template preview panel (right side, independent of chat)
+  // Template preview panel — now coexists with chat panel
   const { isPanelOpen: isTemplatePanelOpen, panelWidth: templatePanelWidth } = useActiveTemplateStore()
-  const showTemplatePanel = isTemplatePanelOpen && !showPanel  // chat panel takes priority
+  const showTemplatePanel = isTemplatePanelOpen
+  const [renderTemplatePanel, setRenderTemplatePanel] = useState(showTemplatePanel)
 
-  const rightOffset = showPanel
-    ? panelWidth + PANEL_GAP
-    : showTemplatePanel
-      ? templatePanelWidth + PANEL_GAP
-      : 0
+  useEffect(() => {
+    if (showTemplatePanel) {
+      setRenderTemplatePanel(true)
+      return
+    }
+
+    const timeout = setTimeout(() => setRenderTemplatePanel(false), 260)
+    return () => clearTimeout(timeout)
+  }, [showTemplatePanel])
+
+  // Calculate total right offset — both panels can be visible simultaneously
+  const templateOffset = showTemplatePanel ? templatePanelWidth + PANEL_GAP : 0
+  const chatOffset = showPanel ? panelWidth + PANEL_GAP : 0
+  const rightOffset = templateOffset + chatOffset
 
   return (
     <div className="flex h-screen overflow-hidden bg-[#F5F5F7]">
@@ -49,7 +59,7 @@ const MainLayout = () => {
         style={{ paddingRight: rightOffset }}
       >
         {/* Top bar with notification bell */}
-        <div className="flex items-center justify-end px-6 py-3 shrink-0">
+        <div className="relative z-20 flex items-center justify-end px-6 py-3 shrink-0">
           <NotificationCenter />
         </div>
 
@@ -73,13 +83,17 @@ const MainLayout = () => {
             <ReconcileChatPanel />
           </div>
         )}
-        {showTemplatePanel && (
+        {renderTemplatePanel && (
           <div
-            className="fixed z-30 shadow-lg border-l border-gray-200 bg-white"
+            className={`fixed z-30 shadow-lg border-l border-gray-200 bg-white transition-all duration-300 ease-out ${
+              showTemplatePanel
+                ? 'translate-x-0 opacity-100'
+                : 'translate-x-8 opacity-0 pointer-events-none'
+            }`}
             style={{
               top: '0px',
               bottom: '0px',
-              right: '0px',
+              right: showPanel ? `${panelWidth}px` : '0px',
               width: `${templatePanelWidth}px`,
               maxWidth: '94vw',
               display: 'flex',

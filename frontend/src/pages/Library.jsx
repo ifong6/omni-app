@@ -121,8 +121,16 @@ const Library = () => {
     }
   }, [activeTab, activeTemplate, user?.id, loadTemplates])
 
-  // Auto-open uploader when navigated from chat/voice with openCreateTemplate state
+  // Resume template creation flow when coming from chat.
   useEffect(() => {
+    if (location.state?.templateCreateDetection) {
+      setConfirmationData(location.state.templateCreateDetection)
+      setShowConfirmation(true)
+      navigate(location.pathname, { replace: true, state: {} })
+      return
+    }
+
+    // Legacy path: open uploader directly
     if (location.state?.openCreateTemplate) {
       setIsUploaderOpen(true)
       // Clear the state so refreshing doesn't re-trigger

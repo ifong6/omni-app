@@ -67,7 +67,8 @@ def save(directory: Path, name: str, content) -> Path:
     path.write_text(
         content
         if isinstance(content, str)
-        else json.dumps(content, indent=2, ensure_ascii=False, default=str)
+        else json.dumps(content, indent=2, ensure_ascii=False, default=str),
+        encoding="utf-8",
     )
     print(f"  Saved: {directory.name}/{name} ({path.stat().st_size} bytes)")
     return path
@@ -651,10 +652,27 @@ async def _run_full_pdf(
 
     # Steps 1a + 1b in parallel — independent: 1a needs pdf, 1b needs screenshot
     _progress("parsing")
-    parsed_data, kimi_output = await asyncio.gather(
-        step_1a_llamaparse(pdf_path, output_dir, results),
-        step_1b_kimi_layout(output_dir, results),
-    )
+
+    async def _step_1a_tracked(pdf, out, res):
+        result = await step_1a_llamaparse(pdf, out, res)
+        _progress("parsing_layout")  # text done, still waiting for layout
+        return result
+
+    async def _step_1b_tracked(out, res):
+        result = await step_1b_kimi_layout(out, res)
+        _progress("parsing_text")  # layout done, still waiting for text
+        return result
+
+    try:
+        parsed_data, kimi_output = await asyncio.gather(
+            _step_1a_tracked(pdf_path, output_dir, results),
+            _step_1b_tracked(output_dir, results),
+        )
+    except Exception as e:
+        log("PARSING", f"Analysis failed: {type(e).__name__}: {e}")
+        raise RuntimeError(
+            f"Document analysis failed: {e}"
+        ) from e
 
     # Classify document type from parsed text (instant, after 1a completes)
     detected_doc_type = classify_doc_type(parsed_data.get("raw_text", ""))

@@ -1,23 +1,24 @@
-import { useState } from 'react'
+import { useEffect, useState } from 'react'
 import { Inbox } from 'lucide-react'
 import { useNotificationStore } from '../../store/useNotificationStore'
-import type { Notification, NotificationCategory } from '../../store/useNotificationStore'
+import type { Notification } from '../../store/useNotificationStore'
 import { NotificationItem } from './NotificationItem'
 
 const TABS = ['General', 'Urgent', 'Completed', 'Archive'] as const
 type Tab = (typeof TABS)[number]
 
 const TAB_FILTER: Record<Tab, (n: Notification) => boolean> = {
-  General:   () => true,
-  Urgent:    (n) => n.type === 'approval_pending',
+  General: () => true,
+  Urgent: (n) => n.type === 'approval_pending',
   Completed: (n) => n.type === 'task_completion' || n.type === 'status_update',
-  Archive:   (n) => n.read,
+  Archive: (n) => n.read,
 }
 
 export const NotificationCenter = () => {
   const { notifications, dismiss, clearAll, markAsRead } = useNotificationStore()
   const unread = useNotificationStore((s) => s.unreadCount())
   const [open, setOpen] = useState(false)
+  const [renderPanel, setRenderPanel] = useState(false)
   const [tab, setTab] = useState<Tab>('General')
 
   const filtered = notifications.filter(TAB_FILTER[tab])
@@ -26,56 +27,65 @@ export const NotificationCenter = () => {
     markAsRead(n.id)
   }
 
+  useEffect(() => {
+    if (open) {
+      setRenderPanel(true)
+      return
+    }
+
+    const timeout = setTimeout(() => setRenderPanel(false), 220)
+    return () => clearTimeout(timeout)
+  }, [open])
+
   return (
-    <div className="relative z-50">
-      {/* Trigger — pill with unread count */}
+    <div className="relative z-20">
       <button
-        onClick={() => setOpen(!open)}
-        className="relative flex items-center gap-2 px-3 py-1.5 rounded-full transition-all duration-200 hover:bg-black/[0.04]"
+        onClick={() => setOpen((prev) => !prev)}
+        className="relative flex min-h-9 items-center gap-2 rounded-full px-3 py-1.5 transition-all duration-200 hover:bg-black/[0.04]"
       >
         <div className="relative">
-          <Inbox className="w-5 h-5 text-gray-600" />
+          <Inbox className="h-5 w-5 text-gray-600" />
           {unread > 0 && (
-            <span className="absolute -top-1 -right-1 w-2 h-2 bg-red-500 rounded-full ring-2 ring-[#F5F5F7]" />
+            <span className="absolute -right-1 -top-1 h-2 w-2 rounded-full bg-red-500 ring-2 ring-[#F5F5F7]" />
           )}
         </div>
         {unread > 0 && (
-          <span className="text-[13px] font-medium text-gray-700">
+          <span className="hidden text-[13px] font-medium text-gray-700 sm:inline">
             {unread} Unread
           </span>
         )}
       </button>
 
-      {/* Dropdown panel */}
-      {open && (
-        <div className="absolute right-0 top-full mt-2 w-[420px] max-h-[80vh]
-                        rounded-2xl bg-white shadow-2xl border border-gray-100
-                        animate-scale-in flex flex-col overflow-hidden">
-
-          {/* Header */}
-          <div className="px-5 pt-4 pb-0">
-            <div className="flex items-center justify-between mb-3">
+      {renderPanel && (
+        <div
+          className={`absolute right-0 top-full z-20 mt-2 flex max-h-[80vh] w-[min(420px,calc(100vw-6rem))] flex-col overflow-hidden rounded-2xl border border-gray-100 bg-white shadow-2xl origin-top-right transform-gpu transition-all duration-200 ease-out ${
+            open
+              ? 'translate-y-0 scale-100 opacity-100'
+              : 'pointer-events-none -translate-y-1 scale-[0.98] opacity-0'
+          }`}
+        >
+          <div className="px-5 pb-0 pt-4">
+            <div className="mb-3 flex items-center justify-between">
               <h2 className="text-base font-bold text-gray-900">Notifications</h2>
               {notifications.length > 0 && (
                 <button
                   onClick={clearAll}
-                  className="text-[11px] text-gray-400 hover:text-gray-600 transition-colors"
+                  className="text-[11px] text-gray-400 transition-colors hover:text-gray-600"
                 >
                   Clear all
                 </button>
               )}
             </div>
 
-            {/* Tabs — underline style */}
             <div className="flex items-center gap-5 border-b border-gray-100">
               {TABS.map((t) => (
                 <button
                   key={t}
                   onClick={() => setTab(t)}
-                  className={`pb-2.5 text-[13px] font-medium transition-all duration-200 border-b-2 -mb-px ${
+                  className={`-mb-px border-b-2 pb-2.5 text-[13px] font-medium transition-all duration-200 ${
                     tab === t
-                      ? 'text-gray-900 border-gray-900'
-                      : 'text-gray-400 border-transparent hover:text-gray-600'
+                      ? 'border-gray-900 text-gray-900'
+                      : 'border-transparent text-gray-400 hover:text-gray-600'
                   }`}
                 >
                   {t}
@@ -84,8 +94,7 @@ export const NotificationCenter = () => {
             </div>
           </div>
 
-          {/* Feed list */}
-          <div className="flex-1 overflow-y-auto py-1 divide-y divide-gray-50">
+          <div className="flex-1 divide-y divide-gray-50 overflow-y-auto py-1">
             {filtered.length === 0 ? (
               <div className="py-12 text-center text-sm text-gray-400">
                 No notifications
@@ -104,9 +113,11 @@ export const NotificationCenter = () => {
         </div>
       )}
 
-      {/* Backdrop — click outside to close */}
-      {open && (
-        <div className="fixed inset-0 -z-10" onClick={() => setOpen(false)} />
+      {renderPanel && (
+        <div
+          className={`fixed inset-0 -z-10 transition-opacity duration-200 ${open ? 'opacity-100' : 'opacity-0'}`}
+          onClick={() => setOpen(false)}
+        />
       )}
     </div>
   )

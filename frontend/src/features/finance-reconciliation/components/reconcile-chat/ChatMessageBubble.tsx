@@ -1,6 +1,7 @@
 import { Bot, User } from "lucide-react";
 import type { ChatMessage } from "../../types";
 import { ConfirmationBubble } from "./ConfirmationBubble";
+import { DocumentCard } from "./DocumentCard";
 
 interface ChatMessageBubbleProps {
   message: ChatMessage;
@@ -37,6 +38,12 @@ export function ChatMessageBubble({ message }: ChatMessageBubbleProps) {
             {line}
           </p>
         ))}
+        {message.attachedDocument && (
+          <DocumentCard
+            document={message.attachedDocument}
+            timestamp={message.timestamp}
+          />
+        )}
       </div>
     </div>
   );

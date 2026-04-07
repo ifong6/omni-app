@@ -1,7 +1,6 @@
 import os
 import json
 import hashlib
-import subprocess
 import shutil
 from pathlib import Path
 from typing import Any, Dict, Optional, Tuple, Union
@@ -63,7 +62,7 @@ class Preprocessor:
         # Step 2b: Check cache — if job_dir exists, reuse artifacts
         if job_dir.exists() and (job_dir / "meta.json").exists():
             try:
-                cached_meta = json.loads((job_dir / "meta.json").read_text())
+                cached_meta = json.loads((job_dir / "meta.json").read_text(encoding="utf-8"))
                 pdf_ref = cached_meta.get("pdf_ref", str(job_dir / "source.pdf"))
                 return JobArtifacts(
                     job_id=job_id,
@@ -103,7 +102,7 @@ class Preprocessor:
             "screenshot_ref": str(screenshot_path.absolute()),
             "file_size_bytes": pdf_path.stat().st_size,
         }
-        (job_dir / "meta.json").write_text(json.dumps(metadata, indent=2))
+        (job_dir / "meta.json").write_text(json.dumps(metadata, indent=2, ensure_ascii=False), encoding="utf-8")
 
         return JobArtifacts(
             job_id=job_id,
@@ -155,22 +154,18 @@ class Preprocessor:
     async def _pdf_to_screenshot(
         self, pdf_path: Path, output_path: Path, dpi: int = 300
     ):
-        """Convert first page of PDF to PNG screenshot using pdftoppm."""
+        """Convert first page of PDF to PNG screenshot using PyMuPDF."""
+        import fitz  # PyMuPDF
 
-        prefix = output_path.with_suffix("")  # strips .png
-
-        # -singlefile makes pdftoppm write to prefix.png
-        cmd = [
-            "pdftoppm",
-            "-png",
-            "-r",
-            str(dpi),
-            "-singlefile",
-            str(pdf_path),
-            str(prefix),
-        ]
-
-        subprocess.run(cmd, check=True, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+        doc = fitz.open(str(pdf_path))
+        try:
+            page = doc[0]
+            zoom = dpi / 72  # PDF default is 72 DPI
+            mat = fitz.Matrix(zoom, zoom)
+            pix = page.get_pixmap(matrix=mat)
+            pix.save(str(output_path))
+        finally:
+            doc.close()
 
         if not output_path.exists():
-            raise RuntimeError(f"pdftoppm failed to create {output_path}")
+            raise RuntimeError(f"PyMuPDF failed to create {output_path}")

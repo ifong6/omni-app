@@ -734,6 +734,7 @@ export default function TemplatePipelineOverlay({
           progress={job.progress}
           statusLabel={job.phaseInfo.label}
           detailText={job.phaseInfo.detail}
+          elapsed={job.elapsed}
           onRetry={onRetry}
           errorDetail={job.error}
         />

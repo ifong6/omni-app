@@ -1,0 +1,688 @@
+# Document Preview Panel Implementation Plan
+
+> **For Claude:** REQUIRED SUB-SKILL: Use superpowers:executing-plans to implement this plan task-by-task.
+
+**Goal:** Add a chat-integrated document preview panel that renders filled JSX templates alongside the chat, with tabbed switching between Library and Chat document sources.
+
+**Architecture:** Extend the existing `activeTemplateStore` Zustand store with chat document state (array of docs, active doc ID, active source). Extend `TemplatePreviewPanel` with a tab bar. Add a `DocumentCard` component for inline chat cards. Update `MainLayout` to show both panels simultaneously.
+
+**Tech Stack:** React 19, TypeScript, Zustand 5, Tailwind CSS, Lucide React icons, existing `JsxPreview` iframe renderer.
+
+**Design doc:** `docs/plans/2026-04-06-document-preview-panel-design.md`
+
+---
+
+### Task 1: Extend `activeTemplateStore` with Chat Document State
+
+**Files:**
+- Modify: `frontend/src/state/activeTemplateStore.ts`
+
+**Step 1: Add the `ChatDocument` interface and new state fields**
+
+Add above the existing `ActiveTemplateState` interface (after line 17):
+
+```ts
+export interface ChatDocument {
+  id: string;
+  name: string;
+  jsxCode: string;
+  docType: string;
+  timestamp: number;
+}
+```
+
+Add these fields to `ActiveTemplateState` (after line 29, before `setTemplate`):
+
+```ts
+  /** Chat-generated documents */
+  chatDocuments: ChatDocument[];
+  /** Currently active chat document ID */
+  activeChatDocId: string | null;
+  /** Which source is actively shown in the panel: library template or chat doc */
+  activeSource: 'library' | 'chat';
+```
+
+Add these actions to `ActiveTemplateState` (after `resetLayoutAdjustments`, before the closing `}`):
+
+```ts
+  addChatDocument: (doc: ChatDocument) => void;
+  removeChatDocument: (id: string) => void;
+  setActiveChatDoc: (id: string) => void;
+  setActiveSource: (source: 'library' | 'chat') => void;
+```
+
+**Step 2: Implement the new actions in the store**
+
+Add initial state values in the `create` call (after `layoutAdjustments: {},`):
+
+```ts
+  chatDocuments: [],
+  activeChatDocId: null,
+  activeSource: 'library' as const,
+```
+
+Add action implementations (after `resetLayoutAdjustments`):
+
+```ts
+  addChatDocument: (doc) => {
+    const existing = get().chatDocuments;
+    // Replace if same ID exists, otherwise append
+    const alreadyExists = existing.some((d) => d.id === doc.id);
+    const next = alreadyExists
+      ? existing.map((d) => (d.id === doc.id ? doc : d))
+      : [...existing, doc];
+    set({
+      chatDocuments: next,
+      activeChatDocId: doc.id,
+      activeSource: 'chat',
+      isPanelOpen: true,
+    });
+  },
+
+  removeChatDocument: (id) => {
+    const { chatDocuments, activeChatDocId, template } = get();
+    const next = chatDocuments.filter((d) => d.id !== id);
+    let nextActiveId = activeChatDocId === id
+      ? (next.length > 0 ? next[next.length - 1].id : null)
+      : activeChatDocId;
+
+    // If no chat docs left, switch to library or close
+    if (next.length === 0) {
+      if (template) {
+        set({ chatDocuments: next, activeChatDocId: null, activeSource: 'library' });
+      } else {
+        set({ chatDocuments: next, activeChatDocId: null, isPanelOpen: false });
+      }
+    } else {
+      set({ chatDocuments: next, activeChatDocId: nextActiveId });
+    }
+  },
+
+  setActiveChatDoc: (id) => set({ activeChatDocId: id, activeSource: 'chat' }),
+
+  setActiveSource: (source) => set({ activeSource: source }),
+```
+
+**Step 3: Update `clearTemplate` to preserve chat docs**
+
+Replace the existing `clearTemplate` (line 50):
+
+```ts
+  clearTemplate: () => {
+    const { chatDocuments } = get();
+    if (chatDocuments.length > 0) {
+      // Switch to chat source instead of closing
+      set({ template: null, jsxCode: null, layoutAdjustments: {}, activeSource: 'chat' });
+    } else {
+      set({ template: null, jsxCode: null, isPanelOpen: false, layoutAdjustments: {}, activeSource: 'library' });
+    }
+  },
+```
+
+**Step 4: Verify TypeScript compiles**
+
+Run: `cd frontend && npx tsc --noEmit --pretty 2>&1 | head -30`
+Expected: No errors in `activeTemplateStore.ts`
+
+**Step 5: Commit**
+
+```bash
+git add frontend/src/state/activeTemplateStore.ts
+git commit -m "feat: extend activeTemplateStore with chat document state"
+```
+
+---
+
+### Task 2: Add `attachedDocument` to Chat Types
+
+**Files:**
+- Modify: `frontend/src/features/finance-reconciliation/types/reconcile-chat.ts`
+- Modify: `frontend/src/features/finance-reconciliation/types/index.ts`
+
+**Step 1: Add the `AttachedDocument` interface and extend `ChatMessage`**
+
+In `reconcile-chat.ts`, add after the `AttachedFile` interface (after line 11):
+
+```ts
+export interface AttachedDocument {
+  id: string;
+  name: string;
+  jsxCode: string;
+  docType: string;
+}
+```
+
+Add a new field to `ChatMessage` (after line 21, before the closing `}`):
+
+```ts
+  /** Document generated by the agent (shown as DocumentCard + opens preview) */
+  attachedDocument?: AttachedDocument | null;
+```
+
+**Step 2: Export the new type from the barrel**
+
+In `types/index.ts`, update the reconcile-chat export (line 34-40) to include `AttachedDocument`:
+
+```ts
+export type {
+  ChatMessage,
+  AttachedFile,
+  AttachedDocument,
+  UiAction,
+  ReconcileAgentRequest,
+  ReconcileAgentResponse,
+} from "./reconcile-chat";
+```
+
+**Step 3: Verify TypeScript compiles**
+
+Run: `cd frontend && npx tsc --noEmit --pretty 2>&1 | head -30`
+Expected: No errors
+
+**Step 4: Commit**
+
+```bash
+git add frontend/src/features/finance-reconciliation/types/reconcile-chat.ts frontend/src/features/finance-reconciliation/types/index.ts
+git commit -m "feat: add AttachedDocument type to chat message"
+```
+
+---
+
+### Task 3: Handle `attached_document` in Agent Response
+
+**Files:**
+- Modify: `frontend/src/services/agentOrchestratorService.js:76-91` (callAgentOrchestrator success handler)
+- Modify: `frontend/src/features/finance-reconciliation/state/reconcileChatSlice.ts:128-157` (sendMessage handler)
+
+**Step 1: Pass `attached_document` through in `agentOrchestratorService.js`**
+
+In `callAgentOrchestrator`, update the success return block (lines 83-91) to include the new field:
+
+```js
+      return {
+        success: true,
+        message: successMessage,
+        data: data.result,
+        needsHumanFeedback: false,
+        quotationData: null,
+        ui_action: data.ui_action || null,
+        attached_document: data.attached_document || null,
+      }
+```
+
+Do the same in `callFinanceDirect` success return block (lines 187-193):
+
+```js
+      return {
+        success: true,
+        message: successMessage,
+        data: data.result,
+        needsHumanFeedback: false,
+        quotationData: null,
+        attached_document: data.attached_document || null,
+      }
+```
+
+**Step 2: Handle `attached_document` in `reconcileChatSlice.ts` `sendMessage`**
+
+At the top of the file, add the import for the template store (after line 4):
+
+```ts
+import { useActiveTemplateStore } from "../../../state/activeTemplateStore";
+```
+
+In `sendMessage`, after the agent message is created and before the confirmation check (between lines 138-142), add:
+
+```ts
+        // Handle attached document → open preview panel
+        if (response.attached_document) {
+          const doc = response.attached_document;
+          agentMsg.attachedDocument = {
+            id: doc.id,
+            name: doc.name,
+            jsxCode: doc.jsx_code,
+            docType: doc.doc_type,
+          };
+          useActiveTemplateStore.getState().addChatDocument({
+            id: doc.id,
+            name: doc.name,
+            jsxCode: doc.jsx_code,
+            docType: doc.doc_type,
+            timestamp: Date.now(),
+          });
+        }
+```
+
+**Step 3: Verify TypeScript compiles**
+
+Run: `cd frontend && npx tsc --noEmit --pretty 2>&1 | head -30`
+Expected: No errors
+
+**Step 4: Commit**
+
+```bash
+git add frontend/src/services/agentOrchestratorService.js frontend/src/features/finance-reconciliation/state/reconcileChatSlice.ts
+git commit -m "feat: wire attached_document from agent response to preview store"
+```
+
+---
+
+### Task 4: Create `DocumentCard` Component
+
+**Files:**
+- Create: `frontend/src/features/finance-reconciliation/components/reconcile-chat/DocumentCard.tsx`
+- Modify: `frontend/src/features/finance-reconciliation/components/reconcile-chat/ChatMessageBubble.tsx`
+
+**Step 1: Create the `DocumentCard` component**
+
+```tsx
+import { FileText, ExternalLink } from "lucide-react";
+import type { AttachedDocument } from "../../types";
+import { useActiveTemplateStore } from "../../../../state/activeTemplateStore";
+
+interface DocumentCardProps {
+  document: AttachedDocument;
+  timestamp: number;
+}
+
+export function DocumentCard({ document, timestamp }: DocumentCardProps) {
+  const { chatDocuments, addChatDocument, setActiveChatDoc, setActiveSource } =
+    useActiveTemplateStore();
+
+  const handleOpen = () => {
+    const exists = chatDocuments.some((d) => d.id === document.id);
+    if (exists) {
+      setActiveChatDoc(document.id);
+      setActiveSource("chat");
+    } else {
+      addChatDocument({
+        id: document.id,
+        name: document.name,
+        jsxCode: document.jsxCode,
+        docType: document.docType,
+        timestamp,
+      });
+    }
+  };
+
+  const timeAgo = getRelativeTime(timestamp);
+
+  return (
+    <div className="mt-2 rounded-lg border border-gray-200 bg-white p-3 max-w-[280px]">
+      <div className="flex items-start gap-3">
+        <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-lg bg-violet-50">
+          <FileText className="h-5 w-5 text-violet-600" />
+        </div>
+        <div className="min-w-0 flex-1">
+          <p className="text-sm font-medium text-gray-900 truncate">
+            {document.name}
+          </p>
+          <p className="text-xs text-gray-500 mt-0.5">
+            {document.docType} · {timeAgo}
+          </p>
+        </div>
+      </div>
+      <button
+        type="button"
+        onClick={handleOpen}
+        className="mt-2.5 flex w-full items-center justify-center gap-1.5 rounded-md bg-gray-50 px-3 py-1.5 text-xs font-medium text-gray-700 hover:bg-gray-100 transition-colors"
+      >
+        <ExternalLink className="h-3.5 w-3.5" />
+        Open Preview
+      </button>
+    </div>
+  );
+}
+
+function getRelativeTime(timestamp: number): string {
+  const diff = Date.now() - timestamp;
+  const seconds = Math.floor(diff / 1000);
+  if (seconds < 60) return "just now";
+  const minutes = Math.floor(seconds / 60);
+  if (minutes < 60) return `${minutes}m ago`;
+  const hours = Math.floor(minutes / 60);
+  if (hours < 24) return `${hours}h ago`;
+  return `${Math.floor(hours / 24)}d ago`;
+}
+```
+
+**Step 2: Render `DocumentCard` in `ChatMessageBubble`**
+
+In `ChatMessageBubble.tsx`, add the import at the top (after line 3):
+
+```tsx
+import { DocumentCard } from "./DocumentCard";
+```
+
+After the message content text rendering (after line 38, before the closing `</div>` of the bubble), add:
+
+```tsx
+        {message.attachedDocument && (
+          <DocumentCard
+            document={message.attachedDocument}
+            timestamp={message.timestamp}
+          />
+        )}
+```
+
+**Step 3: Verify TypeScript compiles**
+
+Run: `cd frontend && npx tsc --noEmit --pretty 2>&1 | head -30`
+Expected: No errors
+
+**Step 4: Commit**
+
+```bash
+git add frontend/src/features/finance-reconciliation/components/reconcile-chat/DocumentCard.tsx frontend/src/features/finance-reconciliation/components/reconcile-chat/ChatMessageBubble.tsx
+git commit -m "feat: add DocumentCard component for inline chat document preview"
+```
+
+---
+
+### Task 5: Add Tab Bar to `TemplatePreviewPanel`
+
+**Files:**
+- Modify: `frontend/src/components/TemplatePreviewPanel.jsx`
+
+**Step 1: Update store destructuring to include new fields**
+
+Replace the store destructuring at the top of the component (lines 8-17) with:
+
+```jsx
+  const {
+    template,
+    jsxCode,
+    panelWidth,
+    setPanelWidth,
+    closePanel,
+    layoutAdjustments,
+    setLayoutAdjustment,
+    resetLayoutAdjustments,
+    chatDocuments,
+    activeChatDocId,
+    activeSource,
+    setActiveSource,
+    setActiveChatDoc,
+    removeChatDocument,
+  } = useActiveTemplateStore()
+```
+
+**Step 2: Compute active JSX code based on source**
+
+Add after the store destructuring (before `const [isEditing, setIsEditing]`):
+
+```jsx
+  // Determine which JSX to render based on active source
+  const activeChatDoc = chatDocuments.find((d) => d.id === activeChatDocId)
+  const activeJsxCode = activeSource === 'chat' ? activeChatDoc?.jsxCode : jsxCode
+  const activeDocType = activeSource === 'chat' ? activeChatDoc?.docType : template?.doc_type
+  const activeTitle = activeSource === 'chat'
+    ? activeChatDoc?.name || 'Document Preview'
+    : template?.name || 'Template Preview'
+  const showLibraryTab = template !== null
+  const showChatTabs = chatDocuments.length > 0
+```
+
+**Step 3: Add the Tab Bar JSX**
+
+Add between the Header section and the Toolbar section (after line 112, before the `{/* Toolbar */}` comment):
+
+```jsx
+      {/* Tab Bar — visible when multiple sources exist */}
+      {(showLibraryTab || showChatTabs) && (showLibraryTab && showChatTabs) && (
+        <div className="flex items-center gap-0.5 px-3 py-1 border-b border-gray-100 shrink-0 overflow-x-auto">
+          {showLibraryTab && (
+            <button
+              type="button"
+              onClick={() => setActiveSource('library')}
+              className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
+                activeSource === 'library'
+                  ? 'bg-[#8B5CF6]/10 text-[#8B5CF6] border-b-2 border-[#8B5CF6]'
+                  : 'text-gray-500 hover:text-gray-700 hover:bg-gray-50'
+              }`}
+            >
+              Library
+            </button>
+          )}
+          {chatDocuments.map((doc) => (
+            <div key={doc.id} className="flex items-center">
+              <button
+                type="button"
+                onClick={() => setActiveChatDoc(doc.id)}
+                className={`flex items-center gap-1.5 pl-3 pr-1.5 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap max-w-[160px] ${
+                  activeSource === 'chat' && activeChatDocId === doc.id
+                    ? 'bg-[#8B5CF6]/10 text-[#8B5CF6] border-b-2 border-[#8B5CF6]'
+                    : 'text-gray-500 hover:text-gray-700 hover:bg-gray-50'
+                }`}
+                title={doc.name}
+              >
+                <span className="truncate">{doc.name}</span>
+              </button>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  removeChatDocument(doc.id)
+                }}
+                className="p-0.5 ml-0.5 rounded text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors"
+                title="Close document"
+              >
+                <HiX className="text-xs" />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+```
+
+**Step 4: Update the header title to use `activeTitle`**
+
+Replace the `<h3>` content in the header (line 102):
+
+```jsx
+          <h3 className="text-sm font-semibold text-gray-900 truncate">
+            {activeTitle}
+          </h3>
+```
+
+**Step 5: Conditionally hide Adjust toolbar when in chat source**
+
+Update the toolbar section. Wrap the "Adjustment count badge + reset" and "Adjust toggle" blocks in a conditional:
+
+```jsx
+        {activeSource === 'library' && (
+          <>
+            {/* Adjustment count badge + reset */}
+            {adjustCount > 0 && (
+              ... existing code ...
+            )}
+
+            {/* Adjust toggle */}
+            <button ... existing adjust button ... />
+          </>
+        )}
+```
+
+**Step 6: Update the doc_type badge to use `activeDocType`**
+
+Replace the doc_type badge (line 117-119):
+
+```jsx
+        {activeDocType && (
+          <span className="px-2 py-0.5 text-xs font-medium rounded-md bg-[#8B5CF6]/10 text-[#8B5CF6] capitalize mr-auto">
+            {activeDocType}
+          </span>
+        )}
+```
+
+**Step 7: Update JsxPreview to use `activeJsxCode`**
+
+Replace the JsxPreview rendering section (lines 183-203). Use `activeJsxCode` instead of `jsxCode`, and only pass layout props when in library mode:
+
+```jsx
+      <div className={`flex-1 overflow-auto ${isDragging ? 'pointer-events-none' : ''}`}>
+        {activeJsxCode ? (
+          <JsxPreview
+            ref={previewRef}
+            jsxCode={activeJsxCode}
+            interactive={isEditing}
+            layoutMode={activeSource === 'library' && isAdjusting}
+            layoutAdjustments={activeSource === 'library' ? layoutAdjustments : {}}
+            onLayoutAdjust={activeSource === 'library' ? handleLayoutAdjust : undefined}
+            onLayoutReset={activeSource === 'library' ? resetLayoutAdjustments : undefined}
+          />
+        ) : (
+          <div className="flex flex-col items-center justify-center h-full text-center px-6">
+            <div className="w-16 h-16 rounded-2xl bg-gray-100 flex items-center justify-center mb-4">
+              <svg className="w-8 h-8 text-gray-300" fill="none" viewBox="0 0 24 24" stroke="currentColor" strokeWidth={1.5}>
+                <path strokeLinecap="round" strokeLinejoin="round" d="M19.5 14.25v-2.625a3.375 3.375 0 00-3.375-3.375h-1.5A1.125 1.125 0 0113.5 7.125v-1.5a3.375 3.375 0 00-3.375-3.375H8.25m2.25 0H5.625c-.621 0-1.125.504-1.125 1.125v17.25c0 .621.504 1.125 1.125 1.125h12.75c.621 0 1.125-.504 1.125-1.125V11.25a9 9 0 00-9-9z" />
+              </svg>
+            </div>
+            <p className="text-sm text-gray-500 mb-1">No preview available</p>
+            <p className="text-xs text-gray-400">Select a template from the Library to see a preview</p>
+          </div>
+        )}
+      </div>
+```
+
+**Step 8: Verify the app renders without errors**
+
+Run: `cd frontend && npx tsc --noEmit --pretty 2>&1 | head -30`
+Expected: No errors
+
+**Step 9: Commit**
+
+```bash
+git add frontend/src/components/TemplatePreviewPanel.jsx
+git commit -m "feat: add tab bar to TemplatePreviewPanel for Library/Chat source switching"
+```
+
+---
+
+### Task 6: Update `MainLayout` for Side-by-Side Panels
+
+**Files:**
+- Modify: `frontend/src/layouts/MainLayout.jsx`
+
+**Step 1: Update the panel visibility logic**
+
+Replace line 28-29:
+
+```jsx
+  // Template preview panel — now coexists with chat panel
+  const { isPanelOpen: isTemplatePanelOpen, panelWidth: templatePanelWidth } = useActiveTemplateStore()
+  const showTemplatePanel = isTemplatePanelOpen
+```
+
+**Step 2: Update `rightOffset` calculation to account for both panels**
+
+Replace lines 30-34:
+
+```jsx
+  // Calculate total right offset — both panels can be visible simultaneously
+  const templateOffset = showTemplatePanel ? templatePanelWidth + PANEL_GAP : 0
+  const chatOffset = showPanel ? panelWidth + PANEL_GAP : 0
+  const rightOffset = templateOffset + chatOffset
+```
+
+**Step 3: Update the template panel positioning**
+
+The template panel should sit to the left of the chat panel when both are open. Replace the template panel render block (lines 75-90):
+
+```jsx
+        {showTemplatePanel && (
+          <div
+            className="fixed z-30 shadow-lg border-l border-gray-200 bg-white"
+            style={{
+              top: '0px',
+              bottom: '0px',
+              right: showPanel ? `${panelWidth}px` : '0px',
+              width: `${templatePanelWidth}px`,
+              maxWidth: '94vw',
+              display: 'flex',
+              flexDirection: 'column',
+            }}
+          >
+            <TemplatePreviewPanel />
+          </div>
+        )}
+```
+
+**Step 4: Verify the app renders without errors**
+
+Run: `cd frontend && npx tsc --noEmit --pretty 2>&1 | head -30`
+Expected: No errors
+
+**Step 5: Commit**
+
+```bash
+git add frontend/src/layouts/MainLayout.jsx
+git commit -m "feat: update MainLayout for side-by-side preview and chat panels"
+```
+
+---
+
+### Task 7: Manual Integration Test
+
+**Files:** None (testing only)
+
+**Step 1: Start the dev server**
+
+Run: `cd frontend && npm run dev`
+
+**Step 2: Verify Library preview still works**
+
+1. Navigate to Library page
+2. Click a template to preview → `TemplatePreviewPanel` should open on right
+3. Toggle Edit/Preview/Adjust modes → all should work as before
+4. Close the panel → panel should close
+
+**Step 3: Simulate a chat-generated document**
+
+Since the backend doesn't return `attached_document` yet, test by temporarily adding a mock. Open browser console and run:
+
+```js
+// Access the template store
+const store = window.__ZUSTAND_STORE__ // or use React DevTools
+
+// Alternatively, in a component or from the chat slice, call:
+// useActiveTemplateStore.getState().addChatDocument({ ... })
+```
+
+If React DevTools are available, use them to call `addChatDocument` with mock data:
+```js
+{
+  id: 'test-doc-1',
+  name: 'Quotation - Test #Q-2026-01',
+  jsxCode: '<the JSX from template_storage/quotation/*.jsx>',
+  docType: 'quotation',
+  timestamp: Date.now()
+}
+```
+
+Verify:
+- Panel opens with Chat tab active
+- JSX renders correctly in the iframe
+- Edit/Preview toggle works
+- Print works
+
+**Step 4: Test tab switching**
+
+1. Open a Library template
+2. Add a chat document (via console)
+3. Both tabs should appear
+4. Click Library tab → switches to library template
+5. Click Chat tab → switches back to chat document
+6. Close chat doc tab → falls back to Library tab
+7. Close Library template → panel closes if no chat docs remain
+
+**Step 5: Test side-by-side layout**
+
+1. Expand the chat panel (start a conversation)
+2. Open a template preview from Library
+3. Both panels should be visible: preview on left, chat on right
+4. Main content should adjust its padding
+
+**Step 6: Commit any fixes**
+
+If any issues found during testing, fix and commit with descriptive messages.

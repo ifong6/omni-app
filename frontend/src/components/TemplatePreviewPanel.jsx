@@ -14,7 +14,23 @@ export default function TemplatePreviewPanel() {
     layoutAdjustments,
     setLayoutAdjustment,
     resetLayoutAdjustments,
+    chatDocuments,
+    activeChatDocId,
+    activeSource,
+    setActiveSource,
+    setActiveChatDoc,
+    removeChatDocument,
   } = useActiveTemplateStore()
+
+  // Determine which JSX to render based on active source
+  const activeChatDoc = chatDocuments.find((d) => d.id === activeChatDocId)
+  const activeJsxCode = activeSource === 'chat' ? activeChatDoc?.jsxCode : jsxCode
+  const activeDocType = activeSource === 'chat' ? activeChatDoc?.docType : template?.doc_type
+  const activeTitle = activeSource === 'chat'
+    ? activeChatDoc?.name || 'Document Preview'
+    : template?.name || 'Template Preview'
+  const showLibraryTab = template !== null
+  const showChatTabs = chatDocuments.length > 0
 
   const [isEditing, setIsEditing] = useState(false)
   const [isAdjusting, setIsAdjusting] = useState(false)
@@ -99,7 +115,7 @@ export default function TemplatePreviewPanel() {
         <div className="flex items-center gap-2 min-w-0">
           <div className="w-2 h-2 rounded-full bg-[#8B5CF6] shrink-0" />
           <h3 className="text-sm font-semibold text-gray-900 truncate">
-            {template?.name || 'Template Preview'}
+            {activeTitle}
           </h3>
         </div>
         <button
@@ -111,47 +127,97 @@ export default function TemplatePreviewPanel() {
         </button>
       </div>
 
+      {/* Tab Bar — visible when multiple sources exist */}
+      {((showLibraryTab && showChatTabs) || chatDocuments.length > 1) && (
+        <div className="flex items-center gap-0.5 px-3 py-1 border-b border-gray-100 shrink-0 overflow-x-auto">
+          {showLibraryTab && (
+            <button
+              type="button"
+              onClick={() => setActiveSource('library')}
+              className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap ${
+                activeSource === 'library'
+                  ? 'bg-[#8B5CF6]/10 text-[#8B5CF6] border-b-2 border-[#8B5CF6]'
+                  : 'text-gray-500 hover:text-gray-700 hover:bg-gray-50'
+              }`}
+            >
+              Library
+            </button>
+          )}
+          {chatDocuments.map((doc) => (
+            <div key={doc.id} className="flex items-center">
+              <button
+                type="button"
+                onClick={() => setActiveChatDoc(doc.id)}
+                className={`flex items-center gap-1.5 pl-3 pr-1.5 py-1.5 text-xs font-medium rounded-md transition-colors whitespace-nowrap max-w-[160px] ${
+                  activeSource === 'chat' && activeChatDocId === doc.id
+                    ? 'bg-[#8B5CF6]/10 text-[#8B5CF6] border-b-2 border-[#8B5CF6]'
+                    : 'text-gray-500 hover:text-gray-700 hover:bg-gray-50'
+                }`}
+                title={doc.name}
+              >
+                <span className="truncate">{doc.name}</span>
+              </button>
+              <button
+                type="button"
+                onClick={(e) => {
+                  e.stopPropagation()
+                  removeChatDocument(doc.id)
+                }}
+                className="p-0.5 ml-0.5 rounded text-gray-400 hover:text-gray-600 hover:bg-gray-100 transition-colors"
+                title="Close document"
+              >
+                <HiX className="text-xs" />
+              </button>
+            </div>
+          ))}
+        </div>
+      )}
+
       {/* Toolbar */}
       <div className="flex items-center gap-1 px-3 py-2 border-b border-gray-50 shrink-0">
-        {template && (
+        {activeDocType && (
           <span className="px-2 py-0.5 text-xs font-medium rounded-md bg-[#8B5CF6]/10 text-[#8B5CF6] capitalize mr-auto">
-            {template.doc_type}
+            {activeDocType}
           </span>
         )}
 
-        {/* Adjustment count badge + reset */}
-        {adjustCount > 0 && (
-          <div className="flex items-center gap-1 mr-1">
-            <span className="px-2 py-0.5 text-xs font-medium rounded-md bg-amber-50 text-amber-700 border border-amber-200">
-              {adjustCount} adjusted
-            </span>
+        {activeSource === 'library' && (
+          <>
+            {/* Adjustment count badge + reset */}
+            {adjustCount > 0 && (
+              <div className="flex items-center gap-1 mr-1">
+                <span className="px-2 py-0.5 text-xs font-medium rounded-md bg-amber-50 text-amber-700 border border-amber-200">
+                  {adjustCount} adjusted
+                </span>
+                <button
+                  type="button"
+                  onClick={resetLayoutAdjustments}
+                  className="px-2 py-0.5 text-xs font-medium rounded-md text-gray-500 hover:text-red-600 hover:bg-red-50 transition-colors"
+                  title="Reset all layout adjustments"
+                >
+                  Reset
+                </button>
+              </div>
+            )}
+
+            {/* Adjust toggle */}
             <button
               type="button"
-              onClick={resetLayoutAdjustments}
-              className="px-2 py-0.5 text-xs font-medium rounded-md text-gray-500 hover:text-red-600 hover:bg-red-50 transition-colors"
-              title="Reset all layout adjustments"
+              onClick={handleToggleAdjust}
+              className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg transition-colors ${
+                isAdjusting
+                  ? 'bg-blue-500 text-white'
+                  : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
+              }`}
+              title="Drag signature elements to adjust position"
             >
-              Reset
+              <svg className="w-3.5 h-3.5" viewBox="0 0 16 16" fill="currentColor">
+                <path d="M7.646.146a.5.5 0 0 1 .708 0l2 2a.5.5 0 0 1-.708.708L8.5 1.707V5.5a.5.5 0 0 1-1 0V1.707L6.354 2.854a.5.5 0 1 1-.708-.708l2-2zM8 10a.5.5 0 0 1 .5.5v3.793l1.146-1.147a.5.5 0 0 1 .708.708l-2 2a.5.5 0 0 1-.708 0l-2-2a.5.5 0 0 1 .708-.708L7.5 14.293V10.5A.5.5 0 0 1 8 10zM.146 8.354a.5.5 0 0 1 0-.708l2-2a.5.5 0 1 1 .708.708L1.707 7.5H5.5a.5.5 0 0 1 0 1H1.707l1.147 1.146a.5.5 0 0 1-.708.708l-2-2zM10 8a.5.5 0 0 1 .5-.5h3.793l-1.147-1.146a.5.5 0 0 1 .708-.708l2 2a.5.5 0 0 1 0 .708l-2 2a.5.5 0 0 1-.708-.708L14.293 8.5H10.5A.5.5 0 0 1 10 8z"/>
+              </svg>
+              {isAdjusting ? 'Done' : 'Adjust'}
             </button>
-          </div>
+          </>
         )}
-
-        {/* Adjust toggle */}
-        <button
-          type="button"
-          onClick={handleToggleAdjust}
-          className={`flex items-center gap-1.5 px-3 py-1.5 text-xs font-medium rounded-lg transition-colors ${
-            isAdjusting
-              ? 'bg-blue-500 text-white'
-              : 'bg-gray-100 text-gray-600 hover:bg-gray-200'
-          }`}
-          title="Drag signature elements to adjust position"
-        >
-          <svg className="w-3.5 h-3.5" viewBox="0 0 16 16" fill="currentColor">
-            <path d="M7.646.146a.5.5 0 0 1 .708 0l2 2a.5.5 0 0 1-.708.708L8.5 1.707V5.5a.5.5 0 0 1-1 0V1.707L6.354 2.854a.5.5 0 1 1-.708-.708l2-2zM8 10a.5.5 0 0 1 .5.5v3.793l1.146-1.147a.5.5 0 0 1 .708.708l-2 2a.5.5 0 0 1-.708 0l-2-2a.5.5 0 0 1 .708-.708L7.5 14.293V10.5A.5.5 0 0 1 8 10zM.146 8.354a.5.5 0 0 1 0-.708l2-2a.5.5 0 1 1 .708.708L1.707 7.5H5.5a.5.5 0 0 1 0 1H1.707l1.147 1.146a.5.5 0 0 1-.708.708l-2-2zM10 8a.5.5 0 0 1 .5-.5h3.793l-1.147-1.146a.5.5 0 0 1 .708-.708l2 2a.5.5 0 0 1 0 .708l-2 2a.5.5 0 0 1-.708-.708L14.293 8.5H10.5A.5.5 0 0 1 10 8z"/>
-          </svg>
-          {isAdjusting ? 'Done' : 'Adjust'}
-        </button>
 
         {/* Edit/Preview toggle */}
         <button
@@ -180,15 +246,15 @@ export default function TemplatePreviewPanel() {
 
       {/* Preview content — scrollable */}
       <div className={`flex-1 overflow-auto ${isDragging ? 'pointer-events-none' : ''}`}>
-        {jsxCode ? (
+        {activeJsxCode ? (
           <JsxPreview
             ref={previewRef}
-            jsxCode={jsxCode}
+            jsxCode={activeJsxCode}
             interactive={isEditing}
-            layoutMode={isAdjusting}
-            layoutAdjustments={layoutAdjustments}
-            onLayoutAdjust={handleLayoutAdjust}
-            onLayoutReset={resetLayoutAdjustments}
+            layoutMode={activeSource === 'library' && isAdjusting}
+            layoutAdjustments={activeSource === 'library' ? layoutAdjustments : {}}
+            onLayoutAdjust={activeSource === 'library' ? handleLayoutAdjust : undefined}
+            onLayoutReset={activeSource === 'library' ? resetLayoutAdjustments : undefined}
           />
         ) : (
           <div className="flex flex-col items-center justify-center h-full text-center px-6">

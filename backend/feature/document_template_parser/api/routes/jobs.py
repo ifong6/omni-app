@@ -105,6 +105,44 @@ async def get_job_artifact(job_id: str, artifact_type: str):
     )
 
 
+@router.post("/{job_id}/layout-adjustments")
+async def save_layout_adjustments(job_id: str, adjustments: dict = Body(...)):
+    """
+    Save user-confirmed signature layout adjustments from the Step 7.9 editor.
+    Called by the frontend when the user clicks "Confirm Layout".
+    """
+    record = job_manager.get_job(job_id)
+    if not record:
+        raise HTTPException(status_code=404, detail=f"Job {job_id} not found")
+
+    # Write adjustments to the layout editor directory
+    editor_dir = settings.STORAGE_ROOT / job_id / "7_9_layout_editor"
+    editor_dir.mkdir(parents=True, exist_ok=True)
+    adjustments_path = editor_dir / "adjustments.json"
+    adjustments_path.write_text(
+        json.dumps(adjustments, ensure_ascii=False, indent=2)
+    )
+
+    return {"status": "saved", "adjustments_count": len(adjustments)}
+
+
+@router.get("/{job_id}/layout-classification")
+async def get_layout_classification(job_id: str):
+    """
+    Get the signature classification data for the Step 7.9 editor.
+    The frontend uses this to build the draggable element list.
+    """
+    record = job_manager.get_job(job_id)
+    if not record:
+        raise HTTPException(status_code=404, detail=f"Job {job_id} not found")
+
+    classification_path = settings.STORAGE_ROOT / job_id / "7_9_layout_editor" / "classification.json"
+    if not classification_path.exists():
+        raise HTTPException(status_code=404, detail="Classification not available yet")
+
+    return json.loads(classification_path.read_text(encoding="utf-8"))
+
+
 def _find_latest(job_dir: Path, prefix: str) -> Path | None:
     """Find the latest iteration file matching prefix (e.g. render_iter_2.png)."""
     candidates = sorted(job_dir.glob(f"{prefix}*.png"), reverse=True)

@@ -97,8 +97,15 @@ def extract_template_v3(
 
         except Exception as exc:
             logger.exception("Background pipeline failed for job %s", job_id)
+            # Include the failed step so the frontend can show which phase failed
+            current_job = job_manager.get_job(job_id)
+            failed_step = current_job.current_step if current_job else "unknown"
             job_manager.update_job(
-                job_id, status=JobStatus.FAILED, error=str(exc),
+                job_id, status=JobStatus.FAILED,
+                error={
+                    "detail": str(exc),
+                    "step": failed_step,
+                },
             )
         finally:
             pass

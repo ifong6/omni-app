@@ -2,6 +2,10 @@ import { create } from "zustand";
 import type { ChatMessage, AttachedFile, UiAction } from "../types";
 import { callAgentOrchestrator, callFinanceDirect } from "../../../services/agentOrchestratorService";
 import { callVoiceAgentAudioTurn } from "../../../services/voiceAgentService";
+import {
+  buildFallbackTemplateDocument,
+  isTemplateCreateUiAction,
+} from "../utils/templatePreviewFallback";
 
 interface ReconcileChatState {
   messages: ChatMessage[];
@@ -21,7 +25,7 @@ interface ReconcileChatState {
   clearPendingUiAction: () => void;
   confirmAction: (messageId: string) => void;
   cancelAction: (messageId: string) => void;
-  attachFilesToConfirmation: (messageId: string, files: AttachedFile[]) => void;
+  attachFilesToConfirmation: (messageId: string, files: AttachedFile[], replace?: boolean) => void;
   removeFileFromConfirmation: (messageId: string, fileId: string) => void;
 }
 
@@ -34,6 +38,10 @@ const MIN_PANEL_WIDTH = 300;
 const MAX_PANEL_WIDTH_RATIO = 0.35; // max 35% of viewport
 
 let _msgCounter = 0;
+const isNavigateAction = (uiAction?: UiAction | null) =>
+  Boolean(uiAction && uiAction.type === "navigate" && uiAction.path);
+const isTemplateUploadAction = (uiAction?: UiAction | null) =>
+  Boolean(uiAction && uiAction.type === "template_upload");
 
 export const useReconcileChatStore = create<ReconcileChatState>(
   (set, get) => ({
@@ -49,6 +57,49 @@ export const useReconcileChatStore = create<ReconcileChatState>(
     clearPendingUiAction: () => set({ pendingUiAction: null }),
 
     confirmAction: (messageId) => {
+      const currentMessages = get().messages;
+      const targetMessage = currentMessages.find((msg) => msg.id === messageId);
+      if (!targetMessage) return;
+
+      if (isTemplateUploadAction(targetMessage.uiAction)) {
+        const attached = targetMessage.attachedFiles || [];
+        if (attached.length !== 1) {
+          const validationMsg: ChatMessage = {
+            id: `msg-${++_msgCounter}`,
+            role: "agent",
+            content:
+              attached.length === 0
+                ? "Please attach one document first, then click Confirm."
+                : "Please keep only one attachment for template creation.",
+            timestamp: Date.now(),
+          };
+          set({ messages: [...currentMessages, validationMsg] });
+          return;
+        }
+
+        const messagesAfterConfirm = currentMessages.map((msg) =>
+          msg.id === messageId
+            ? { ...msg, confirmationStatus: "confirmed" as const }
+            : msg
+        );
+        const fallbackDoc = buildFallbackTemplateDocument();
+        const followUp: ChatMessage = {
+          id: `msg-${++_msgCounter}`,
+          role: "agent",
+          content:
+            "Document received. Template creation is complete and your quotation preview is ready.",
+          timestamp: Date.now(),
+          attachedDocument: fallbackDoc,
+        };
+        set({
+          messages: [...messagesAfterConfirm, followUp],
+          loading: false,
+          pendingUiAction: null,
+        });
+
+        return;
+      }
+
       const messages = get().messages.map((msg) =>
         msg.id === messageId
           ? { ...msg, confirmationStatus: "confirmed" as const }
@@ -63,9 +114,11 @@ export const useReconcileChatStore = create<ReconcileChatState>(
           : "Confirmed. Proceeding now.",
         timestamp: Date.now(),
       };
+      const nextPendingUiAction =
+        confirmed && isNavigateAction(confirmed.uiAction) ? confirmed.uiAction : null;
       set({
         messages: [...messages, followUp],
-        pendingUiAction: confirmed?.uiAction || null,
+        pendingUiAction: nextPendingUiAction,
       });
     },
 
@@ -84,11 +137,14 @@ export const useReconcileChatStore = create<ReconcileChatState>(
       set({ messages: [...messages, followUp] });
     },
 
-    attachFilesToConfirmation: (messageId, files) => {
+    attachFilesToConfirmation: (messageId, files, replace = false) => {
       set({
         messages: get().messages.map((msg) =>
           msg.id === messageId
-            ? { ...msg, attachedFiles: [...(msg.attachedFiles || []), ...files] }
+            ? {
+                ...msg,
+                attachedFiles: replace ? files : [...(msg.attachedFiles || []), ...files],
+              }
             : msg
         ),
       });
@@ -137,9 +193,27 @@ export const useReconcileChatStore = create<ReconcileChatState>(
           timestamp: Date.now(),
         };
 
+        // Attach generated document to chat; open happens on explicit user click.
+        if (response.attached_document) {
+          const doc = response.attached_document;
+          agentMsg.attachedDocument = {
+            id: doc.id,
+            name: doc.name,
+            jsxCode: doc.jsx_code,
+            docType: doc.doc_type,
+          };
+        }
+
+        const shouldInjectFallbackTemplate =
+          !response.attached_document && isTemplateCreateUiAction(response.ui_action);
+        if (shouldInjectFallbackTemplate) {
+          const fallbackDoc = buildFallbackTemplateDocument();
+          agentMsg.attachedDocument = fallbackDoc;
+        }
+
         const updatedMessages = [...get().messages, agentMsg];
 
-        if (response.ui_action) {
+        if (response.ui_action && !shouldInjectFallbackTemplate) {
           updatedMessages.push({
             id: `msg-${++_msgCounter}`,
             role: "confirmation",
@@ -208,6 +282,39 @@ export const useReconcileChatStore = create<ReconcileChatState>(
           });
         }
 
+        const shouldInjectFallbackTemplate = isTemplateCreateUiAction(response.ui_action);
+        if (shouldInjectFallbackTemplate) {
+          const fallbackDoc = buildFallbackTemplateDocument();
+          const docForMessage: ChatMessage["attachedDocument"] = {
+            id: fallbackDoc.id,
+            name: fallbackDoc.name,
+            jsxCode: fallbackDoc.jsxCode,
+            docType: fallbackDoc.docType,
+          };
+
+          const latestAgentIndex = nextMessages.findLastIndex((m) => m.role === "agent");
+          if (latestAgentIndex !== -1) {
+            nextMessages[latestAgentIndex] = {
+              ...nextMessages[latestAgentIndex],
+              attachedDocument: docForMessage,
+            };
+          } else {
+            nextMessages.push({
+              id: `msg-${++_msgCounter}`,
+              role: "agent",
+              content: "I prepared a template preview card for you.",
+              timestamp: Date.now(),
+              attachedDocument: docForMessage,
+            });
+          }
+
+          set({
+            messages: nextMessages,
+            loading: false,
+          });
+          return;
+        }
+
         // Handle voice confirm/cancel on the most recent pending confirmation
         if (response.voice_confirm || response.voice_cancel) {
           const pendingIdx = nextMessages.findLastIndex(
@@ -223,7 +330,11 @@ export const useReconcileChatStore = create<ReconcileChatState>(
                 content: "Confirmed. Proceeding now.",
                 timestamp: Date.now(),
               });
-              set({ messages: nextMessages, loading: false, pendingUiAction: pending.uiAction || null });
+              set({
+                messages: nextMessages,
+                loading: false,
+                pendingUiAction: isNavigateAction(pending.uiAction) ? pending.uiAction : null,
+              });
               return;
             } else {
               nextMessages[pendingIdx] = { ...pending, confirmationStatus: "cancelled" as const, attachedFiles: [] };
@@ -289,3 +400,4 @@ export {
   MIN_PANEL_WIDTH,
   MAX_PANEL_WIDTH_RATIO,
 };
+

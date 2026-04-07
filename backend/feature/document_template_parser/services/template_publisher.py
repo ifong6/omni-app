@@ -29,16 +29,16 @@ class TemplatePublisher:
         job_dir.mkdir(parents=True, exist_ok=True)
 
         output_path = job_dir / "output.jsx"
-        output_path.write_text(jsx_code)
+        output_path.write_text(jsx_code, encoding="utf-8")
 
         if template_jsx:
             template_path = job_dir / "template.jsx"
-            template_path.write_text(template_jsx)
+            template_path.write_text(template_jsx, encoding="utf-8")
 
         # Save metadata alongside
         if metadata:
             meta_path = job_dir / "output_meta.json"
-            meta_path.write_text(json.dumps(metadata, indent=2, default=str))
+            meta_path.write_text(json.dumps(metadata, indent=2, default=str), encoding="utf-8")
 
         return str(output_path.absolute())
 
