@@ -58,7 +58,8 @@ class NumberingRule(BaseModel):
                 parts.append("{year}")
             elif seg.role == SegmentRole.SEQUENCE:
                 label = f"{{sequence:{seg.padding}d}}" if seg.padding else "{sequence}"
-                if seg.value:
+                # Only prepend value if it's a non-numeric literal prefix (e.g. "No")
+                if seg.value and not seg.value.strip().isdigit():
                     parts.append(seg.value + label)
                 else:
                     parts.append(label)
@@ -66,7 +67,8 @@ class NumberingRule(BaseModel):
                 parts.append("{job_ref}")
             elif seg.role == SegmentRole.REVISION:
                 label = f"{{revision:{seg.padding}d}}" if seg.padding else "{revision}"
-                if seg.value:
+                # Only prepend value if it's a non-numeric literal prefix (e.g. "R", "V")
+                if seg.value and not seg.value.strip().isdigit():
                     parts.append(seg.value + label)
                 else:
                     parts.append(label)

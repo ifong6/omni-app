@@ -849,7 +849,7 @@ export default function WorkspaceSetupPreview() {
         let numberingPattern = null;
         if (schema) {
           const entry = Object.entries(schema).find(
-            ([k, v]) => k.endsWith('_number') && typeof v.default === 'string' && v.default.includes('{')
+            ([k, v]) => (k.endsWith('_number') || k.endsWith('_no')) && typeof v.default === 'string' && v.default.includes('{')
           );
           if (entry) numberingPattern = entry[1].default;
         }
@@ -1212,15 +1212,20 @@ export default function WorkspaceSetupPreview() {
     setShowTemplateConfirmation(false);
 
     const batchId = templateConfirmationData.batch_id;
-    // Only send the template source job to the full pipeline
     const sourceIdx = templateConfirmationData.templateSourceIndex ?? 0;
-    const sourceJob = templateConfirmationData.jobs?.[sourceIdx] || templateConfirmationData.jobs?.[0] || templateConfirmationData;
+    const allJobs = templateConfirmationData.jobs || [];
 
-    const jobs = [{
-      job_id: sourceJob.job_id,
-      template_name: confirmed.templateName ?? sourceJob.suggested_template_name,
-      numbering: confirmed.numbering ?? Object.values(sourceJob.detected_numbering || {})[0],
-    }];
+    // Send all jobs to Stage 2; apply user-confirmed name/numbering to the template source
+    const jobs = allJobs.map((job, idx) => ({
+      job_id: job.job_id,
+      template_name: idx === sourceIdx
+        ? (confirmed.templateName ?? job.suggested_template_name)
+        : job.suggested_template_name,
+      numbering: idx === sourceIdx
+        ? (confirmed.numbering ?? Object.values(job.detected_numbering || {})[0])
+        : Object.values(job.detected_numbering || {})[0],
+    }));
+
     lastConfirmedRef.current = { batchId, jobs };
     await runTemplateStage2({ batchId, jobs });
   };
@@ -1491,6 +1496,11 @@ export default function WorkspaceSetupPreview() {
           patternSaved={jobConfirmationData.patternSaved || false}
           onConfirm={handleConfirmJobs}
           onCancel={handleJobConfirmationCancel}
+          onUploadMore={() => {
+            setShowJobConfirmation(false);
+            setJobConfirmationData(null);
+            setIsTemplateUploaderOpen(true);
+          }}
         />
       )}
 
@@ -1550,6 +1560,11 @@ export default function WorkspaceSetupPreview() {
             expectedDocType={currentUploadContext?.itemId}
             onConfirm={handleTemplateConfirmPattern}
             onCancel={handleTemplateConfirmationCancel}
+            onUploadMore={() => {
+              setShowTemplateConfirmation(false);
+              setTemplateConfirmationData(null);
+              setIsTemplateUploaderOpen(true);
+            }}
           />
         );
       })()}

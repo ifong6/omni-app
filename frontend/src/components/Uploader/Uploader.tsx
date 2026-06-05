@@ -156,6 +156,7 @@ export default function Uploader(props: UploaderProps) {
   const [isLoading, setIsLoading] = useState(true)
   const [creatingTemplateFor, setCreatingTemplateFor] = useState<string | null>(null)
   const [templateSourceId, setTemplateSourceId] = useState<string | null>(null)
+  const [selectedFileIds, setSelectedFileIds] = useState<Set<string>>(new Set())
   const [serviceLine, setServiceLine] = useState<'design' | 'inspection'>('design')
   const dragCounter = useRef(0)
   const dropdownRefs = useRef<Map<string, HTMLDivElement>>(new Map())
@@ -199,6 +200,12 @@ export default function Uploader(props: UploaderProps) {
 
     if (validFiles.length > 0) {
       setFiles((prev) => [...prev, ...validFiles])
+      // Auto-select newly added files
+      setSelectedFileIds((prev) => {
+        const next = new Set(prev)
+        validFiles.forEach((f) => next.add(f.id))
+        return next
+      })
     }
     
     if (invalidFiles.length > 0) {
@@ -245,16 +252,23 @@ export default function Uploader(props: UploaderProps) {
       console.error('Failed to delete file from storage:', error)
       setFiles((prev) => prev.filter((f) => f.id !== id))
     }
+    setSelectedFileIds((prev) => {
+      const next = new Set(prev)
+      next.delete(id)
+      return next
+    })
   }
 
   const clearAllFiles = async () => {
     try {
       await clearStorage()
       setFiles([])
+      setSelectedFileIds(new Set())
       setOpenDropdown(null)
     } catch (error) {
       console.error('Failed to clear files from storage:', error)
       setFiles([])
+      setSelectedFileIds(new Set())
       setOpenDropdown(null)
     }
   }
@@ -264,13 +278,20 @@ export default function Uploader(props: UploaderProps) {
   const handleAnalyzeAndCreate = async () => {
     if (!props.onPipelineStart || !templateSourceId) return
 
+    // Only include selected files (or all if single file)
+    const selectedFiles = files.length <= 1
+      ? files
+      : files.filter((f) => selectedFileIds.has(f.id))
+
+    if (selectedFiles.length === 0) return
+
     const formData = new FormData()
-    files.forEach((f) => formData.append('files[]', f.file))
+    selectedFiles.forEach((f) => formData.append('files[]', f.file))
     if (user?.id) formData.append('user_id', user.id)
     formData.append('doc_type', docType)
     formData.append('batch', 'true')
-    // Mark which file is the template source (fallback to 0 if not found)
-    const sourceIndex = Math.max(0, files.findIndex(f => f.id === templateSourceId))
+    // Mark which file is the template source among the selected files
+    const sourceIndex = Math.max(0, selectedFiles.findIndex(f => f.id === templateSourceId))
     formData.append('template_source_index', String(sourceIndex))
     props.onPipelineStart(formData)
   }
@@ -496,6 +517,8 @@ export default function Uploader(props: UploaderProps) {
         setIsLoading(true)
         const storedFiles = await loadAllFiles()
         setFiles(storedFiles)
+        // Auto-select all loaded files
+        setSelectedFileIds(new Set(storedFiles.map((f: UploadedFile) => f.id)))
       } catch (error) {
         console.error('Failed to load files from storage:', error)
       } finally {
@@ -507,17 +530,27 @@ export default function Uploader(props: UploaderProps) {
   }, [])
 
   // Auto-select first file as template source when files change
+  // If template source gets unchecked, reassign to first checked file
   useEffect(() => {
     if (mode !== 'create-template') return
     if (files.length === 0) {
       setTemplateSourceId(null)
       return
     }
-    // If current selection is still valid, keep it
-    if (templateSourceId && files.some(f => f.id === templateSourceId)) return
-    // Otherwise, select the first file
-    setTemplateSourceId(files[0].id)
-  }, [files, mode, templateSourceId])
+    // If current selection is still valid and still selected, keep it
+    if (
+      templateSourceId &&
+      files.some(f => f.id === templateSourceId) &&
+      (files.length <= 1 || selectedFileIds.has(templateSourceId))
+    ) return
+    // Reassign to first checked file (or first file if single)
+    if (files.length <= 1) {
+      setTemplateSourceId(files[0].id)
+    } else {
+      const firstSelected = files.find(f => selectedFileIds.has(f.id))
+      setTemplateSourceId(firstSelected?.id ?? files[0].id)
+    }
+  }, [files, mode, templateSourceId, selectedFileIds])
 
   useEffect(() => {
     const handleClickOutside = (event: MouseEvent) => {
@@ -794,7 +827,7 @@ export default function Uploader(props: UploaderProps) {
                 {mode === 'create-template' && files.length > 0 && props.onPipelineStart && (
                   <button
                     onClick={handleAnalyzeAndCreate}
-                    disabled={!templateSourceId || !!creatingTemplateFor}
+                    disabled={!templateSourceId || !!creatingTemplateFor || (files.length > 1 && selectedFileIds.size === 0)}
                     className="px-5 py-2.5 text-sm font-medium bg-purple-600 hover:bg-purple-700 disabled:bg-purple-400 disabled:cursor-not-allowed text-white rounded-lg transition-colors"
                   >
                     {creatingTemplateFor ? 'Processing...' : 'Analyze & Create'}
@@ -810,7 +843,7 @@ export default function Uploader(props: UploaderProps) {
             </div>
             {mode === 'create-template' && files.length > 1 && (
               <p className="text-sm text-gray-500 mb-4">
-                Select which file to use as the template layout. All files contribute to automation knowledge.
+                Check files to include in the pipeline. Mark one as "Template Source" for layout.
               </p>
             )}
             <ul className={`${mode === 'create-template' ? 'space-y-4' : 'space-y-3'}`}>
@@ -819,15 +852,24 @@ export default function Uploader(props: UploaderProps) {
                 return (
                 <li
                   key={uploadedFile.id}
-                  className={`flex items-center bg-gray-50 rounded-xl ${mode === 'create-template' ? 'gap-4 md:gap-6 p-4 md:p-5' : 'gap-3 sm:gap-4 p-3'} ${isTemplateSource ? 'ring-2 ring-purple-200 bg-purple-50/50' : ''}`}
+                  className={`flex items-center bg-gray-50 rounded-xl ${mode === 'create-template' ? 'gap-4 md:gap-6 p-4 md:p-5' : 'gap-3 sm:gap-4 p-3'} ${isTemplateSource ? 'ring-2 ring-purple-200 bg-purple-50/50' : ''} ${mode === 'create-template' && files.length > 1 && !selectedFileIds.has(uploadedFile.id) ? 'opacity-50' : ''}`}
                 >
                   {mode === 'create-template' && files.length > 1 && (
                     <input
-                      type="radio"
-                      name="template-source"
-                      checked={isTemplateSource}
-                      onChange={() => setTemplateSourceId(uploadedFile.id)}
-                      className="w-4 h-4 text-purple-600 border-gray-300 focus:ring-purple-500 cursor-pointer shrink-0"
+                      type="checkbox"
+                      checked={selectedFileIds.has(uploadedFile.id)}
+                      onChange={() => {
+                        setSelectedFileIds((prev) => {
+                          const next = new Set(prev)
+                          if (next.has(uploadedFile.id)) {
+                            next.delete(uploadedFile.id)
+                          } else {
+                            next.add(uploadedFile.id)
+                          }
+                          return next
+                        })
+                      }}
+                      className="w-4 h-4 text-purple-600 border-gray-300 rounded focus:ring-purple-500 cursor-pointer shrink-0"
                     />
                   )}
                   <div className={`${mode === 'create-template' ? 'text-3xl md:text-4xl' : 'text-2xl sm:text-3xl'}`}>{FILE_ICONS[uploadedFile.type]}</div>
@@ -836,10 +878,18 @@ export default function Uploader(props: UploaderProps) {
                       <p className={`font-medium text-gray-900 truncate ${mode === 'create-template' ? 'text-base md:text-lg' : 'text-sm sm:text-base'}`}>
                         {uploadedFile.file.name}
                       </p>
-                      {isTemplateSource && (
-                        <span className="shrink-0 px-2 py-0.5 text-xs font-medium rounded-full bg-purple-100 text-purple-700 border border-purple-200">
+                      {mode === 'create-template' && files.length > 1 && selectedFileIds.has(uploadedFile.id) && (
+                        <button
+                          type="button"
+                          onClick={() => setTemplateSourceId(uploadedFile.id)}
+                          className={`shrink-0 px-2 py-0.5 text-xs font-medium rounded-full transition-colors ${
+                            isTemplateSource
+                              ? 'bg-purple-100 text-purple-700 border border-purple-200 cursor-default'
+                              : 'text-gray-400 border border-gray-200 hover:text-purple-600 hover:bg-purple-50 hover:border-purple-200'
+                          }`}
+                        >
                           Template Source
-                        </span>
+                        </button>
                       )}
                     </div>
                     <p className={`text-gray-500 ${mode === 'create-template' ? 'text-sm md:text-base mt-0.5' : 'text-sm'}`}>

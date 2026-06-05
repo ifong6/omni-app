@@ -15,7 +15,7 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from api.utils import cleanup_file
-from shared.constants import BATCH_CACHE_DIR
+from shared.constants import BATCH_CACHE_DIR, JOB_STORAGE_DIR
 
 from .logging_context import get_batch_logger
 from .models import DocNumberSegment, ExtractedDocInfo
@@ -194,6 +194,62 @@ _DOC_TYPE_TO_FIELD_KEY = {
     "receipt": "receipt_number",
 }
 
+def _load_job_registry_context() -> str:
+    """Load known job type prefixes from job_storage/*_pattern.json files.
+
+    Returns a prompt section describing known prefixes and their patterns,
+    or an empty string if no registry data exists.
+    """
+    if not JOB_STORAGE_DIR.is_dir():
+        return ""
+
+    entries = []
+    for pattern_file in sorted(JOB_STORAGE_DIR.glob("*_pattern.json"))[:20]:
+        try:
+            data = json.loads(pattern_file.read_text(encoding="utf-8"))
+        except (json.JSONDecodeError, OSError):
+            continue
+        prefix = data.get("detected_prefix", "")
+        fmt = data.get("format_pattern", "")
+        jobs = data.get("jobs", [])
+        if not isinstance(jobs, list):
+            continue
+        # Collect example job numbers
+        examples = []
+        for job in jobs[:3]:
+            for item in job.get("job_items", [])[:2]:
+                jno = item.get("job_no", "")
+                if jno:
+                    examples.append(jno)
+        if prefix:
+            entry = f'- "{prefix}": pattern="{fmt}"'
+            if examples:
+                entry += f', examples: {", ".join(examples[:3])}'
+            entries.append(entry)
+
+    if not entries:
+        return ""
+
+    return (
+        "\n\n## Known Job Type Prefixes (from job registry)\n"
+        "The following job type prefixes have been registered. "
+        "When you see one of these in a document number, classify it as a **job_ref** segment, "
+        "NOT a prefix. Different prefixes represent different job types "
+        "(e.g. design vs inspection).\n"
+        + "\n".join(entries)
+        + "\n\nIMPORTANT:\n"
+        "- If the document number contains a prefix NOT in this list "
+        "(e.g. a new job type), still classify it as job_ref if it appears in the "
+        "position where these known prefixes appear.\n"
+        "- Document numbers like quotation/invoice numbers often EMBED a job "
+        "reference from the registry. For example, if the registry has prefix "
+        '"JCP" and the quotation number is "Q-JCP-24-03-1", then "Q" is the '
+        "document-type prefix and \"JCP\" is a job_ref segment (from registry), "
+        "NOT part of the prefix. The remaining segments (year, sequence, etc.) "
+        "follow the job registry pattern structure.\n"
+    )
+
+
 _EXTRACT_PROMPT_TEMPLATE = """Extract the document number and company name from this document text.
 
 ## Document Number
@@ -203,37 +259,45 @@ Return the label and value EXACTLY as written in the document.
 Then decompose the document number into a pattern by classifying each segment:
 
 ### Segment roles:
-- **prefix**: A fixed literal string that never changes (company code, doc type abbreviation, etc.)
-  Examples: "Q", "INV", "PO", "JCP", "ABC"
-  IMPORTANT: Multi-part prefixes like "Q-JCP" are TWO prefix segments: "Q" (separator "-") then "JCP" (separator "-")
+- **prefix**: A fixed literal string for the document type that never changes.
+  Examples: "Q" (quotation), "INV" (invoice), "PO" (purchase order)
+- **job_ref**: A job type code that identifies the category of work. Different job types have
+  different codes (e.g. one code for design jobs, another for inspection jobs). This segment
+  varies depending on the job type, NOT per individual document.
+  IMPORTANT: If a 2-5 letter alphabetic code appears after the doc type prefix, it is almost
+  always a job_ref, not a prefix.
 - **year**: A year value (2-digit like "25" for 2025, or 4-digit like "2025")
   Hint: 2-digit numbers in range 20-30 that appear after prefix segments are almost always the current year
 - **sequence**: An auto-incrementing number (order number, serial number)
   Set padding to the digit count (e.g. "043" has padding=3, "1" has padding=1)
-- **job_ref**: A project/job reference code that varies per document (contains mixed alpha+digits)
-- **revision**: A revision/version number, often preceded by "R" or "r"
+  value MUST be "" (empty) — do NOT put the example number here.
+- **revision**: A revision/version number, often preceded by "R", "r", or "V"
+  If preceded by a letter like "R", set value="R". Otherwise value="" (empty).
 - **custom**: Anything that doesn't fit above categories
 
+IMPORTANT: For year, sequence, revision, and job_ref segments, set value="" (empty string).
+The value field is ONLY for literal text in prefix/custom segments. Never put example numbers in value.
+
 ### Examples:
-- "Q-JCP-25-43-1" → segments:
-  prefix "Q" sep "-", prefix "JCP" sep "-", year (padding=2) sep "-", sequence (padding=2) sep "-", sequence (padding=1)
-  pattern: "Q-JCP-{{year}}-{{sequence:2d}}-{{sequence:1d}}"
+- "Q-ENG-25-43-1" → segments:
+  prefix "Q" sep "-", job_ref "ENG" sep "-", year (padding=2) sep "-", sequence (padding=2) sep "-", sequence (padding=1)
+  pattern: "Q-{{{{job_ref}}}}-{{{{year}}}}-{{{{sequence:2d}}}}-{{{{sequence:1d}}}}"
 
 - "INV-2025-0042" → segments:
   prefix "INV" sep "-", year (padding=4) sep "-", sequence (padding=4)
-  pattern: "INV-{{year}}-{{sequence:4d}}"
+  pattern: "INV-{{{{year}}}}-{{{{sequence:4d}}}}"
 
 - "PO/25/001-R02" → segments:
   prefix "PO" sep "/", year (padding=2) sep "/", sequence (padding=3) sep "-", revision "R" (padding=2)
-  pattern: "PO/{{year}}/{{sequence:3d}}-R{{revision:2d}}"
-
+  pattern: "PO/{{{{year}}}}/{{{{sequence:3d}}}}-R{{{{revision:2d}}}}"
+{job_registry_context}
 ## Company Name
 Find the issuing company (usually at the top, near the logo area).
 
 ## Explanation
 In the `explanation` field, write 2-3 sentences explaining your understanding of each \
 segment's role in the document number. End by asking the user if this breakdown is correct.
-
+{file_count_hint}
 Document text:
 {markdown_text}"""
 
@@ -244,12 +308,12 @@ Filename: {filename}
 
 ## Document Number
 The document number may appear in:
-1. The **filename** itself (e.g., "INV-JCP-25-01" from "浚珀-INV-JCP-25-01.xlsx")
+1. The **filename** itself (e.g., "INV-ENG-25-01" from "CompanyName-INV-ENG-25-01.xlsx")
 2. A table **column header** (e.g., "Invoice No.", "發票號碼")
 3. A **cell value** in the first few data rows
 4. Common labels: Quotation No., Invoice No., P.O. No., Receipt No., Ref No., or similar
 
-IMPORTANT: If the filename contains a recognizable document number pattern (like "INV-JCP-25-01"), \
+IMPORTANT: If the filename contains a recognizable document number pattern, \
 use it as the document number value. The filename is often the most reliable source for xlsx files.
 
 Return the label and value EXACTLY as found.
@@ -257,35 +321,43 @@ Return the label and value EXACTLY as found.
 Then decompose the document number into a pattern by classifying each segment:
 
 ### Segment roles:
-- **prefix**: A fixed literal string that never changes (company code, doc type abbreviation, etc.)
-  Examples: "Q", "INV", "PO", "JCP", "ABC"
-  IMPORTANT: Multi-part prefixes like "Q-JCP" are TWO prefix segments: "Q" (separator "-") then "JCP" (separator "-")
+- **prefix**: A fixed literal string for the document type that never changes.
+  Examples: "Q" (quotation), "INV" (invoice), "PO" (purchase order)
+- **job_ref**: A job type code that identifies the category of work. Different job types have
+  different codes (e.g. one code for design jobs, another for inspection jobs). This segment
+  varies depending on the job type, NOT per individual document.
+  IMPORTANT: If a 2-5 letter alphabetic code appears after the doc type prefix, it is almost
+  always a job_ref, not a prefix.
 - **year**: A year value (2-digit like "25" for 2025, or 4-digit like "2025")
   Hint: 2-digit numbers in range 20-30 that appear after prefix segments are almost always the current year
 - **sequence**: An auto-incrementing number (order number, serial number)
   Set padding to the digit count (e.g. "043" has padding=3, "1" has padding=1)
-- **job_ref**: A project/job reference code that varies per document (contains mixed alpha+digits)
-- **revision**: A revision/version number, often preceded by "R" or "r"
+  value MUST be "" (empty) — do NOT put the example number here.
+- **revision**: A revision/version number, often preceded by "R", "r", or "V"
+  If preceded by a letter like "R", set value="R". Otherwise value="" (empty).
 - **custom**: Anything that doesn't fit above categories
 
+IMPORTANT: For year, sequence, revision, and job_ref segments, set value="" (empty string).
+The value field is ONLY for literal text in prefix/custom segments. Never put example numbers in value.
+
 ### Examples:
-- "INV-JCP-25-01" → segments:
-  prefix "INV" sep "-", prefix "JCP" sep "-", year (padding=2) sep "-", sequence (padding=2)
-  pattern: "INV-JCP-{{year}}-{{sequence:2d}}"
+- "INV-ENG-25-01" → segments:
+  prefix "INV" sep "-", job_ref "ENG" sep "-", year (padding=2) sep "-", sequence (padding=2)
+  pattern: "INV-{{{{job_ref}}}}-{{{{year}}}}-{{{{sequence:2d}}}}"
 
-- "Q-JCP-25-43-1" → segments:
-  prefix "Q" sep "-", prefix "JCP" sep "-", year (padding=2) sep "-", sequence (padding=2) sep "-", sequence (padding=1)
-  pattern: "Q-JCP-{{year}}-{{sequence:2d}}-{{sequence:1d}}"
-
+- "Q-ENG-25-43-1" → segments:
+  prefix "Q" sep "-", job_ref "ENG" sep "-", year (padding=2) sep "-", sequence (padding=2) sep "-", sequence (padding=1)
+  pattern: "Q-{{{{job_ref}}}}-{{{{year}}}}-{{{{sequence:2d}}}}-{{{{sequence:1d}}}}"
+{job_registry_context}
 ## Company Name
 Look for the company/business name in:
-- The filename (e.g., Chinese characters "浚珀" before the document number)
+- The filename (e.g., Chinese characters before the document number)
 - Column headers or first rows of the spreadsheet data
 
 ## Explanation
 In the `explanation` field, write 2-3 sentences explaining your understanding of each \
 segment's role in the document number. End by asking the user if this breakdown is correct.
-
+{file_count_hint}
 Spreadsheet content:
 {markdown_text}"""
 
@@ -325,6 +397,7 @@ def detect_single_file(
     temp_path: Path,
     filename: str,
     user_id: str,
+    total_files: int = 1,
 ) -> Dict[str, Any]:
     """
     Run Stage 1 detection on a single file (PDF or XLSX):
@@ -335,10 +408,14 @@ def detect_single_file(
     5. Suggest template name
     6. Cache job state for Stage 2
 
+    Args:
+        total_files: Number of files in the batch. When 1, the LLM explanation
+            suggests uploading more files for better pattern understanding.
+
     Returns dict with job_id, detected_doc_type, numbering, suggested_name.
     Raises on failure.
     """
-    from feature.document_template_parser.services.llama_pdf_parser import LlamaPDFParser
+    from feature.document_template_parser.graph.nodes.classifier import classify_doc_type
     from feature.template_engine.transform.numbering_detector import (
         NumberingRule, NumberSegment, SegmentRole,
     )
@@ -349,11 +426,11 @@ def detect_single_file(
     if not raw_markdown.strip():
         raise ValueError(f"Failed to extract content from {filename}")
 
-    parser = LlamaPDFParser()
-
-    # Layer 1: For xlsx files, scan full content (small files); PDFs use default 600 chars
+    # Layer 1: Content-based classification via the canonical classifier
+    # (single source of truth, shared with the pipeline). For xlsx files we
+    # scan full content (small files); PDFs use the default scan window.
     is_xlsx = temp_path.suffix.lower() == ".xlsx"
-    detected_doc_type = parser._classify_doc_type(
+    detected_doc_type = classify_doc_type(
         raw_markdown,
         scan_chars=len(raw_markdown) if is_xlsx else None,
     )
@@ -379,14 +456,28 @@ def detect_single_file(
         )
 
     # Extract doc number + company name via LLM
+    job_registry_context = _load_job_registry_context()
+    file_count_hint = ""
+    if total_files == 1:
+        file_count_hint = (
+            "\nIMPORTANT: Only one file was uploaded. In your explanation, "
+            "suggest that uploading additional files of the same document type "
+            "(e.g. from different job types or time periods) would help the system "
+            "better understand the numbering pattern and distinguish which segments "
+            "are fixed vs variable."
+        )
     if is_xlsx:
         extract_prompt = _EXTRACT_PROMPT_XLSX.format(
             filename=filename,
             markdown_text=raw_markdown[:3000],
+            job_registry_context=job_registry_context,
+            file_count_hint=file_count_hint,
         )
     else:
         extract_prompt = _EXTRACT_PROMPT_TEMPLATE.format(
             markdown_text=raw_markdown[:1500],
+            job_registry_context=job_registry_context,
+            file_count_hint=file_count_hint,
         )
 
     extracted_info = invoke_llm(
@@ -426,8 +517,9 @@ def detect_single_file(
             example_value=extracted_info.doc_number_value,
             doc_number_type=field_key,
             enable_revision=has_revision,
-            format_pattern=extracted_info.format_pattern,
         )
+        # Compute format_pattern from segments, not from LLM output
+        rule.format_pattern = rule.to_format_string()
         numbering_rules[field_key] = rule
 
     # Auto-generate a personalized template name

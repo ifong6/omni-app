@@ -16,7 +16,8 @@ class DocNumberSegment(BaseModel):
     value: str = Field(
         default="",
         description="The literal value for prefix/custom segments (e.g. 'Q', 'INV'). "
-                    "Empty for dynamic segments.",
+                    "MUST be empty string for dynamic segments (year, sequence, revision, job_ref). "
+                    "Do NOT put the example numeric value here.",
     )
     padding: int = Field(
         default=0,

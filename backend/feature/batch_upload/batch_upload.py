@@ -64,7 +64,7 @@ def detect_files(
             ) -> Dict[str, Any]:
                 file_index_var.set(i)
                 filename_var.set(fn)
-                return detect_single_file(tp, fn, user_id)
+                return detect_single_file(tp, fn, user_id, total_files=len(file_temps))
 
             future = pool.submit(ctx.run, _detect)
             future_to_file[future] = (temp_path, filename, idx)
@@ -139,7 +139,14 @@ def complete_batch(
         source_path = Path(source_path_raw) if isinstance(source_path_raw, str) else source_path_raw
         source_type = job.get("source_type", "pdf")
         doc_type = job.get("doc_type", DEFAULT_DOC_TYPE)
-        override_rules = confirmed_numbering or job.get("detected_numbering")
+        if confirmed_numbering:
+            # Frontend sends a bare rule object; wrap it in a field-keyed dict
+            # so downstream pipeline functions can iterate by field name.
+            from feature.batch_upload.detection import _DOC_TYPE_TO_FIELD_KEY
+            field_key = _DOC_TYPE_TO_FIELD_KEY.get(doc_type, "reference_number")
+            override_rules = {field_key: confirmed_numbering}
+        else:
+            override_rules = job.get("detected_numbering")
 
         logger.info(
             "Launching pipeline: job_id=%s, template=%s, doc_type=%s, source_type=%s",
@@ -155,6 +162,7 @@ def complete_batch(
             override_numbering_rules=override_rules,
             skip_aggregation=is_batch,
             source_type=source_type,
+            job_id=job_id,
         )
 
         pipeline_job_id = payload.get("job_id", job_id)

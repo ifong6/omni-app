@@ -230,15 +230,20 @@ const Library = () => {
     setShowConfirmation(false)
 
     const batchId = confirmationData.batch_id
-    // Only send the template source job to the full pipeline
     const sourceIdx = confirmationData.templateSourceIndex ?? 0
-    const sourceJob = confirmationData.jobs?.[sourceIdx] || confirmationData.jobs?.[0] || confirmationData
+    const allJobs = confirmationData.jobs || []
 
-    const jobs = [{
-      job_id: sourceJob.job_id,
-      template_name: confirmed.templateName ?? sourceJob.suggested_template_name,
-      numbering: confirmed.numbering ?? Object.values(sourceJob.detected_numbering || {})[0],
-    }]
+    // Send all jobs to Stage 2; apply user-confirmed name/numbering to the template source
+    const jobs = allJobs.map((job, idx) => ({
+      job_id: job.job_id,
+      template_name: idx === sourceIdx
+        ? (confirmed.templateName ?? job.suggested_template_name)
+        : job.suggested_template_name,
+      numbering: idx === sourceIdx
+        ? (confirmed.numbering ?? Object.values(job.detected_numbering || {})[0])
+        : Object.values(job.detected_numbering || {})[0],
+    }))
+
     lastConfirmedRef.current = { batchId, jobs }
     await runStage2({ batchId, jobs })
   }
@@ -299,12 +304,14 @@ const Library = () => {
 
       if (response.ok) {
         loadTemplates()
-      } else {
-        const error = await response.json().catch(() => ({}))
-        console.error('Failed to remove template:', error)
+        return true
       }
+      const error = await response.json().catch(() => ({}))
+      console.error('Failed to remove template:', error)
+      return false
     } catch (error) {
       console.error('Failed to remove template:', error)
+      return false
     }
   }
 
@@ -331,7 +338,7 @@ const Library = () => {
         const res = await fetch(url, { signal: controller.signal })
         if (res.ok) {
           const data = await res.json()
-          setPreviewTemplateData({ ...tpl, jsx_code: data.jsx, schema: data.schema, layout_adjustments: data.layout_adjustments })
+          setPreviewTemplateData({ ...tpl, jsx_code: data.jsx, layout_html: data.layout_html, schema: data.schema, layout_adjustments: data.layout_adjustments })
         } else {
           setPreviewTemplateData(tpl || null)
         }
@@ -356,8 +363,9 @@ const Library = () => {
   }
 
   const handleRemoveConfirm = async () => {
-    if (removeConfirm.templateId) {
-      await handleRemoveTemplate(removeConfirm.templateId)
+    if (!removeConfirm.templateId) return
+    const removed = await handleRemoveTemplate(removeConfirm.templateId)
+    if (removed) {
       setRemoveConfirm({ open: false, templateId: null, templateName: '' })
     }
   }
@@ -685,7 +693,7 @@ const Library = () => {
                             className="w-full border-0"
                             style={{ minHeight: '800px', height: 'auto', display: 'block' }}
                             title="Template Preview"
-                            sandbox="allow-same-origin"
+                            sandbox="allow-same-origin allow-scripts"
                           />
                         </div>
                       </div>
@@ -961,8 +969,14 @@ const Library = () => {
             suggestedName={sourceJob?.suggested_template_name}
             detectedDocType={sourceJob?.detected_doc_type}
             expectedDocType={activeTemplate}
+            totalFiles={confirmationData.jobs?.length || 1}
             onConfirm={handleConfirmPattern}
             onCancel={handleConfirmationCancel}
+            onUploadMore={() => {
+              setShowConfirmation(false)
+              setConfirmationData(null)
+              setIsUploaderOpen(true)
+            }}
           />
         )
       })()}
