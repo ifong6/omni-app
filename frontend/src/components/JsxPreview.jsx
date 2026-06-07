@@ -63,13 +63,15 @@ function buildPreviewHtml(jsxCode, interactive = false, fitToHeight = false, sch
   if (!compiled) return null
 
   const placeholderProps = buildPlaceholderProps(jsxCode)
-  if (interactive) placeholderProps.interactive = true
 
   // Merge schema defaults — apply real values from the schema over the
   // generic {{placeholder}} markers from buildPlaceholderProps.
   if (schemaDefaults && typeof schemaDefaults === 'object') {
     for (const [key, val] of Object.entries(schemaDefaults)) {
       if (val === undefined || val === null) continue
+      // Never let schema defaults override the interactive flag — it's
+      // controlled exclusively by the parent component's prop.
+      if (key === 'interactive') continue
       // Always apply non-string types (arrays, objects, booleans)
       if (typeof val !== 'string') { placeholderProps[key] = val; continue }
       // For strings: apply if not a {{placeholder}} marker (real values like
@@ -77,6 +79,9 @@ function buildPreviewHtml(jsxCode, interactive = false, fitToHeight = false, sch
       if (!val.startsWith('{{')) placeholderProps[key] = val
     }
   }
+
+  // Set interactive AFTER schema merge so it can never be overridden
+  if (interactive) placeholderProps.interactive = true
 
   return `<!DOCTYPE html>
 <html lang="en">
@@ -338,6 +343,16 @@ function buildPreviewHtml(jsxCode, interactive = false, fitToHeight = false, sch
             backgroundColor: "rgba(255,255,255,0)"
           });
 
+          // Fix: signature_pad v4.1.7 mouseup handler checks event.buttons === 1
+          // which is always false during mouseup (buttons is 0 after release).
+          // On macOS Safari/trackpad the library detects "iOS" and falls back to
+          // mouse events, so strokes never end.  Patch with a working handler.
+          var patchedMouseUp = function(e) {
+            if (pad._drawingStroke) { pad._strokeEnd(e); }
+          };
+          canvas.ownerDocument.addEventListener("mouseup", patchedMouseUp);
+          pad.__patchedMouseUp = patchedMouseUp;
+
           pad.addEventListener("endStroke", function() {
             if (pad.isEmpty()) return;
             setProps(function(prev) {
@@ -356,14 +371,23 @@ function buildPreviewHtml(jsxCode, interactive = false, fitToHeight = false, sch
           }
         };
 
-        resizeCanvas();
+        // Delay initialization slightly to ensure canvas has layout dimensions
+        // (useEffect runs before browser paint in some cases)
+        var initTimer = setTimeout(resizeCanvas, 50);
         window.addEventListener("resize", resizeCanvas);
 
         return function() {
+          clearTimeout(initTimer);
           window.removeEventListener("resize", resizeCanvas);
-          if (padRef.current) { padRef.current.off(); padRef.current = null; }
+          if (padRef.current) {
+            if (padRef.current.__patchedMouseUp) {
+              canvas.ownerDocument.removeEventListener("mouseup", padRef.current.__patchedMouseUp);
+            }
+            padRef.current.off();
+            padRef.current = null;
+          }
         };
-      }, [fieldKey, height, props.interactive, savedValue, setProps]);
+      }, [fieldKey, height, props.interactive]);
 
       var clearSignature = function() {
         if (padRef.current) { padRef.current.clear(); }
