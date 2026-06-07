@@ -7,6 +7,7 @@ import {
   HiRefresh,
   HiChevronDown,
   HiChevronUp,
+  HiUpload,
 } from 'react-icons/hi'
 import { FLASK_API_BASE_URL } from '../utils/flaskApiBase'
 
@@ -32,10 +33,13 @@ export default function NumberingConfirmationModal({
   expectedDocType,
   // Batch mode:
   batchJobs,  // Array of { job_id, detected_doc_type, detected_numbering, suggested_template_name }
+  // File count:
+  totalFiles = 1,
   // Common:
   patternSaved = false,
   onConfirm,
   onCancel,
+  onUploadMore,
 }) {
   const isBatchMode = Array.isArray(batchJobs) && batchJobs.length > 0
   const [templateName, setTemplateName] = useState(suggestedName || '')
@@ -177,9 +181,9 @@ export default function NumberingConfirmationModal({
       <div className="absolute inset-0 bg-black/50 backdrop-blur-sm" onClick={onCancel} />
 
       {/* Modal */}
-      <div className="relative bg-white rounded-2xl shadow-2xl max-w-lg w-full mx-4 p-6 max-h-[90vh] overflow-y-auto">
-        {/* Header */}
-        <div className="flex items-start justify-between mb-4">
+      <div className="relative bg-white rounded-2xl shadow-2xl max-w-lg w-full mx-4 max-h-[90vh] flex flex-col">
+        {/* Header (sticky top) */}
+        <div className="flex items-start justify-between p-6 pb-4 shrink-0">
           <div className="flex items-center gap-2">
             <HiCheckCircle className="text-green-500 text-2xl flex-shrink-0" />
             <h2 className="text-xl font-semibold text-gray-900">
@@ -195,6 +199,8 @@ export default function NumberingConfirmationModal({
           </button>
         </div>
 
+        {/* Scrollable content */}
+        <div className="flex-1 overflow-y-auto px-6">
         {/* Info Banner */}
         <div className="bg-blue-50 border border-blue-200 rounded-lg p-3 mb-6 flex gap-2">
           <HiInformationCircle className="text-blue-500 text-lg flex-shrink-0 mt-0.5" />
@@ -371,6 +377,17 @@ export default function NumberingConfirmationModal({
                     <p className="text-sm text-indigo-900">{explanation}</p>
                   </div>
                 </div>
+                {onUploadMore && (
+                  <div className="flex justify-end mt-2">
+                    <button
+                      onClick={onUploadMore}
+                      className="text-xs font-medium text-indigo-600 hover:text-indigo-800 hover:bg-indigo-100 px-2.5 py-1 rounded-md transition-colors flex items-center gap-1"
+                    >
+                      <HiUpload className="text-sm" />
+                      Upload More Files
+                    </button>
+                  </div>
+                )}
               </div>
             )}
 
@@ -498,8 +515,9 @@ export default function NumberingConfirmationModal({
           </div>
         )}
 
-        {/* Actions */}
-        <div className="flex gap-3">
+        </div>
+        {/* Actions (sticky bottom) */}
+        <div className="flex gap-3 p-6 pt-4 shrink-0 border-t border-gray-100">
           {patternSaved && mode === 'job' ? (
             <button
               onClick={onCancel}
@@ -532,19 +550,19 @@ export default function NumberingConfirmationModal({
 
         {/* Footer Message */}
         {patternSaved && mode === 'job' ? (
-          <p className="text-center text-xs text-emerald-600 mt-4">
+          <p className="text-center text-xs text-emerald-600 mt-3 px-6 pb-2">
             Pattern registered successfully
           </p>
         ) : isBatchMode ? (
-          <p className="text-center text-xs text-gray-400 mt-4">
+          <p className="text-center text-xs text-gray-400 mt-3 px-6 pb-2">
             {batchJobs.length} templates will be processed in parallel
           </p>
         ) : mode === 'template' ? (
-          <p className="text-center text-xs text-gray-400 mt-4">
+          <p className="text-center text-xs text-gray-400 mt-3 px-6 pb-2">
             Template generation will take approximately 7-8 minutes
           </p>
         ) : (
-          <p className="text-center text-xs text-gray-600 mt-4">
+          <p className="text-center text-xs text-gray-600 mt-3 px-6 pb-2">
             Review the jobs above and click confirm to register them
           </p>
         )}

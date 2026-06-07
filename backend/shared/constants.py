@@ -52,7 +52,7 @@ TOKEN_ESTIMATE_DIVISOR: int = 4          # 1 token ≈ 4 chars
 TOKEN_LIMIT_THRESHOLD: int = int(os.getenv("TOKEN_LIMIT_THRESHOLD", "50000"))
 
 # Classifier / extraction tuning
-DOC_TYPE_SCAN_CHARS: int = 600           # how far into markdown to scan for doc-type keywords
+DOC_TYPE_SCAN_CHARS: int = 3000          # how far into markdown to scan for doc-type keywords
 LOGO_CLASSIFY_MAX_TOKENS: int = 50
 API_TIMEOUT_SECONDS: int = 30
 
@@ -78,9 +78,10 @@ USER_AGENT: str = "omnigence-template-engine/1.0"
 
 from pathlib import Path as _Path
 
-TEMPLATE_STORAGE_DIR: _Path = _Path(__file__).resolve().parent.parent.parent / "template_storage"
-JOB_STORAGE_DIR: _Path = _Path(__file__).resolve().parent.parent.parent / "job_storage"
+TEMPLATE_STORAGE_DIR: _Path = _Path(__file__).resolve().parent.parent.parent / "data_local_storage" / "template_storage"
+JOB_STORAGE_DIR: _Path = _Path(__file__).resolve().parent.parent.parent / "data_local_storage" / "job_storage"
 BATCH_CACHE_DIR: _Path = JOB_STORAGE_DIR / ".batch_cache"
+BATCH_RECORDS_DIR: _Path = JOB_STORAGE_DIR / ".batch_records"
 LEARNED_PROFILE_FILENAME: str = "_learned.json"
 
 # Props controlled by the frontend — never filled by the backend pipeline

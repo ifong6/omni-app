@@ -1,6 +1,8 @@
-import { Bot, User } from "lucide-react";
+import { Bot, User, Check, AlertCircle } from "lucide-react";
 import type { ChatMessage } from "../../types";
 import { ConfirmationBubble } from "./ConfirmationBubble";
+import { NumberingConfirmationBubble } from "./NumberingConfirmationBubble";
+import { TemplatePipelineProgressBubble } from "./TemplatePipelineProgressBubble";
 import { DocumentCard } from "./DocumentCard";
 
 interface ChatMessageBubbleProps {
@@ -10,6 +12,12 @@ interface ChatMessageBubbleProps {
 export function ChatMessageBubble({ message }: ChatMessageBubbleProps) {
   if (message.role === "confirmation") {
     return <ConfirmationBubble message={message} />;
+  }
+  if (message.role === "numbering_confirm") {
+    return <NumberingConfirmationBubble message={message} />;
+  }
+  if (message.role === "pipeline_progress") {
+    return <TemplatePipelineProgressBubble message={message} />;
   }
 
   const isUser = message.role === "user";
@@ -33,6 +41,19 @@ export function ChatMessageBubble({ message }: ChatMessageBubbleProps) {
             : "bg-gray-100 text-gray-800"
         }`}
       >
+        {message.pipelineStatus && (
+          <div className="flex items-center gap-1.5 mb-1">
+            {message.pipelineStatus === "running" && (
+              <span className="inline-block h-2 w-2 rounded-full bg-purple-500 animate-pulse" />
+            )}
+            {message.pipelineStatus === "completed" && (
+              <Check className="h-3.5 w-3.5 text-green-500" />
+            )}
+            {message.pipelineStatus === "failed" && (
+              <AlertCircle className="h-3.5 w-3.5 text-red-500" />
+            )}
+          </div>
+        )}
         {message.content.split("\n").map((line, i) => (
           <p key={i} className={i > 0 ? "mt-1" : ""}>
             {line}

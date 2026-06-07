@@ -8,8 +8,6 @@ from feature.template_engine.models.template_models import FormField
 from shared.constants import (
     VALID_DOC_TYPES,
     DEFAULT_DOC_TYPE,
-    DOC_TYPE_PRIORITY,
-    DOC_TYPE_SCAN_CHARS,
     LOGO_CLASSIFY_MAX_TOKENS,
     LOGO_CLASSIFY_MODEL,
     OPENROUTER_API_URL,
@@ -278,56 +276,24 @@ class LlamaPDFParser(IPDFParser):
 
         return "\n".join(out)
 
-    # ------------------------------------------------------------------
-    # Document type classifier: scans the first ~500 chars of the
-    # markdown (where the title / heading lives) for known keywords.
-    # Falls back to "quotation" when nothing matches.
-    # ------------------------------------------------------------------
-    _DOC_TYPE_PATTERNS: Dict[str, List[re.Pattern]] = {
-        "invoice": [
-            re.compile(r"\b(tax\s+)?invoice\b", re.IGNORECASE),
-            re.compile(r"ç™¼ç¥¨|å‘ç¥¨", re.IGNORECASE),
-        ],
-        "purchase": [
-            re.compile(r"\bpurchase\s+order\b", re.IGNORECASE),
-            re.compile(r"\bP\.?O\.?\b"),                         # PO / P.O.
-            re.compile(r"é‡‡è´­è®¢å•|æŽ¡è³¼è¨‚å–®|é‡‡è´­å•|è¨‚è³¼å–®"),
-        ],
-        "receipt": [
-            re.compile(r"\breceipt\b", re.IGNORECASE),
-            re.compile(r"\b(official\s+)?receipt\b", re.IGNORECASE),
-            re.compile(r"æ”¶æ®|æ”¶æ“š"),
-        ],
-        "quotation": [
-            re.compile(r"\bquot(ation|e)\b", re.IGNORECASE),
-            re.compile(r"å ±åƒ¹å–®|å ±åƒ¹|æŠ¥ä»·å•|æŠ¥ä»·"),
-        ],
-    }
-
     def _classify_doc_type(self, md_text: str, scan_chars: Optional[int] = None) -> str:
-        """
-        Determine the document type by scanning the first portion of the
-        extracted markdown for known title keywords.
+        """Classify the document type from extracted markdown.
 
-        Checks invoice / purchase / receipt first because they are
-        more specific; quotation is checked last as the broadest match.
-        Falls back to DEFAULT_DOC_TYPE if nothing matches.
+        Thin wrapper that delegates to the canonical ``classify_doc_type``
+        (graph.nodes.classifier) so there is a single source of truth for
+        doc-type keyword patterns across detection and the pipeline.
 
         Args:
             scan_chars: Override how many chars to scan. When None, uses
-                        DOC_TYPE_SCAN_CHARS (600). Pass len(md_text) to
-                        scan the full content (useful for small XLSX files).
+                        DOC_TYPE_SCAN_CHARS. Pass len(md_text) to scan the
+                        full content (useful for small XLSX files).
         """
-        limit = scan_chars if scan_chars is not None else DOC_TYPE_SCAN_CHARS
-        head = md_text[:limit]
+        from feature.document_template_parser.graph.nodes.classifier import (
+            classify_doc_type,
+        )
 
-        for doc_type in DOC_TYPE_PRIORITY:
-            for pattern in self._DOC_TYPE_PATTERNS[doc_type]:
-                if pattern.search(head):
-                    return doc_type
+        return classify_doc_type(md_text, scan_chars=scan_chars)
 
-        logger.info(f"No document-type keyword found in heading area â€” defaulting to {DEFAULT_DOC_TYPE}.")
-        return DEFAULT_DOC_TYPE
 
     def _coerce_result_to_markdown(self, result: Any) -> str:
         """Fixes TypeError and captures missing header/body/footer segments."""

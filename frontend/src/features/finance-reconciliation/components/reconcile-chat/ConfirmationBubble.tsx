@@ -2,6 +2,7 @@ import { useRef } from "react";
 import { Bot, Paperclip, X, Check } from "lucide-react";
 import type { ChatMessage, AttachedFile } from "../../types/reconcile-chat";
 import { useReconcileChatStore } from "../../state/reconcileChatSlice";
+import { useAuth } from "../../../../auth/AuthContext";
 
 interface ConfirmationBubbleProps {
   message: ChatMessage;
@@ -10,6 +11,7 @@ interface ConfirmationBubbleProps {
 export function ConfirmationBubble({ message }: ConfirmationBubbleProps) {
   const { confirmAction, cancelAction, attachFilesToConfirmation, removeFileFromConfirmation } =
     useReconcileChatStore();
+  const { user } = useAuth();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const isPending = message.confirmationStatus === "pending";
   const isConfirmed = message.confirmationStatus === "confirmed";
@@ -18,7 +20,7 @@ export function ConfirmationBubble({ message }: ConfirmationBubbleProps) {
   const hasAttachedFile = Boolean(message.attachedFiles && message.attachedFiles.length > 0);
 
   const handleConfirm = () => {
-    confirmAction(message.id);
+    confirmAction(message.id, user?.id);
   };
 
   const handleCancel = () => {
@@ -104,20 +106,28 @@ export function ConfirmationBubble({ message }: ConfirmationBubbleProps) {
               <div className="ml-auto flex gap-2">
                 <button
                   onClick={handleCancel}
-                  className="px-3 py-1.5 border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 text-xs font-medium transition-colors"
+                  className={`border border-gray-300 text-gray-700 rounded-lg hover:bg-gray-50 font-medium transition-colors ${
+                    isTemplateUploadAction
+                      ? "px-4 py-2 text-sm"
+                      : "px-3 py-1.5 text-xs"
+                  }`}
                 >
                   Cancel
                 </button>
                 <button
                   onClick={handleConfirm}
                   disabled={isTemplateUploadAction && !hasAttachedFile}
-                  className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors ${
+                  className={`rounded-lg font-medium transition-colors ${
+                    isTemplateUploadAction
+                      ? "px-4 py-2 text-sm font-semibold"
+                      : "px-3 py-1.5 text-xs"
+                  } ${
                     isTemplateUploadAction && !hasAttachedFile
                       ? "bg-gray-200 text-gray-400 cursor-not-allowed"
                       : "bg-purple-600 text-white hover:bg-purple-700"
                   }`}
                 >
-                  Confirm
+                  {isTemplateUploadAction ? "Analyze & Create" : "Confirm"}
                 </button>
               </div>
             </div>

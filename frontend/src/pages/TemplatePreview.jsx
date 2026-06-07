@@ -11,6 +11,7 @@ function extractDefaults(schema) {
   if (!props || typeof props !== 'object') return null
   const defaults = {}
   for (const [key, def] of Object.entries(props)) {
+    if (def && def['x-static']) continue
     if (def && def.default !== undefined) defaults[key] = def.default
   }
   return Object.keys(defaults).length > 0 ? defaults : null
@@ -28,9 +29,11 @@ export default function TemplatePreview() {
 
   const {
     jsxCode,
+    layoutHtml,
     layoutAdjustments,
     setTemplate,
     setJsxCode,
+    setLayoutHtml,
     setLayoutAdjustment,
     resetLayoutAdjustments,
   } = useActiveTemplateStore()
@@ -76,6 +79,7 @@ export default function TemplatePreview() {
           setTemplate({ id: templateId, name: templateId, doc_type: docType })
         }
         setJsxCode(data.jsx)
+        setLayoutHtml(data.layout_html || null)
         setSchema(data.schema || null)
         resetLayoutAdjustments()
         if (isSavedTemplate) {
@@ -427,9 +431,23 @@ export default function TemplatePreview() {
                 onLayoutAdjust={isSavedTemplate ? handleLayoutAdjust : undefined}
                 onLayoutReset={isSavedTemplate ? resetLayoutAdjustments : undefined}
               />
+            ) : layoutHtml ? (
+              <div className="w-full h-full p-6 sm:p-8 overflow-auto bg-gray-50">
+                <div className="bg-white shadow-xl rounded-lg border-2 border-gray-200 overflow-hidden max-w-4xl mx-auto">
+                  <div className="p-6 sm:p-8 md:p-12 bg-white">
+                  <iframe
+                    srcDoc={layoutHtml}
+                    className="w-full border-0"
+                    style={{ minHeight: '800px', height: 'auto', display: 'block' }}
+                    title="Template Preview"
+                    sandbox="allow-same-origin allow-scripts"
+                  />
+                  </div>
+                </div>
+              </div>
             ) : (
               <div className="flex items-center justify-center h-full text-gray-400 text-sm">
-                No JSX available
+                No preview available
               </div>
             )}
           </div>

@@ -8,6 +8,7 @@ export default function TemplatePreviewPanel() {
   const {
     template,
     jsxCode,
+    layoutHtml,
     panelWidth,
     setPanelWidth,
     closePanel,
@@ -25,6 +26,8 @@ export default function TemplatePreviewPanel() {
   // Determine which JSX to render based on active source
   const activeChatDoc = chatDocuments.find((d) => d.id === activeChatDocId)
   const activeJsxCode = activeSource === 'chat' ? activeChatDoc?.jsxCode : jsxCode
+  const activeLayoutHtml = activeSource === 'chat' ? null : layoutHtml
+  
   const activeDocType = activeSource === 'chat' ? activeChatDoc?.docType : template?.doc_type
   const activeTitle = activeSource === 'chat'
     ? activeChatDoc?.name || 'Document Preview'
@@ -257,6 +260,20 @@ export default function TemplatePreviewPanel() {
             onLayoutAdjust={activeSource === 'library' ? handleLayoutAdjust : undefined}
             onLayoutReset={activeSource === 'library' ? resetLayoutAdjustments : undefined}
           />
+        ) : activeLayoutHtml ? (
+          <div className="w-full h-full p-6 bg-gray-50 overflow-auto">
+            <div className="bg-white shadow-xl rounded-lg border-2 border-gray-200 overflow-hidden max-w-4xl mx-auto">
+              <div className="p-6 sm:p-8 md:p-12 bg-white">
+                <iframe
+                  srcDoc={activeLayoutHtml}
+                  className="w-full border-0"
+                  style={{ minHeight: '800px', height: 'auto', display: 'block' }}
+                  title="Template Preview"
+                  sandbox="allow-same-origin allow-scripts"
+                />
+              </div>
+            </div>
+          </div>
         ) : (
           <div className="flex flex-col items-center justify-center h-full text-center px-6">
             <div className="w-16 h-16 rounded-2xl bg-gray-100 flex items-center justify-center mb-4">

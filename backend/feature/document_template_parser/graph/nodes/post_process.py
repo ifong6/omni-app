@@ -230,6 +230,72 @@ def _ensure_footer_spacing(jsx: str) -> str:
     return jsx
 
 
+def _auto_size_textareas(jsx: str, props_schema: Optional[Dict[str, Any]] = None) -> str:
+    """Auto-size textarea min-height based on the number of lines in default content.
+
+    LLM often generates ``min-h-[60px]`` (~3 lines) which clips longer content
+    like remarks or terms.  Compute a better height from the schema default
+    value's line count: ``line_count * 20px + 16px`` (padding).
+    """
+    properties = (props_schema or {}).get("properties", {})
+    if not properties:
+        return jsx
+
+    # Match <textarea ... value={props.FIELD} ... min-h-[NNpx] ...>
+    textarea_re = re.compile(
+        r"(<textarea\b[^>]*?)"                     # group 1: everything before closing >
+        r"(>|/>)",                                  # group 2: closing
+        flags=re.DOTALL,
+    )
+
+    def _resize(m: re.Match) -> str:
+        tag = m.group(1)
+
+        # Extract the prop key from value={props.X || ''} or value={props.X}
+        prop_match = re.search(r"value=\{props\.(\w+)", tag)
+        if not prop_match:
+            print(f"    [AUTOSIZE] textarea found but no value={{props.X}} match")
+            return m.group(0)
+
+        prop_key = prop_match.group(1)
+        prop = properties.get(prop_key)
+        if not isinstance(prop, dict):
+            print(f"    [AUTOSIZE] {prop_key}: not in schema, skipping")
+            return m.group(0)
+
+        default_val = prop.get("default", "")
+        if not isinstance(default_val, str) or not default_val.strip():
+            print(f"    [AUTOSIZE] {prop_key}: empty/non-string default, skipping")
+            return m.group(0)
+
+        line_count = default_val.count("\n") + 1
+        if line_count <= 3:
+            print(f"    [AUTOSIZE] {prop_key}: {line_count} lines (<=3), keeping default")
+            return m.group(0)  # 60px is fine for ≤3 lines
+
+        target_h = line_count * 24 + 16  # 24px per line + 16px padding
+
+        # Replace existing min-h-[NNpx] or inject one
+        minh_re = re.compile(r"min-h-\[\d+px\]")
+        if minh_re.search(tag):
+            new_tag = minh_re.sub(f"min-h-[{target_h}px]", tag)
+        else:
+            # Inject into className if present
+            cn_match = re.search(r'className="([^"]*)"', tag)
+            if cn_match:
+                new_classes = cn_match.group(1).rstrip() + f" min-h-[{target_h}px]"
+                new_tag = tag[:cn_match.start(1)] + new_classes + tag[cn_match.end(1):]
+            else:
+                return m.group(0)
+
+        print(f"  [POST] Auto-sized textarea for {prop_key}: {line_count} lines -> min-h-[{target_h}px]")
+        return new_tag + m.group(2)
+
+    textarea_count = len(textarea_re.findall(jsx))
+    print(f"    [AUTOSIZE] Found {textarea_count} <textarea> tags in JSX")
+    return textarea_re.sub(_resize, jsx)
+
+
 def _fix_footer_contact_position(jsx: str) -> str:
     """Convert viewport-fixed footer contact bars to normal document flow.
 
@@ -371,12 +437,41 @@ FORMAT_CURRENCY_HELPER = """  const formatCurrency = (amount) => {
   };"""
 
 STATIC_PROP_KEYS = {
+    "company_name",
+    "company_name_en",
     "company_name_chinese",
     "company_name_english",
     "company_address",
     "company_phone",
+    "company_fax",
     "company_email",
 }
+
+# Prefix-based static detection: any prop key starting with "company_" is a
+# static company identity field that should keep its original value.
+# Excludes date/signature fields which happen to start with "company_".
+_STATIC_PREFIX = "company_"
+_STATIC_PREFIX_EXCLUDES = ("_date", "_signature")
+
+
+def _is_static_company_field(key: str) -> bool:
+    """Check if a key is a static company identity field (name, address, phone, etc.).
+
+    Excludes fields like company_signature, company_signature_date which
+    are not company identity but happen to start with company_.
+    """
+    if key in STATIC_PROP_KEYS:
+        return True
+    if key.startswith(_STATIC_PREFIX):
+        # Check the part after "company_" for excluded terms
+        remainder = key[len(_STATIC_PREFIX):]
+        for excl in _STATIC_PREFIX_EXCLUDES:
+            # Match both "signature" and "_signature_date" patterns
+            excl_bare = excl.lstrip("_")
+            if remainder == excl_bare or remainder.startswith(excl_bare + "_") or remainder.endswith(excl):
+                return False
+        return True
+    return False
 
 # Fields whose schema defaults should keep original values (not be replaced
 # with {{placeholder}} markers).
@@ -539,6 +634,13 @@ def _sanitize_schema_defaults(props_schema: dict) -> dict:
                     prop["source"] = "boilerplate"
             continue
         if prop.get("x-ui-state"):
+            continue
+        if _is_static_company_field(key):
+            # Company identity fields are static labels — keep original values
+            if prop.get("type") == "string" and "default" in prop:
+                prop["source"] = "constant"
+                prop["x-static"] = True
+                print(f"  [POST] Schema default kept (static): {key}")
             continue
         prop_type = prop.get("type")
         if prop_type == "string" and "default" in prop:
@@ -749,8 +851,12 @@ def _detect_missing_signature_fields(jsx_content: str) -> list[tuple[str, str]]:
     for pattern, field_key in sig_labels:
         matches = list(re.finditer(pattern, jsx_content, re.IGNORECASE))
         for m in matches:
-            # Check if there's a SignatureField within ~500 chars after this label
-            search_region = jsx_content[m.start():m.start() + 500]
+            # Check if there's a SignatureField within ~500 chars before OR after
+            # this label.  The SignatureField may live in a sibling div above the
+            # label div, so we must look in both directions.
+            region_start = max(0, m.start() - 500)
+            region_end = min(len(jsx_content), m.end() + 500)
+            search_region = jsx_content[region_start:region_end]
             if f'fieldKey="{field_key}"' not in search_region and \
                '<SignatureField' not in search_region and \
                'data-signature-field' not in search_region:
@@ -848,13 +954,63 @@ def _repair_asymmetric_signatures(jsx_content: str) -> str:
     )
 
 
+def _clean_signature_container_styles(jsx_content: str) -> str:
+    """Strip conflicting inline styles from divs that wrap a <SignatureField>.
+
+    The LLM often generates signature containers with borderBottom + height
+    constraints (e.g. ``height: '30px', borderBottom: '1px solid #333'``).
+    Since SignatureField renders its own styled box, these cause overflow
+    and misalignment.  Remove height/borderBottom from the wrapping div
+    and ensure the SignatureField container has adequate padding.
+    """
+    # Match: <div ... style={{ ... }}> followed (possibly with whitespace) by <SignatureField
+    pattern = re.compile(
+        r"(<div\b[^>]*?style=\{\{)([^}]*?)(\}\}[^>]*>)"
+        r"(\s*<SignatureField\b)",
+        flags=re.DOTALL,
+    )
+
+    def _clean(m: re.Match) -> str:
+        prefix = m.group(1)
+        styles = m.group(2)
+        suffix = m.group(3)
+        sig_tag = m.group(4)
+
+        original_styles = styles
+
+        # Strip borderBottom, height, border from the container style
+        styles = re.sub(r",?\s*borderBottom:\s*['\"][^'\"]*['\"]", "", styles)
+        styles = re.sub(r",?\s*height:\s*['\"][^'\"]*['\"]", "", styles)
+        styles = re.sub(r",?\s*border:\s*['\"][^'\"]*['\"]", "", styles)
+        # Clean up leading/trailing commas and whitespace
+        styles = re.sub(r"^\s*,\s*", "", styles)
+        styles = re.sub(r",\s*$", "", styles)
+
+        # Add marginBottom for spacing below the signature box
+        if "marginBottom" not in styles:
+            styles = styles.rstrip()
+            if styles and not styles.endswith(","):
+                styles += ","
+            styles += " marginBottom: '12px'"
+
+        if styles != original_styles:
+            print(f"  [SIG_NORMALIZE] Cleaned container styles for SignatureField")
+
+        return prefix + styles + suffix + sig_tag
+
+    return pattern.sub(_clean, jsx_content)
+
+
 def normalize_signature_markup(jsx_content: str) -> str:
     jsx_content = _replace_signature_placeholders(jsx_content)
     jsx_content = _replace_legacy_signature_conditionals(jsx_content)
     jsx_content = _replace_legacy_signature_zones(jsx_content)
     jsx_content = _normalize_signature_field_usage(jsx_content)
 
-    # NEW: Auto-repair missing signature fields
+    # Clean container styles that conflict with SignatureField's own box
+    jsx_content = _clean_signature_container_styles(jsx_content)
+
+    # Auto-repair missing signature fields
     missing = _detect_missing_signature_fields(jsx_content)
     if missing:
         print(f"  [SIG_NORMALIZE] Auto-repairing {len(missing)} missing signature fields")
@@ -1083,15 +1239,138 @@ def _strip_external_component_definitions(jsx: str) -> str:
     return "\n".join(cleaned)
 
 
+# ---------------------------------------------------------------------------
+# Footer contact bar injection — deterministic fallback when LLM drops it
+# ---------------------------------------------------------------------------
+
+# Company contact field keys from ClaudeNormalizeOutput → display labels
+_COMPANY_CONTACT_LABELS: Dict[str, str] = {
+    "company_address": "地址",
+    "company_phone": "電話",
+    "company_fax": "傳真",
+    "company_email": "Email",
+}
+
+
+def _ensure_footer_contact_bar(
+    jsx: str,
+    props_schema: Dict[str, Any],
+    parsed_data: Optional[Dict[str, Any]],
+) -> str:
+    """Inject a footer contact bar if the LLM dropped it.
+
+    Step 0: Extract non-empty company contact fields from parsed_data,
+            falling back to props_schema constant defaults if parsed_data
+            doesn't have them (e.g. XLSX pipeline).
+    Step 1: Check if JSX already contains the footer contact bar.
+    Step 2: Build and inject the contact bar if missing.
+
+    Values are hardcoded text (static labels, not {props.field} references)
+    matching the templatize prompt's "STATIC LABELS" instruction.
+    """
+    # Step 0 — Collect non-empty company contact fields
+    # Source 1: parsed_data (from PDF/normalize pipeline)
+    footer_fields: Dict[str, str] = {}
+    if parsed_data:
+        for key, label in _COMPANY_CONTACT_LABELS.items():
+            value = parsed_data.get(key)
+            if value and isinstance(value, str) and value.strip():
+                footer_fields[key] = value.strip()
+
+    # Source 2: props_schema constant defaults (fallback for XLSX pipeline
+    # where parsed_data doesn't contain company contact fields)
+    if not footer_fields:
+        properties = props_schema.get("properties", {})
+        for key, label in _COMPANY_CONTACT_LABELS.items():
+            prop = properties.get(key, {})
+            if prop.get("source") in ("constant", "boilerplate"):
+                value = prop.get("default")
+                if value and isinstance(value, str) and value.strip() \
+                        and not (value.startswith("{{") and value.endswith("}}")):
+                    footer_fields[key] = value.strip()
+        if footer_fields:
+            print(f"  [POST] Footer contact bar: found {len(footer_fields)} field(s) from schema constants (fallback)")
+
+    if not footer_fields:
+        print("  [POST] Footer contact bar: no company contact fields in parsed_data or schema, skipping")
+        return jsx
+
+    # Also ensure company contact fields are in props_schema as constants
+    properties = props_schema.setdefault("properties", {})
+    for key, value in footer_fields.items():
+        if key not in properties:
+            properties[key] = {
+                "type": "string",
+                "default": value,
+                "source": "constant",
+                "x-static": True,
+            }
+            print(f"  [POST] Injected schema prop: {key} (constant)")
+
+    # Step 1 — Check if footer contact bar already exists
+    if 'data-layout-id="footer_contact"' in jsx:
+        print("  [POST] Footer contact bar already present (data-layout-id), skipping injection")
+        return jsx
+
+    # Also check if the actual extracted values appear literally in the JSX
+    # (the LLM may have rendered them without our data-layout-id marker)
+    values_found = sum(1 for v in footer_fields.values() if v in jsx)
+    if values_found >= len(footer_fields) and values_found > 0:
+        print(f"  [POST] Footer contact bar: {values_found}/{len(footer_fields)} values already in JSX, skipping injection")
+        return jsx
+
+    # Step 2 — Build and inject the contact bar
+    spans = []
+    for key, value in footer_fields.items():
+        label = _COMPANY_CONTACT_LABELS.get(key, key)
+        spans.append(f'<span>{label}：{value}</span>')
+
+    contact_bar = (
+        '\n        <div data-layout-id="footer_contact" '
+        'style={{ marginTop: "24px", paddingTop: "16px", borderTop: "1px solid #e5e7eb", '
+        'display: "flex", justifyContent: "center", gap: "32px", fontSize: "10px", color: "#6b7280", flexWrap: "wrap" }}>\n'
+        + "\n".join(f"          {s}" for s in spans)
+        + "\n        </div>"
+    )
+
+    # Inject before </footer> if it exists, otherwise before the last </div>
+    if "</footer>" in jsx:
+        jsx = jsx.replace("</footer>", contact_bar + "\n      </footer>", 1)
+        print(f"  [POST] Injected footer contact bar ({len(footer_fields)} fields) before </footer>")
+    else:
+        # Find last </div> (root container close)
+        last_div_idx = jsx.rfind("</div>")
+        if last_div_idx > 0:
+            jsx = jsx[:last_div_idx] + contact_bar + "\n    " + jsx[last_div_idx:]
+            print(f"  [POST] Injected footer contact bar ({len(footer_fields)} fields) before root </div>")
+        else:
+            print("  [POST] Could not find injection point for footer contact bar")
+
+    return jsx
+
+
 def post_process_template_payload(
     template_jsx: str,
     props_schema: Dict[str, Any],
     layout_metadata: Optional[Dict[str, Any]] = None,
     table_schema=None,
     numbering_rules: Optional[Dict[str, Any]] = None,
+    parsed_data: Optional[Dict[str, Any]] = None,
 ) -> Dict[str, Any]:
     template_jsx = template_jsx or ""
     props_schema = props_schema or {}
+
+    print("\n" + "=" * 70)
+    print("[POST-PROCESS AUDIT] Starting section-by-section post-processing")
+    print("=" * 70)
+    prop_keys = list((props_schema or {}).get("properties", {}).keys())
+    print(f"  Input props: {prop_keys}")
+    print(f"  parsed_data available: {parsed_data is not None}")
+    if parsed_data:
+        for k in ("company_name", "company_address", "company_phone", "company_fax", "company_email"):
+            v = parsed_data.get(k)
+            if v:
+                print(f"    parsed_data.{k} = {v!r}")
 
     # Strip ES module import/export lines — the JSX runs in a self-contained
     # iframe with all dependencies (React, SignatureField, etc.) pre-loaded,
@@ -1194,23 +1473,27 @@ def post_process_template_payload(
             count=1,
         )
 
+    print("\n--- [AUDIT §1] HEADER: Marking static company_* props ---")
     if "properties" in props_schema:
-        for key in STATIC_PROP_KEYS:
-            if key in props_schema["properties"]:
+        static_keys_found = set()
+        for key in props_schema["properties"]:
+            if _is_static_company_field(key):
                 prop = props_schema["properties"][key]
                 prop["source"] = "constant"
                 prop["x-static"] = True
+                static_keys_found.add(key)
+                print(f"  ✓ {key} → constant (default={prop.get('default', '???')!r})")
         required = props_schema.get("required")
         if isinstance(required, list):
             props_schema["required"] = [
-                key for key in required if key not in STATIC_PROP_KEYS
+                key for key in required if key not in static_keys_found
             ]
 
         # Mark interactive as UI-state, not document data
         if "interactive" in props_schema.get("properties", {}):
             props_schema["properties"]["interactive"]["x-ui-state"] = True
 
-    # Replace original document values with {{placeholder}} markers
+    print("\n--- [AUDIT §2] META-INFO: Sanitizing schema defaults (placeholder vs keep) ---")
     props_schema = _sanitize_schema_defaults(props_schema)
 
     # Deterministically apply detected/confirmed numbering patterns to
@@ -1222,8 +1505,23 @@ def post_process_template_payload(
         template_jsx, numbering_rules, props_schema
     )
 
+    print("\n--- [AUDIT §4] REMARKS: Auto-sizing textareas ---")
+    template_jsx = _auto_size_textareas(template_jsx, props_schema)
+    # Verify remarks kept as boilerplate
+    remarks_prop = props_schema.get("properties", {}).get("remarks", {})
+    if remarks_prop:
+        r_default = remarks_prop.get("default", "")
+        r_lines = r_default.count("\n") + 1 if isinstance(r_default, str) else 0
+        print(f"  remarks: source={remarks_prop.get('source', '???')}, {r_lines} lines, default_len={len(r_default) if isinstance(r_default, str) else '?'}")
+
+    print("\n--- [AUDIT §6] FOOTER: Injecting contact bar ---")
+    template_jsx = _ensure_footer_contact_bar(template_jsx, props_schema, parsed_data)
+
+    print("\n--- [AUDIT §5] SIGNATURES: Normalizing ---")
     props_schema = ensure_signature_schema(props_schema)
     template_jsx = normalize_signature_markup(template_jsx)
+    sig_count = template_jsx.count("<SignatureField")
+    print(f"  SignatureField count after normalize: {sig_count}")
 
     template_jsx = _replace_logo_placeholders(template_jsx)
     if "LogoUploader" in template_jsx:
@@ -1250,6 +1548,33 @@ def post_process_template_payload(
         external_components.append("LogoUploader")
     if external_components:
         props_schema["x-external-components"] = external_components
+
+    # --- Final audit summary ---
+    print("\n" + "=" * 70)
+    print("[POST-PROCESS AUDIT] Final summary")
+    print("=" * 70)
+    final_props = props_schema.get("properties", {})
+    for k, v in final_props.items():
+        if isinstance(v, dict) and v.get("type") == "string":
+            src = v.get("source", "extract")
+            default = v.get("default", "")
+            is_placeholder = isinstance(default, str) and default.startswith("{{")
+            static = v.get("x-static", False)
+            status = "CONSTANT" if static else ("PLACEHOLDER" if is_placeholder else f"KEPT({src})")
+            preview = (default[:50] + "...") if isinstance(default, str) and len(default) > 50 else default
+            print(f"  {k:30s} → {status:12s}  default={preview!r}")
+    has_footer = 'data-layout-id="footer_contact"' in template_jsx
+    sig_count = template_jsx.count("<SignatureField")
+    minh_match = re.search(r'class(?:Name)?="[^"]*remarks[^"]*min-h-\[(\d+)px\]', template_jsx)
+    remarks_h = minh_match.group(1) if minh_match else "default"
+    print(f"\n  Footer contact bar: {'PRESENT' if has_footer else 'MISSING'}")
+    print(f"  SignatureField count: {sig_count}")
+    print(f"  Remarks textarea min-h: {remarks_h}px")
+
+    import json as _json
+    print("\n--- [AUDIT] Final props_schema output ---")
+    print(_json.dumps(props_schema, ensure_ascii=False, indent=2))
+    print("=" * 70 + "\n")
 
     return {
         "template_jsx": template_jsx,

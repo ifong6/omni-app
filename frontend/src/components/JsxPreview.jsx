@@ -9,12 +9,17 @@ function compileToJs(jsxCode) {
     // Convert {{placeholder}} in JSX text children to {"{{placeholder}}"} so
     // Sucrase doesn't parse the double-braces as a JSX expression + object literal.
     // Negative lookbehind/lookahead for quotes avoids breaking string literals like '{{content}}'.
-    const sanitized = jsxCode.replace(/(?<!')(?<!")\{\{(\w+)\}\}(?!')(?!")/g, '{"{{$1}}"}')
-    return transform(sanitized, {
+    const sanitized = jsxCode
+      .replace(/(?<!')(?<!")\{\{(\w+)\}\}(?!')(?!")/g, '{"{{$1}}"}')
+      .replace(/^export\s+default\s+function\s+Template/m, 'function Template')
+      .replace(/^export\s+const\s+Template/m, 'const Template')
+      .replace(/^export\s+default\s+Template\b.*$/m, '');
+    const result = transform(sanitized, {
       transforms: ['jsx'],
       jsxRuntime: 'classic',
       production: true,
     }).code
+    return result;
   } catch (err) {
     console.warn('[JsxPreview] Compilation failed:', err.message)
     return null
@@ -78,14 +83,30 @@ function buildPreviewHtml(jsxCode, interactive = false, fitToHeight = false, sch
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <script>
+    window.onerror = function(msg, url, lineNo, columnNo, error) {
+      window.parent.postMessage({ type: 'iframe-error', message: msg, stack: error ? error.stack : '' }, '*');
+      return false;
+    };
+  </script>
   <script src="https://cdn.tailwindcss.com"><\/script>
   <script src="https://unpkg.com/react@18/umd/react.production.min.js"><\/script>
   <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"><\/script>
   <script src="https://cdn.jsdelivr.net/npm/signature_pad@4.1.7/dist/signature_pad.umd.min.js"><\/script>
   <style>
-    body { margin: 0; padding: 48px 56px; background: white;
+    body { margin: 0; padding: 24px 0; background: #e8e8e8;
            font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC",
                         system-ui, -apple-system, sans-serif; }
+    /* A4 paper — enforced globally so every template renders at the same size/scale */
+    #root {
+      width: 210mm;
+      min-height: 297mm;
+      margin: 0 auto;
+      background: white;
+      padding: 15mm;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+      box-sizing: border-box;
+    }
     input, textarea {
       background: transparent;
       border: none;
@@ -127,7 +148,14 @@ function buildPreviewHtml(jsxCode, interactive = false, fitToHeight = false, sch
       box-shadow: 0 2px 8px rgba(59,130,246,0.3);
     }
     @media print {
-      body { padding: 0; }
+      body { padding: 0; background: white; }
+      #root {
+        width: auto;
+        min-height: 0;
+        margin: 0;
+        padding: 0;
+        box-shadow: none;
+      }
       @page { margin: 12mm; }
       input, textarea { border: none !important; background: none !important; }
       [data-layout-id].__layout-active { outline: none !important; }
@@ -348,28 +376,34 @@ function buildPreviewHtml(jsxCode, interactive = false, fitToHeight = false, sch
 
       // Non-interactive: show saved signature or placeholder
       if (!props.interactive) {
+        var boxStyle = savedValue
+          ? { border: "1px solid #d1d5db", borderRadius: "6px", height: height + "px", position: "relative", background: "#fff" }
+          : { border: "1px dashed #cbd5e1", borderRadius: "6px", height: height + "px", position: "relative" };
         return React.createElement('div', { className: className, style: { marginBottom: "4px" } },
-          React.createElement('div', { style: { borderBottom: "1px solid #000", height: height + "px", position: "relative" } },
+          React.createElement('div', { style: boxStyle },
             savedValue
-              ? React.createElement('img', { src: savedValue, alt: label || fieldKey, style: { width: "100%", height: "100%", objectFit: "contain", display: "block" } })
-              : React.createElement('div', { style: { width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: "center", color: "#d1d5db", fontSize: "14px" } }, label || "Signature")
+              ? React.createElement('img', { src: savedValue, alt: label || fieldKey, style: { width: "100%", height: "100%", objectFit: "contain", display: "block", padding: "4px", boxSizing: "border-box" } })
+              : React.createElement('div', { style: { width: "100%", height: "100%", display: "flex", alignItems: "center", justifyContent: "center", color: "#c0c7d0", fontSize: "13px", gap: "6px" } },
+                  React.createElement('span', { style: { fontSize: "18px" } }, "\u270D"),
+                  React.createElement('span', null, label || "Signature")
+                )
           ),
-          label ? React.createElement('div', { style: { textAlign: "center", fontSize: "12px", marginTop: "4px" } }, label) : null
+          label ? React.createElement('div', { style: { textAlign: "center", fontSize: "12px", marginTop: "4px", color: "#6b7280" } }, label) : null
         );
       }
 
       // Interactive: canvas + clear button
       return React.createElement('div', { className: className, style: { marginBottom: "4px" } },
-        React.createElement('div', { style: { borderBottom: "1px solid #000", height: height + "px", position: "relative", background: "#f9fafb" } },
+        React.createElement('div', { style: { border: "1px dashed #93c5fd", borderRadius: "6px", height: height + "px", position: "relative", background: "#f0f7ff" } },
           React.createElement('canvas', { ref: canvasRef, style: { width: "100%", height: "100%", display: "block", touchAction: "none", cursor: "crosshair" } })
         ),
-        React.createElement('div', { style: { textAlign: "right" } },
+        React.createElement('div', { style: { textAlign: "right", marginTop: "4px" } },
           React.createElement('button', {
             type: "button", onClick: clearSignature,
-            style: { fontSize: "11px", color: "#6b7280", background: "transparent", border: "none", cursor: "pointer", padding: "2px 0" }
+            style: { fontSize: "11px", color: "#6b7280", background: "#fff", border: "1px solid #e5e7eb", borderRadius: "4px", cursor: "pointer", padding: "2px 8px", lineHeight: "1.4" }
           }, "Clear")
         ),
-        label ? React.createElement('div', { style: { textAlign: "center", fontSize: "12px" } }, label) : null
+        label ? React.createElement('div', { style: { textAlign: "center", fontSize: "12px", color: "#6b7280" } }, label) : null
       );
     };
 
@@ -449,14 +483,18 @@ function buildPreviewHtml(jsxCode, interactive = false, fitToHeight = false, sch
       }, 100);
     });
     ${fitToHeight ? `
-    // Zoom-to-fit: scale body so entire content fits viewport height
+    // Zoom-to-fit: scale body so the A4 page fits the viewport (by width or height)
     requestAnimationFrame(function() {
       setTimeout(function() {
         var el = document.getElementById('root');
-        var contentH = el.scrollHeight + 96; // body padding top+bottom
+        var contentH = el.scrollHeight + 48; // body padding top+bottom
+        var contentW = el.offsetWidth;
         var viewH = window.innerHeight;
-        if (contentH > viewH && viewH > 0) {
-          var scale = viewH / contentH;
+        var viewW = window.innerWidth;
+        var scaleH = (contentH > 0) ? viewH / contentH : 1;
+        var scaleW = (contentW > 0) ? viewW / contentW : 1;
+        var scale = Math.min(scaleH, scaleW, 1);
+        if (scale < 1) {
           document.body.style.transformOrigin = 'top left';
           document.body.style.transform = 'scale(' + scale + ')';
           document.body.style.width = (100 / scale) + '%';
@@ -561,6 +599,10 @@ const JsxPreview = forwardRef(function JsxPreview({
       // Layout reset from iframe FAB
       if (e.data.type === 'layout-reset' && onLayoutReset) {
         onLayoutReset()
+      }
+
+      if (e.data.type === 'iframe-error') {
+        console.error('[JsxPreview iframe error]', e.data.message, e.data.stack)
       }
 
     }

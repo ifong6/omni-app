@@ -29,6 +29,8 @@ interface ActiveTemplateState {
   template: ActiveTemplate | null;
   /** JSX source code for the active template */
   jsxCode: string | null;
+  /** HTML layout code for the active template (fallback if no JSX) */
+  layoutHtml: string | null;
   /** Whether the preview panel is visible */
   isPanelOpen: boolean;
   /** Panel width in pixels */
@@ -45,6 +47,7 @@ interface ActiveTemplateState {
   setTemplate: (t: ActiveTemplate | null) => void;
   clearTemplate: () => void;
   setJsxCode: (code: string | null) => void;
+  setLayoutHtml: (html: string | null) => void;
   openPanel: () => void;
   closePanel: () => void;
   togglePanel: () => void;
@@ -60,6 +63,7 @@ interface ActiveTemplateState {
 export const useActiveTemplateStore = create<ActiveTemplateState>((set, get) => ({
   template: null,
   jsxCode: null,
+  layoutHtml: null,
   isPanelOpen: false,
   panelWidth: DEFAULT_PANEL_WIDTH,
   layoutAdjustments: {},
@@ -71,12 +75,13 @@ export const useActiveTemplateStore = create<ActiveTemplateState>((set, get) => 
   clearTemplate: () => {
     const { chatDocuments } = get();
     if (chatDocuments.length > 0) {
-      set({ template: null, jsxCode: null, layoutAdjustments: {}, activeSource: 'chat' });
+      set({ template: null, jsxCode: null, layoutHtml: null, layoutAdjustments: {}, activeSource: 'chat' });
     } else {
-      set({ template: null, jsxCode: null, isPanelOpen: false, layoutAdjustments: {}, activeSource: 'library' });
+      set({ template: null, jsxCode: null, layoutHtml: null, isPanelOpen: false, layoutAdjustments: {}, activeSource: 'library' });
     }
   },
   setJsxCode: (code) => set({ jsxCode: code }),
+  setLayoutHtml: (html) => set({ layoutHtml: html }),
   openPanel: () => set({ isPanelOpen: true }),
   closePanel: () => set({ isPanelOpen: false }),
   togglePanel: () => set({ isPanelOpen: !get().isPanelOpen }),

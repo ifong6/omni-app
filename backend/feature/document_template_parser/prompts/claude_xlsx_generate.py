@@ -44,7 +44,12 @@ that renders a printable document template based on the following Excel spreadsh
 ### Component Structure
 1. Export a default function component named `Template` that accepts `props` parameter.
 2. Use inline styles (style={{{{ }}}} objects) — NO Tailwind, NO CSS imports.
-3. Target A4 paper size (210mm x 297mm) for printing.
+3. Do NOT add page-level styling to the root `<div>`. The preview wrapper already
+   provides the A4 paper (210mm x 297mm), white background, centering, and page padding.
+   Specifically, do NOT set `maxWidth`/`width` to `210mm`, `minHeight` to `297mm`,
+   `margin: '0 auto'`, `padding: '20mm'` (or similar page margins), or `backgroundColor: '#fff'`
+   on the root div. Use `className="relative w-full"` and only content-level styling
+   (fontFamily, fontSize, lineHeight, color).
 4. Include `@media print` styles via a `<style>` tag inside the component.
 
 ### Document Layout

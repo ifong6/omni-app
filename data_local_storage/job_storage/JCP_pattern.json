@@ -1,0 +1,83 @@
+{
+  "detected_prefix": "JCP",
+  "format_pattern": "{job_type}-{year:2d}-{parent_no:2d}-{item_no:1d}",
+  "validation_regex": "^JCP\\-\\d{2}\\-\\d{2,}\\-\\d{1,}$",
+  "segments": [
+    {
+      "role": "prefix",
+      "value": "JCP",
+      "padding": 0,
+      "separator_after": "-"
+    },
+    {
+      "role": "year",
+      "value": "",
+      "padding": 2,
+      "separator_after": "-"
+    },
+    {
+      "role": "sequence",
+      "value": "",
+      "padding": 2,
+      "separator_after": "-"
+    },
+    {
+      "role": "sequence",
+      "value": "",
+      "padding": 1,
+      "separator_after": ""
+    }
+  ],
+  "last_sequence": {
+    "parent_no": 3,
+    "year_code": "25"
+  },
+  "source_file": "1. Job List--浚珀 copy.pdf",
+  "saved_at": "2026-03-29T18:37:01.079802",
+  "jobs": [
+    {
+      "no": "01",
+      "title": "ABC建築⼯程有限公司",
+      "status": "NEW",
+      "job_items": [
+        {
+          "no": "1",
+          "title": "A1項⽬施⼯⽅案計算",
+          "job_no": "JCP-25-01-1"
+        }
+      ],
+      "created_at": "2026-03-29T18:36:50.210501"
+    },
+    {
+      "no": "02",
+      "title": "AAA（澳⾨）⼯程有限公司",
+      "status": "NEW",
+      "job_items": [
+        {
+          "no": "1",
+          "title": "XXX⽀撑計算",
+          "job_no": "JCP-25-02-1"
+        }
+      ],
+      "created_at": "2026-03-29T18:36:50.210511"
+    },
+    {
+      "no": "03",
+      "title": "BBB建築⼯程有限公司",
+      "status": "NEW",
+      "job_items": [
+        {
+          "no": "1",
+          "title": "美⾼梅-頂燈⽀架計算",
+          "job_no": "JCP-25-03-1"
+        },
+        {
+          "no": "2",
+          "title": "美⾼梅-餐廳吊燈計算",
+          "job_no": "JCP-25-03-2"
+        }
+      ],
+      "created_at": "2026-03-29T18:36:50.210516"
+    }
+  ]
+}

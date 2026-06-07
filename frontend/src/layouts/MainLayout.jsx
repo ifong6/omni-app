@@ -11,7 +11,15 @@ import { useActiveTemplateStore } from '../state/activeTemplateStore'
 const HIDE_CHAT_ROUTES = ['/', '/chat', '/library', '/preview', '/workflow-setup']
 
 const MainLayout = () => {
-  const [isSidebarExpanded, setIsSidebarExpanded] = useState(false)
+  const [isSidebarExpanded, setIsSidebarExpanded] = useState(() => {
+    const stored = localStorage.getItem('sidebar-expanded')
+    return stored !== null ? stored === 'true' : true
+  })
+
+  const handleSidebarToggle = (expanded) => {
+    setIsSidebarExpanded(expanded)
+    localStorage.setItem('sidebar-expanded', String(expanded))
+  }
   const { pathname } = useLocation()
   const showChat = !HIDE_CHAT_ROUTES.includes(pathname)
 
@@ -50,7 +58,7 @@ const MainLayout = () => {
       {/* Sidebar */}
       <Sidebar
         isExpanded={isSidebarExpanded}
-        setIsExpanded={setIsSidebarExpanded}
+        setIsExpanded={handleSidebarToggle}
       />
 
       {/* Main Content Area - adjusts margin based on sidebar state */}

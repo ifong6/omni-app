@@ -22,7 +22,7 @@ from ..graph.nodes.post_process import post_process_template_payload
 from ..config.settings import settings
 
 # Document types that use the schema-inference sub-pipeline
-_SCHEMA_INFERENCE_TYPES = {"purchase", "quotation"}
+_SCHEMA_INFERENCE_TYPES = {"purchase", "quotation", "invoice"}
 
 # Heuristic keywords to detect document type from JSX when parsed_data lacks it
 _DOC_TYPE_KEYWORDS = {
@@ -131,6 +131,8 @@ def run_templatize(
         props_schema=response.props_schema,
         layout_metadata=layout_metadata,
         table_schema=table_schema,
+        numbering_rules=numbering_rules,
+        parsed_data=parsed_data,
     )
 
     response = ClaudeTemplatizeOutput(

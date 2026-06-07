@@ -62,6 +62,8 @@ COMPONENT_ARCHITECTURE_SECTION = """
       ```
 
       You MUST use these exact semantic tags: `<header>`, `<section className="meta-info">`, `<section className="quotation-table">`, `<section className="remarks">`, `<section className="terms">`, `<footer>`. If the source document does not have a distinct remarks vs. terms split, combine them into a single `<section className="remarks">`. Remarks and Terms sections use controlled `<textarea>` elements with `props.remarks` / `props.terms_and_conditions` as values.
+
+      **Root container — NO page-level styling**: The root `<div>` MUST use `className="relative w-full font-sans text-sm pb-20"` and nothing more for sizing. Do NOT add page-level styling such as `maxWidth: '210mm'`, `width: '210mm'`, `minHeight: '297mm'`, `margin: '0 auto'`, `padding: '20mm'` (or other page margins), or `backgroundColor: '#fff'` to the root div. The preview wrapper already provides the A4 paper, white background, centering, and page padding — adding them here causes double-padding and inconsistent scaling.
 """
 
 CONTENT_TYPES_SECTION = """

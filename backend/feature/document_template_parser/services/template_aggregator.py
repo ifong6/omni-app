@@ -25,6 +25,12 @@ from datetime import datetime, timezone
 from pathlib import Path
 from typing import Any, Dict, List, Optional, Tuple
 
+from feature.template_engine.transform.numbering_detector import (
+    NumberingRule,
+    SegmentRole,
+    _decompose_value,
+)
+
 from shared.constants import (
     TEMPLATE_STORAGE_DIR,
     LEARNED_PROFILE_FILENAME,
@@ -285,7 +291,7 @@ def _extract_company_defaults(
         for value, tname in entries:
             schema_props = templates[tname]["schema"].get("properties", {})
             prop_def = schema_props.get(key, {})
-            if prop_def.get("source") != "default":
+            if prop_def.get("source") not in ("constant", "boilerplate", "default"):
                 continue
             if isinstance(value, str) and value.startswith("{{") and value.endswith("}}"):
                 continue  # Skip placeholders
@@ -370,6 +376,48 @@ def _extract_numbering(
             )
 
         return result
+
+    # Fallback: infer numbering pattern from literal values using
+    # the numbering detector's decomposition logic.
+    for key, entries in field_defaults.items():
+        if not key.endswith("_number") and not key.endswith("_no"):
+            continue
+
+        for value, tname in entries:
+            if not isinstance(value, str) or not value.strip():
+                continue
+            # Skip values that are already placeholders
+            if value.startswith("{{") and value.endswith("}}"):
+                continue
+
+            segments = _decompose_value(value)
+            if not segments:
+                continue
+
+            # Reject if ALL segments are CUSTOM — no useful structure
+            if all(seg.role == SegmentRole.CUSTOM for seg in segments):
+                continue
+
+            rule = NumberingRule(
+                segments=segments,
+                example_value=value,
+                doc_number_type=key,
+            )
+            pattern = rule.to_format_string()
+            if not pattern:
+                continue
+
+            logger.info(
+                "  [NUMBERING] Inferred from literal: field=%s, value=%r, pattern=%r",
+                key, value, pattern,
+            )
+            return {
+                "field": key,
+                "pattern": pattern,
+                "confidence": f"1/{template_count}",
+                "consistent": False,
+                "inferred_from_literal": True,
+            }
 
     logger.debug("  [NUMBERING] No numbering pattern field found")
     return None

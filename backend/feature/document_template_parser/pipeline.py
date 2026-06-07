@@ -21,7 +21,7 @@ from pathlib import Path
 from typing import Any, Dict, Optional
 
 from .services.templatize_service import run_templatize
-from .services.html_preview import generate_html_preview
+# html_preview removed — JSX rendering via JsxPreview.jsx is the sole preview path
 from .services.jsx_repair import repair_jsx
 from .services.numbering_adapter import detect_numbering_from_parsed_data
 from .services.validation_service import run_validation_async, run_revalidation_async
@@ -352,11 +352,6 @@ def step_8_final_output(
     schema_path.write_text(json.dumps(props_schema, ensure_ascii=False, indent=2), encoding="utf-8")
     print(f"  Saved: {dirs['final'].name}/props_schema.json ({schema_path.stat().st_size} bytes)")
 
-    try:
-        generate_html_preview(template_jsx, props_schema, dirs["final"] / "template_preview.html")
-    except Exception:
-        logger.warning("generate_html_preview failed — preview will be missing", exc_info=True)
-
     return template_jsx, props_schema
 
 
@@ -365,17 +360,16 @@ def _copy_to_template_storage(
     template_name: str,
     final_dir: Path,
 ):
-    """Copy final .jsx and .html to template_storage/{doc_type}/."""
+    """Copy final .jsx and schema to template_storage/{doc_type}/."""
     storage_dir = TEMPLATE_STORAGE_DIR / doc_type
     storage_dir.mkdir(parents=True, exist_ok=True)
 
     jsx_src = final_dir / "template.jsx"
-    html_src = final_dir / "template_preview.html"
     schema_src = final_dir / "props_schema.json"
 
     safe_name = template_name.replace("/", "_").replace("\\", "_")
 
-    for src, suffix in [(jsx_src, ".jsx"), (html_src, ".html"), (schema_src, "_schema.json")]:
+    for src, suffix in [(jsx_src, ".jsx"), (schema_src, "_schema.json")]:
         if src.exists():
             dst = storage_dir / f"{safe_name}{suffix}"
             shutil.copy2(str(src), str(dst))
@@ -499,6 +493,42 @@ async def run_full(
     )
 
 
+_COMPANY_CONTACT_KEYS = ("company_address", "company_phone", "company_fax", "company_email")
+
+
+def _enrich_parsed_data_from_learned(parsed_data: dict, doc_type: str):
+    """Inject company contact fields from _learned.json into parsed_data.
+
+    The XLSX pipeline doesn't extract company contact info (address, phone,
+    email) because it only sees table data.  If a prior pipeline run stored
+    these values in _learned.json as company_defaults, pull them in so that
+    _ensure_footer_contact_bar() can inject the footer contact bar.
+    """
+    # Skip if parsed_data already has company contact fields
+    if any(parsed_data.get(k) for k in _COMPANY_CONTACT_KEYS):
+        return
+
+    learned_path = TEMPLATE_STORAGE_DIR / doc_type / "_learned.json"
+    if not learned_path.is_file():
+        return
+
+    try:
+        learned = json.loads(learned_path.read_text(encoding="utf-8"))
+    except (json.JSONDecodeError, OSError):
+        return
+
+    company_defaults = learned.get("company_defaults", {})
+    injected = []
+    for key in _COMPANY_CONTACT_KEYS:
+        entry = company_defaults.get(key)
+        if entry and isinstance(entry.get("value"), str) and entry["value"].strip():
+            parsed_data[key] = entry["value"].strip()
+            injected.append(key)
+
+    if injected:
+        log("ENRICH", f"Injected {len(injected)} company contact field(s) from _learned.json: {injected}")
+
+
 async def _run_full_xlsx(
     source_path: Path,
     output_dir: Path,
@@ -563,7 +593,7 @@ async def _run_full_xlsx(
 
     # Schema inference (no visual validation to run in parallel with)
     table_schema = None
-    if detected_doc_type in ("purchase", "quotation"):
+    if detected_doc_type in ("purchase", "quotation", "invoice"):
         try:
             table_schema = await _run_schema_inference_async(
                 merge_output.merged_jsx, parsed_data, dirs["templatize"],
@@ -573,6 +603,10 @@ async def _run_full_xlsx(
 
     # Steps 3-6 skipped for xlsx (no reference image for visual comparison)
     results["steps"].append({"step": "visual_validation", "status": "skipped", "reason": "xlsx_source"})
+
+    # Enrich parsed_data with company contact fields from _learned.json
+    # (XLSX pipeline doesn't extract these, but they may exist from prior runs)
+    _enrich_parsed_data_from_learned(parsed_data, detected_doc_type)
 
     # Step 7: templatize (same as PDF)
     _progress("templatize")
@@ -696,7 +730,7 @@ async def _run_full_pdf(
     dirs = _dirs(output_dir)
     schema_task = None
     try:
-        if detected_doc_type in ("purchase", "quotation"):
+        if detected_doc_type in ("purchase", "quotation", "invoice"):
             schema_task = asyncio.create_task(
                 _run_schema_inference_async(merge_output.merged_jsx, parsed_data, dirs["templatize"])
             )

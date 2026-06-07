@@ -7,6 +7,7 @@ import { useVoiceRecorder } from "../../../../hooks/useVoiceRecorder";
 import { ChatMessageBubble } from "./ChatMessageBubble";
 import { ResizeHandle } from "./ResizeHandle";
 import { ThinkingBubble } from "./ThinkingBubble";
+import { UnsupportedDocModal } from "./UnsupportedDocModal";
 import {
   ChatFileAttach,
   AttachedFileList,
@@ -407,6 +408,7 @@ export function ReconcileChatPanel({ embedded = false, onClose }: ReconcileChatP
         </div>
       </div>
 
+      <UnsupportedDocModal />
     </div>
   );
 }

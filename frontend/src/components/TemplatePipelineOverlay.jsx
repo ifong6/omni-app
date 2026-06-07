@@ -74,6 +74,7 @@ function extractDefaults(schema) {
   if (!props || typeof props !== 'object') return null
   const defaults = {}
   for (const [key, def] of Object.entries(props)) {
+    if (def && def['x-static']) continue
     if (def && def.default !== undefined) defaults[key] = def.default
   }
   return Object.keys(defaults).length > 0 ? defaults : null

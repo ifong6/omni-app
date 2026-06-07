@@ -684,17 +684,23 @@ def get_templates():
         return err
     storage_dir = TEMPLATE_STORAGE_DIR / doc_type
 
-    templates = []
+    templates_dict = {}
     if storage_dir.is_dir():
         for f in sorted(storage_dir.iterdir()):
-            if f.suffix == ".jsx" and f.is_file():
-                templates.append({
-                    "id": f.stem,
-                    "name": f.stem,
-                    "doc_type": doc_type,
-                    "jsx_path": f.name,
-                    "size": f.stat().st_size,
-                })
+            if f.is_file() and f.suffix in (".jsx", ".html"):
+                if f.stem not in templates_dict:
+                    templates_dict[f.stem] = {
+                        "id": f.stem,
+                        "name": f.stem,
+                        "doc_type": doc_type,
+                        "size": f.stat().st_size,
+                    }
+                if f.suffix == ".jsx":
+                    templates_dict[f.stem]["jsx_path"] = f.name
+                elif f.suffix == ".html":
+                    templates_dict[f.stem]["html_path"] = f.name
+
+    templates = list(templates_dict.values())
 
     return jsonify({"templates": templates}), 200
 
@@ -742,13 +748,28 @@ def get_template_preview(template_name: str):
     if err:
         return err
 
+    jsx_text = None
     jsx_path = _safe_template_path(doc_type, f"{template_name}.jsx")
-    if jsx_path is None:
-        return jsonify({"error": "Invalid template name"}), 400
-    if not jsx_path.is_file():
-        return jsonify({"error": f"Template not found: {template_name}"}), 404
+    if jsx_path and jsx_path.is_file():
+        jsx_text = jsx_path.read_text(encoding="utf-8")
 
-    jsx_text = jsx_path.read_text(encoding="utf-8")
+    html_text = None
+    html_path = _safe_template_path(doc_type, f"{template_name}.html")
+    if html_path and html_path.is_file():
+        html_text = html_path.read_text(encoding="utf-8")
+        
+    if not jsx_text and html_text:
+        # Try to extract JSX from the HTML file's Template component
+        import re
+        template_match = re.search(r'(const Template = \(\{\s*props,\s*setProps\s*\}\) => \{.*?\n\};)', html_text, re.DOTALL)
+        if template_match:
+            jsx_text = template_match.group(1).strip()
+            # Also save it as .jsx so we don't have to extract it next time
+            if jsx_path:
+                jsx_path.write_text(jsx_text, encoding="utf-8")
+
+    if not jsx_text and not html_text:
+        return jsonify({"error": f"Template not found: {template_name}"}), 404
 
     schema = {}
     schema_path = _safe_template_path(doc_type, f"{template_name}_schema.json")
@@ -768,6 +789,7 @@ def get_template_preview(template_name: str):
 
     return jsonify({
         "jsx": jsx_text,
+        "layout_html": html_text,
         "schema": schema,
         "layout_adjustments": adjustments,
         "doc_type": doc_type,
@@ -924,22 +946,29 @@ def remove_template(template_name: str):
             logger.warning("Database deletion failed for %s, falling back to file: %s", template_name, e)
 
     # Fallback: delete from local filesystem (legacy file-based templates)
-    jsx_path = _safe_template_path(doc_type, f"{template_name}.jsx")
-    if jsx_path is None:
+    if _safe_template_path(doc_type, f"{template_name}.jsx") is None:
         return jsonify({"error": "Invalid template name"}), 400
 
-    if not jsx_path.is_file():
+    primary_suffixes = (".jsx", ".html")
+    companion_suffixes = ("_schema.json", ".adjustments.json")
+
+    removed: list[str] = []
+    for suffix in primary_suffixes + companion_suffixes:
+        path = _safe_template_path(doc_type, f"{template_name}{suffix}")
+        if path is not None and path.is_file():
+            path.unlink()
+            removed.append(path.name)
+
+    if not removed:
         return jsonify({"error": f"Template not found: {template_name}"}), 404
 
-    jsx_path.unlink()
-
-    # Clean up companion files if they exist
-    for suffix in ("_schema.json", ".adjustments.json"):
-        companion = _safe_template_path(doc_type, f"{template_name}{suffix}")
-        if companion is not None and companion.is_file():
-            companion.unlink()
-
-    return jsonify({"success": True, "source": "filesystem"}), 200
+    logger.info(
+        "Removed file-based template %s/%s: %s",
+        doc_type,
+        template_name,
+        ", ".join(removed),
+    )
+    return jsonify({"success": True, "source": "filesystem", "removed": removed}), 200
 
 
 # ── Field configuration routes ─────────────────────────────────────

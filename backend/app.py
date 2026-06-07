@@ -34,29 +34,31 @@ def create_app() -> Flask:
 
     app = Flask(__name__)
     # Enable CORS for frontend dev server - using manual handlers for Safari compatibility
-    # Explicit CORS headers - handles preflight and actual requests
+    # Accept any localhost origin (Vite may start on 5173, 5174, etc.)
+    def _cors_origin():
+        origin = request.headers.get('Origin', '')
+        if origin and 'localhost' in origin:
+            return origin
+        return 'http://localhost:5173'
+
     @app.before_request
     def handle_preflight():
         if request.method == "OPTIONS":
             response = Flask.response_class()
-            response.headers["Access-Control-Allow-Origin"] = "http://localhost:5173"
+            response.headers["Access-Control-Allow-Origin"] = _cors_origin()
             response.headers["Access-Control-Allow-Headers"] = "Content-Type, Authorization, X-Requested-With, Accept"
             response.headers["Access-Control-Allow-Methods"] = "GET, POST, PUT, DELETE, OPTIONS, PATCH"
             response.headers["Access-Control-Allow-Credentials"] = "false"
             response.headers["Access-Control-Max-Age"] = "3600"
             return response
-    
+
     @app.after_request
     def after_request(response):
-        origin = request.headers.get('Origin', '')
-        # Always set CORS headers for development (localhost:5173)
-        # This ensures Safari and other browsers get the headers
-        if 'localhost:5173' in origin or not origin:
-            response.headers['Access-Control-Allow-Origin'] = 'http://localhost:5173'
-            response.headers['Access-Control-Allow-Headers'] = 'Content-Type, Authorization, X-Requested-With, Accept'
-            response.headers['Access-Control-Allow-Methods'] = 'GET, POST, PUT, DELETE, OPTIONS, PATCH'
-            response.headers['Access-Control-Allow-Credentials'] = 'false'
-            response.headers['Access-Control-Max-Age'] = '3600'
+        response.headers['Access-Control-Allow-Origin'] = _cors_origin()
+        response.headers['Access-Control-Allow-Headers'] = 'Content-Type, Authorization, X-Requested-With, Accept'
+        response.headers['Access-Control-Allow-Methods'] = 'GET, POST, PUT, DELETE, OPTIONS, PATCH'
+        response.headers['Access-Control-Allow-Credentials'] = 'false'
+        response.headers['Access-Control-Max-Age'] = '3600'
         return response
 
     # Secret key for session (used by OAuth state)

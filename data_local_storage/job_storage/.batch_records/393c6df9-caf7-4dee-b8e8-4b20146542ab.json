@@ -1,0 +1,17 @@
+{
+  "batch_id": "393c6df9-caf7-4dee-b8e8-4b20146542ab",
+  "job_ids": [
+    "1b851bfb-5158-414e-a9b2-ab170bf25eaa"
+  ],
+  "doc_type_groups": {
+    "quotation": [
+      "1b851bfb-5158-414e-a9b2-ab170bf25eaa"
+    ]
+  },
+  "status": "completed",
+  "created_at": "2026-06-07T03:13:30.007040+00:00",
+  "aggregated_doc_types": [
+    "quotation"
+  ],
+  "expires_at": 1780803904.1679099
+}

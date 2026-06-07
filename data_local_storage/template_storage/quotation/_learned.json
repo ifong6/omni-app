@@ -1,29 +1,13 @@
 {
   "version": 1,
   "doc_type": "quotation",
-  "generated_at": "2026-03-30T04:43:00.346510+00:00",
+  "generated_at": "2026-06-07T03:22:31.764947+00:00",
   "sample_count": 1,
   "confidence": "low",
-  "active_template": "Chunpak Engineering Consultancy, Quotation",
+  "active_template": "Bbb建築工程有限公司 Quotation",
   "fields": {
     "required": {
-      "company_address": {
-        "type": "string",
-        "seen_in": "1/1"
-      },
-      "company_email": {
-        "type": "string",
-        "seen_in": "1/1"
-      },
-      "company_phone": {
-        "type": "string",
-        "seen_in": "1/1"
-      },
-      "company_sign_date": {
-        "type": "string",
-        "seen_in": "1/1"
-      },
-      "company_signer_name": {
+      "company_signature_date": {
         "type": "string",
         "seen_in": "1/1"
       },
@@ -35,15 +19,11 @@
         "type": "string",
         "seen_in": "1/1"
       },
-      "customer_sign_date": {
+      "customer_phone": {
         "type": "string",
         "seen_in": "1/1"
       },
-      "customer_signature": {
-        "type": "string",
-        "seen_in": "1/1"
-      },
-      "date": {
+      "customer_signature_date": {
         "type": "string",
         "seen_in": "1/1"
       },
@@ -52,6 +32,10 @@
         "seen_in": "1/1"
       },
       "project_name": {
+        "type": "string",
+        "seen_in": "1/1"
+      },
+      "quotation_date": {
         "type": "string",
         "seen_in": "1/1"
       },
@@ -68,15 +52,11 @@
   },
   "company_defaults": {
     "remarks": {
-      "value": "1. 本報價不包括任何文件運輸及提交工作；\n2. 本報價不包括文件打印服務；\n3. 本報價在發出日起60天有效；\n4. 如對本報價有何問題請與我司聯繫。",
-      "confidence": "1/1"
-    },
-    "company_signer_name": {
-      "value": "TAI WEI KIT",
+      "value": "1. 本報價不包括任何文件運輸及提交工作；\n2. 本報價不包括文件打印服務；\n3. 本報價在發出日起60天有效；\n4. 如對本報價有何問題請與我司聯繫。\n5. 付款方式︰預先支付50%，完工後付50%。",
       "confidence": "1/1"
     },
     "company_address": {
-      "value": "澳門宋玉生廣場１８０號東南亞商業中心４樓Ａ",
+      "value": "澳門宋玉生廣場180號東南亞商業中心4樓A",
       "confidence": "1/1"
     },
     "company_phone": {
@@ -90,13 +70,14 @@
   },
   "numbering": {
     "field": "quotation_number",
-    "pattern": "Q-{job_ref}-{year}-{sequence:2d}-{sequence:1d}",
+    "pattern": "Q-{job_ref}-{year}-{sequence:2d}-{revision}",
     "confidence": "1/1",
     "consistent": true
   },
   "item_columns": {
     "confirmed": [
       "description",
+      "discount",
       "id",
       "quantity",
       "unit",
@@ -107,8 +88,8 @@
   "currency": "MOP",
   "sources": [
     {
-      "name": "Chunpak Engineering Consultancy, Quotation",
-      "schema_file": "Chunpak Engineering Consultancy, Quotation_schema.json"
+      "name": "Bbb建築工程有限公司 Quotation",
+      "schema_file": "Bbb建築工程有限公司 Quotation_schema.json"
     }
   ]
 }

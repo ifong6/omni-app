@@ -25,6 +25,7 @@ def extract_template_v3(
     override_numbering_rules: Optional[Dict[str, Any]] = None,
     skip_aggregation: bool = False,
     source_type: str = "pdf",
+    job_id: Optional[str] = None,
 ) -> Tuple[Dict[str, Any], int]:
     """
     Start the V3 pipeline in a background thread.
@@ -34,11 +35,12 @@ def extract_template_v3(
 
     Args:
         source_type: "pdf" or "xlsx" — determines which pipeline branch to use.
+        job_id: Optional pre-assigned job ID (e.g. from detect phase) to reuse.
     """
     if not pdf_path.exists():
         return {"error": f"Source file not found: {pdf_path}"}, 404
 
-    job_id = str(uuid.uuid4())
+    job_id = job_id or str(uuid.uuid4())
 
     # Persistent output dir (survives beyond this request)
     output_dir = settings.STORAGE_ROOT / job_id
