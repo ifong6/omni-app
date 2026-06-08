@@ -117,6 +117,7 @@ def run_templatize(
         merged_jsx, parsed_data, validation_report or {},
         layout_metadata, table_schema=table_schema,
         numbering_rules=numbering_rules,
+        document_type=document_type,
     )
 
     response: ClaudeTemplatizeOutput = invoke_llm(

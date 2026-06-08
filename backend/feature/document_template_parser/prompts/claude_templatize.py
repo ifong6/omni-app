@@ -439,6 +439,39 @@ VALIDATION_WARNINGS_SECTION = """
         that only shows when `props.interactive` is true.
 """
 
+RECEIPT_HINTS_SECTION = """
+      ### RECEIPT-SPECIFIC RULES
+      This document is a **Receipt (收據)** — a payment confirmation, NOT an invoice or quotation.
+
+      **Structure**: Receipts are simple key-value forms. Do NOT generate an items table
+      with add/delete row controls. Instead, use labeled field rows (label + value pairs).
+
+      Expected fields (derive actual keys from the Normalized Data JSON):
+      - `receipt_date` or `date` — date of receipt
+      - `received_from` or `customer_name` — payer name / company
+      - `amount_text` — amount written in Chinese characters (e.g. 澳門幣伍仟叁佰圓整)
+      - `amount` — numeric currency amount (e.g. 5300.00)
+      - `payment_for` — description of what the payment covers (may include invoice reference)
+      - `invoice_reference` — related invoice number if present
+      - `payment_bank` — bank used for payment
+      - `cheque_number` or `transfer_number` — cheque or bank transfer reference number
+
+      **Layout rules**:
+      - Use `<section className="meta-info">` for the date and reference fields.
+      - Use `<section className="payment-details">` for amount, bank, cheque/transfer fields.
+      - Each field row: label (bold, nowrap, flexShrink: 0) + value (`{props.field}`), using
+        `display: flex` layout with underline styling matching the source document.
+      - If the source has a **dual-copy layout** (two identical receipts on one page),
+        generate only **ONE copy** as the template — the duplicate is for physical
+        carbon-copy purposes and should not appear in the digital template.
+      - `amount_text` (Chinese character amount) is a display field — keep it as a prop
+        but it is not interactively editable (render as ghost input like other data fields).
+      - Do NOT add "Add Item" or "Delete" row buttons — receipts have no line-item table.
+      - Do NOT generate `<table>` elements for the payment details — use stacked div rows.
+      - Signature fields: If the source document has signature areas, use `<SignatureField>`
+        as described in the signature sections above. If no signature area exists, omit it.
+"""
+
 OUTPUT_FORMAT_SECTION = """
       ## Output Format
       Return a JSON object with:
@@ -548,6 +581,7 @@ def build_claude_templatize_prompt(
     layout_metadata: Optional[Dict[str, Any]] = None,
     table_schema=None,
     numbering_rules: Optional[Dict[str, Any]] = None,
+    document_type: Optional[str] = None,
 ) -> str:
     """
     Constructs the system prompt for Claude to convert hardcoded JSX into a
@@ -594,6 +628,10 @@ def build_claude_templatize_prompt(
         SIGNATURE_PAD_SECTION.strip(),
         VALIDATION_WARNINGS_SECTION.strip(),
     ])
+
+    # Inject document-type-specific hints
+    if document_type == "receipt":
+        instruction_parts.append(RECEIPT_HINTS_SECTION.strip())
 
     instructions = "\n".join(instruction_parts)
 
