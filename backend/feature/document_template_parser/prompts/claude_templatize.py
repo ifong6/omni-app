@@ -461,9 +461,13 @@ RECEIPT_HINTS_SECTION = """
       - Use `<section className="payment-details">` for amount, bank, cheque/transfer fields.
       - Each field row: label (bold, nowrap, flexShrink: 0) + value (`{props.field}`), using
         `display: flex` layout with underline styling matching the source document.
-      - If the source has a **dual-copy layout** (two identical receipts on one page),
-        generate only **ONE copy** as the template — the duplicate is for physical
-        carbon-copy purposes and should not appear in the digital template.
+      - If the source has a **dual-copy layout** (two identical receipt forms on one page,
+        e.g. company copy on top + customer copy on bottom), **preserve BOTH copies**
+        in the template. Both copies use the same `{props.field}` references so they
+        display identical data. This layout is intentional — users print and cut the
+        page to give one copy to the customer and keep one for company records.
+        Add a subtle dashed separator line between the two copies (e.g.
+        `<div className="border-t border-dashed border-gray-300 my-4"></div>`).
       - `amount_text` (Chinese character amount) is a display field — keep it as a prop
         but it is not interactively editable (render as ghost input like other data fields).
       - Do NOT add "Add Item" or "Delete" row buttons — receipts have no line-item table.
