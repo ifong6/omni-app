@@ -67,6 +67,16 @@ def post_process_template_payload(
     template_jsx = re.sub(r'^import\s+.*;\s*\n?', '', template_jsx, flags=re.MULTILINE)
     template_jsx = re.sub(r'^export\s+default\s+\w+;\s*\n?', '', template_jsx, flags=re.MULTILINE)
 
+    # Normalize component name to "Template" — the JsxPreview iframe and
+    # downstream helpers all expect `const Template = ...`.  LLMs sometimes
+    # use "Document", "Receipt", "Invoice", etc.
+    template_jsx = re.sub(
+        r'\bconst\s+(?!Template\b|formatCurrency\b|SignatureField\b|LogoUploader\b)([A-Z][A-Za-z0-9]*)\s*=\s*\(\s*\{\s*props\s*,\s*setProps\s*\}\s*\)\s*=>\s*\{',
+        r'const Template = ({ props, setProps }) => {',
+        template_jsx,
+        count=1,
+    )
+
     # Strip LLM-generated external component definitions (SignatureField,
     # LogoUploader).  The rendering environments (JsxPreview iframe,
     # template_preview.html) provide their own implementations; duplicate

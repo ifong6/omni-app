@@ -121,12 +121,13 @@ DYNAMIC_TABLE_WIDTHS_SECTION = """
       ### 3. PRESERVE SOURCE LAYOUT EXACTLY
       - The non-interactive render of this template MUST be visually identical to the source JSX.
       - Do NOT invent new layout changes. Copy the source markup exactly.
-      - **Colors and typography**: If a **Style Guide** is provided in the Context section,
-        apply those exact colors, font sizes, font weights, and letter spacings using inline
-        `style={{}}` attributes. The Style Guide is extracted from the original document and
-        is the authoritative source for visual styling. Use it to correct any color/style
-        inaccuracies in the source JSX (e.g. if the source uses `text-gray-900` but the
-        Style Guide says `#8B0000`, use `style={{color: '#8B0000'}}` instead).
+      - **Colors, typography, and alignment**: If a **Style Guide** is provided in the Context section,
+        apply those exact colors, font sizes, font weights, letter spacings, and text-align values
+        using inline `style={{}}` attributes. The Style Guide is extracted from the original document
+        and is the authoritative source for visual styling. Use it to correct any color/style/alignment
+        inaccuracies in the source JSX (e.g. if the source uses `text-gray-900` but the Style Guide
+        says `#8B0000`, use `style={{color: '#8B0000'}}` instead; if the Style Guide says
+        `text-align: center`, apply `text-center` or `style={{textAlign: 'center'}}` on that element).
       - Keep all `w-[X%]` arbitrary width classes on `<th>` and `<td>` elements exactly as in the source JSX.
       - The description column must retain its wide width (typically `w-[40%]` or more).
       - Do NOT reset column widths to `auto` or remove width classes.
@@ -457,10 +458,9 @@ RECEIPT_HINTS_SECTION = """
       - `cheque_number` or `transfer_number` — cheque or bank transfer reference number
 
       **Layout rules**:
-      - Use `<section className="meta-info">` for the date and reference fields.
-      - Use `<section className="payment-details">` for amount, bank, cheque/transfer fields.
-      - Each field row: label (bold, nowrap, flexShrink: 0) + value (`{props.field}`), using
-        `display: flex` layout with underline styling matching the source document.
+      - **Preserve the source JSX layout and alignment exactly.** Do not restructure the
+        receipt layout. If the source centers content, keep it centered. If it uses specific
+        spacing or indentation, preserve that.
       - If the source has a **dual-copy layout** (two identical receipt forms on one page,
         e.g. company copy on top + customer copy on bottom), **preserve BOTH copies**
         in the template. Both copies use the same `{props.field}` references so they
@@ -471,7 +471,6 @@ RECEIPT_HINTS_SECTION = """
       - `amount_text` (Chinese character amount) is a display field — keep it as a prop
         but it is not interactively editable (render as ghost input like other data fields).
       - Do NOT add "Add Item" or "Delete" row buttons — receipts have no line-item table.
-      - Do NOT generate `<table>` elements for the payment details — use stacked div rows.
       - Signature fields: If the source document has signature areas, use `<SignatureField>`
         as described in the signature sections above. If no signature area exists, omit it.
 """
@@ -647,7 +646,8 @@ def build_claude_templatize_prompt(
             style_guide_ctx = f"""
       **Style Guide (authoritative — from original document):**
       Apply these exact styles via inline `style={{{{}}}}` attributes on the matching elements.
-      These override any Tailwind color/font classes from the source JSX.
+      This includes color, font-weight, font-size, letter-spacing, and text-align.
+      These override any Tailwind color/font/alignment classes from the source JSX.
 {style_guide}
 """
 
