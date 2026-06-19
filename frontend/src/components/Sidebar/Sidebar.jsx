@@ -54,7 +54,7 @@ const Sidebar = ({ isExpanded, setIsExpanded }) => {
   // Mini sidebar (icon-only)
   if (!isExpanded) {
     return (
-      <div className="w-16 h-screen bg-white/80 backdrop-blur-xl flex flex-col items-center fixed left-0 top-0 py-4 z-40 border-r border-gray-200/60">
+      <div className="w-16 h-screen bg-white/80 backdrop-blur-xl flex flex-col items-center fixed left-0 top-0 py-4 z-40 border-r border-gray-300">
         {/* Logo */}
         <div className="mb-6">
           <div className="w-10 h-10 bg-btn-brand rounded-xl flex items-center justify-center shadow-lg shadow-purple-500/20">
@@ -103,7 +103,7 @@ const Sidebar = ({ isExpanded, setIsExpanded }) => {
 
   // Expanded sidebar
   return (
-    <div className="w-72 h-screen bg-white/80 backdrop-blur-xl flex flex-col fixed left-0 top-0 z-40 border-r border-gray-200/60">
+    <div className="w-72 h-screen bg-white/80 backdrop-blur-xl flex flex-col fixed left-0 top-0 z-40 border-r border-gray-300">
       {/* Header */}
       <div className="p-4 flex items-center justify-between">
         <div className="flex items-center gap-3">

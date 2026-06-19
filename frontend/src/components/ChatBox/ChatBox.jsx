@@ -348,7 +348,7 @@ const ChatBox = ({
       {/* Input Area */}
       <div className="py-4 px-4 md:px-16 lg:px-32 xl:px-48 border-t border-gray-100 bg-white">
         {/* Input container */}
-        <div className="relative bg-white rounded-2xl transition-all duration-300 ease-apple border border-gray-200">
+        <div className="relative bg-white rounded-2xl transition-all duration-300 ease-apple border border-gray-300">
           <input
             type="text"
             value={inputValue}

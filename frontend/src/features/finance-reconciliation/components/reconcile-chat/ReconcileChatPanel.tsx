@@ -268,7 +268,7 @@ export function ReconcileChatPanel({ embedded = false, onClose }: ReconcileChatP
 
       <div
         ref={scrollRef}
-        className="flex-1 overflow-y-auto px-4 py-3 space-y-3 bg-[#f7f8fb]"
+        className={`flex-1 overflow-y-auto px-4 space-y-3 bg-[#f7f8fb] ${embedded ? "pt-3 pb-28" : "py-3"}`}
       >
         {showEmpty ? (
             <div className="flex flex-col items-start gap-4 pt-2">
@@ -291,7 +291,13 @@ export function ReconcileChatPanel({ embedded = false, onClose }: ReconcileChatP
       </div>
 
       {/* Input bar */}
-      <div className="border-t border-gray-200 bg-white px-3 py-2 space-y-1">
+      <div
+        className={
+          embedded
+            ? "absolute bottom-4 left-1/2 -translate-x-1/2 w-1/2 max-w-3xl min-w-[480px] rounded-2xl border border-gray-300 bg-white shadow-lg shadow-gray-900/5 px-3 py-2 space-y-1 z-10"
+            : "border-t border-gray-200 bg-white px-3 py-2 space-y-1"
+        }
+      >
         {/* Attached files preview */}
         <AttachedFileList
           files={isTemplateUploadPending ? templateUploadFiles : attachedFiles}
@@ -344,19 +350,21 @@ export function ReconcileChatPanel({ embedded = false, onClose }: ReconcileChatP
           </div>
         )}
 
-        <div className="flex items-center gap-2">
-          <ChatFileAttach
-            files={isTemplateUploadPending ? templateUploadFiles : attachedFiles}
-            onFilesChange={(nextFiles) => {
-              if (isTemplateUploadPending) {
-                pushTemplateUploadFiles(nextFiles.slice(0, 1));
-                return;
-              }
-              setAttachedFiles(nextFiles);
-            }}
-            maxFiles={isTemplateUploadPending ? 1 : MAX_FILES}
-            disabled={loading || isRecording}
-          />
+        <div className={`flex gap-2 ${embedded ? "items-start" : "items-center"}`}>
+          {!embedded && (
+            <ChatFileAttach
+              files={isTemplateUploadPending ? templateUploadFiles : attachedFiles}
+              onFilesChange={(nextFiles) => {
+                if (isTemplateUploadPending) {
+                  pushTemplateUploadFiles(nextFiles.slice(0, 1));
+                  return;
+                }
+                setAttachedFiles(nextFiles);
+              }}
+              maxFiles={isTemplateUploadPending ? 1 : MAX_FILES}
+              disabled={loading || isRecording}
+            />
+          )}
           <input
             type="text"
             value={draft}
@@ -372,7 +380,11 @@ export function ReconcileChatPanel({ embedded = false, onClose }: ReconcileChatP
               }
             }}
             placeholder="Ask Omni-Agent..."
-            className="flex-1 text-sm text-black px-3 py-2 rounded-md border border-gray-200 focus:outline-none focus:ring-2 focus:ring-indigo-100 focus:border-indigo-300"
+            className={
+              embedded
+                ? "flex-1 text-sm text-black px-3 pt-2 pb-14 bg-transparent border-0 placeholder-gray-400 focus:outline-none"
+                : "flex-1 text-sm text-black px-3 py-2 rounded-md border border-gray-300 focus:outline-none focus:ring-2 focus:ring-indigo-100 focus:border-indigo-300"
+            }
             disabled={loading || isRecording}
           />
           {draft.trim() ? (
