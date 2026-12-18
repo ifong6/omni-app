@@ -1,0 +1,63 @@
+{
+  "properties": {
+    "amount_chinese": {
+      "default": "{{amount_chinese}}",
+      "type": "string"
+    },
+    "amount_mop": {
+      "default": "{{amount_mop}}",
+      "type": "string"
+    },
+    "bank_name": {
+      "default": "{{bank_name}}",
+      "type": "string"
+    },
+    "check_number": {
+      "default": "{{check_number}}",
+      "type": "string"
+    },
+    "date": {
+      "default": "{{date}}",
+      "type": "string"
+    },
+    "interactive": {
+      "default": false,
+      "type": "boolean",
+      "x-ui-state": true
+    },
+    "invoice_number": {
+      "default": "INV-JCP- 24-026-1",
+      "source": "boilerplate",
+      "type": "string"
+    },
+    "payment_for": {
+      "default": "{{payment_for}}",
+      "type": "string"
+    },
+    "received_from": {
+      "default": "{{received_from}}",
+      "type": "string"
+    },
+    "signature_map": {
+      "additionalProperties": {
+        "type": "string"
+      },
+      "default": {},
+      "description": "Map of signature field keys to PNG data URLs",
+      "type": "object"
+    }
+  },
+  "required": [
+    "date",
+    "received_from",
+    "amount_chinese",
+    "invoice_number",
+    "payment_for",
+    "amount_mop",
+    "bank_name",
+    "check_number",
+    "interactive",
+    "signature_map"
+  ],
+  "type": "object"
+}

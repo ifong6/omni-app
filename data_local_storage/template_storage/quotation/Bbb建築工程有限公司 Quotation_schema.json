@@ -15,7 +15,7 @@
     },
     "quotation_number": {
       "type": "string",
-      "default": "Q-{job_ref}-{year}-{sequence:2d}-{revision}",
+      "default": "Q-{job_ref}-{year}-{sequence}-{revision}",
       "source": "pattern"
     },
     "quotation_date": {
@@ -77,9 +77,34 @@
       "type": "string",
       "default": "{{customer_signature_date}}"
     },
+    "customer_signer": {
+      "type": "string",
+      "default": "客戶簽名 Customer Signature",
+      "source": "constant",
+      "description": "Caption under the customer's signature line — who signs for the client (e.g. 管理機關主席簽名確認). Differs per quotation."
+    },
     "company_signature_date": {
       "type": "string",
       "default": "{{company_signature_date}}"
+    },
+    "company_signer": {
+      "type": "string",
+      "default": "公司代表 Company Representative",
+      "source": "constant",
+      "description": "Caption under the company's signature line — who signs for us (e.g. 技術員 XXX). Differs per quotation."
+    },
+    "interactive": {
+      "type": "boolean",
+      "default": false,
+      "x-ui-state": true
+    },
+    "signature_map": {
+      "type": "object",
+      "description": "Map of signature field keys to PNG data URLs",
+      "additionalProperties": {
+        "type": "string"
+      },
+      "default": {}
     },
     "company_address": {
       "type": "string",
@@ -98,19 +123,6 @@
       "default": "chunpak.consultancy@gmail.com",
       "source": "constant",
       "x-static": true
-    },
-    "interactive": {
-      "type": "boolean",
-      "default": false,
-      "x-ui-state": true
-    },
-    "signature_map": {
-      "type": "object",
-      "description": "Map of signature field keys to PNG data URLs",
-      "additionalProperties": {
-        "type": "string"
-      },
-      "default": {}
     }
   },
   "x-external-components": [

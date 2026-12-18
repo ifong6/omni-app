@@ -1,0 +1,61 @@
+{
+  "quotations": {
+    "1": {
+      "id": "4fbf66e7-285c-46e0-acd8-fd824acabeed",
+      "quo_no": "Q-JCP-26-01-1",
+      "job_no": "JCP-26-01-2",
+      "status": "ACCEPTED",
+      "date_issued": "2026-09-03",
+      "client_name": "CCC大樓",
+      "client_address": "",
+      "client_phone": "",
+      "project_name": "外牆航拍檢測",
+      "project_item_description": "外牆航拍檢測",
+      "sub_amount": 4500.0,
+      "total_amount": 4500.0,
+      "currency": "MOP",
+      "revision": "0",
+      "quantity": 1.0,
+      "unit": "Lot",
+      "date_created": "2026-09-04T05:49:43.651217"
+    },
+    "2": {
+      "id": "ef561e17-3a04-4f11-8eee-5c9195ea6d76",
+      "quo_no": "Q-JCP-26-01-2",
+      "job_no": "JCP-26-01-1",
+      "status": "CREATED",
+      "date_issued": "2026-09-30",
+      "client_name": "CCC大樓業主",
+      "client_address": "",
+      "client_phone": "",
+      "project_name": "樓宇檢測",
+      "project_item_description": "樓宇檢測",
+      "sub_amount": 4500.0,
+      "total_amount": 4500.0,
+      "currency": "MOP",
+      "revision": "0",
+      "quantity": 1.0,
+      "unit": "Lot",
+      "date_created": "2026-10-01T03:27:45.553827"
+    },
+    "3": {
+      "id": "bf8ce4a6-16b1-40f7-b3dc-b50df8eb8dfe",
+      "quo_no": "Q-JCP-26-01-3",
+      "job_no": "JCP-26-01-1",
+      "status": "CREATED",
+      "date_issued": "2026-09-30",
+      "client_name": "CCC大樓業主",
+      "client_address": "",
+      "client_phone": "",
+      "project_name": "樓宇檢測",
+      "project_item_description": "樓宇檢測",
+      "sub_amount": 4500.0,
+      "total_amount": 4500.0,
+      "currency": "MOP",
+      "revision": "0",
+      "quantity": 1.0,
+      "unit": "Lot",
+      "date_created": "2026-10-01T03:33:09.707411"
+    }
+  }
+}

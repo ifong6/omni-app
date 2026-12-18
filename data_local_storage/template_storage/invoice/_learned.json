@@ -1,0 +1,72 @@
+{
+  "version": 1,
+  "doc_type": "invoice",
+  "generated_at": "2026-06-07T21:22:43.115973+00:00",
+  "sample_count": 1,
+  "confidence": "low",
+  "active_template": "Abc建築工程有限公司 Invoice",
+  "fields": {
+    "required": {
+      "company_signature_date": {
+        "type": "string",
+        "seen_in": "1/1"
+      },
+      "customer_address": {
+        "type": "string",
+        "seen_in": "1/1"
+      },
+      "customer_name": {
+        "type": "string",
+        "seen_in": "1/1"
+      },
+      "customer_signature_date": {
+        "type": "string",
+        "seen_in": "1/1"
+      },
+      "invoice_date": {
+        "type": "string",
+        "seen_in": "1/1"
+      },
+      "invoice_number": {
+        "type": "string",
+        "seen_in": "1/1"
+      },
+      "items": {
+        "type": "array",
+        "seen_in": "1/1"
+      },
+      "project_name": {
+        "type": "string",
+        "seen_in": "1/1"
+      }
+    },
+    "optional": {}
+  },
+  "company_defaults": {},
+  "numbering": {
+    "field": "invoice_number",
+    "pattern": "INV-{job_ref}-{year}-{sequence:2d}-{revision:1d}",
+    "confidence": "1/1",
+    "consistent": true
+  },
+  "item_columns": {
+    "confirmed": [
+      "amount",
+      "description",
+      "discount",
+      "id",
+      "quantity",
+      "sequence",
+      "unit",
+      "unit_price"
+    ],
+    "sometimes": []
+  },
+  "currency": "MOP",
+  "sources": [
+    {
+      "name": "Abc建築工程有限公司 Invoice",
+      "schema_file": "Abc建築工程有限公司 Invoice_schema.json"
+    }
+  ]
+}

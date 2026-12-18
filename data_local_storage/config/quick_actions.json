@@ -1,0 +1,51 @@
+{
+  "quick_actions": {
+    "1": {
+      "id": 1,
+      "label": "See active job",
+      "icon_key": "HiOutlineBriefcase",
+      "intent": null,
+      "placeholder": null,
+      "prompt": "Show my active jobs",
+      "sort_order": 1
+    },
+    "2": {
+      "id": 2,
+      "label": "Add new job",
+      "icon_key": "HiOutlineClipboardList",
+      "intent": "job:create",
+      "placeholder": "Tell Omni about the new job…",
+      "sort_order": 2
+    },
+    "3": {
+      "id": 3,
+      "label": "Create quotation",
+      "icon_key": "HiOutlineDocumentText",
+      "intent": "quotation:create",
+      "placeholder": "Tell Omni about the quotation…",
+      "sort_order": 3
+    },
+    "4": {
+      "id": 4,
+      "label": "Issue invoice",
+      "icon_key": "HiOutlineCurrencyDollar",
+      "intent": "invoice:create",
+      "placeholder": "Tell Omni about the invoice…",
+      "sort_order": 4
+    },
+    "5": {
+      "id": 5,
+      "label": "Reconcile",
+      "icon_key": "HiOutlineSwitchHorizontal",
+      "intent": null,
+      "placeholder": null,
+      "route": "/finance/reconcile/upload",
+      "sort_order": 5
+    }
+  },
+  "meta": {
+    "1": {
+      "seed_version": 3
+    }
+  }
+}

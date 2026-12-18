@@ -1,12 +1,24 @@
 {
   "version": 1,
   "doc_type": "quotation",
-  "generated_at": "2026-06-07T03:22:31.764947+00:00",
+  "generated_at": "2026-06-12T02:15:32.921958+00:00",
   "sample_count": 1,
   "confidence": "low",
   "active_template": "Bbb建築工程有限公司 Quotation",
   "fields": {
     "required": {
+      "company_address": {
+        "type": "string",
+        "seen_in": "1/1"
+      },
+      "company_email": {
+        "type": "string",
+        "seen_in": "1/1"
+      },
+      "company_phone": {
+        "type": "string",
+        "seen_in": "1/1"
+      },
       "company_signature_date": {
         "type": "string",
         "seen_in": "1/1"
@@ -70,7 +82,7 @@
   },
   "numbering": {
     "field": "quotation_number",
-    "pattern": "Q-{job_ref}-{year}-{sequence:2d}-{revision}",
+    "pattern": "Q-{job_ref}-{year}-{sequence}-{revision}",
     "confidence": "1/1",
     "consistent": true
   },

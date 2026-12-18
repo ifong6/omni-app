@@ -1,0 +1,69 @@
+{
+  "version": 1,
+  "doc_type": "receipt",
+  "generated_at": "2026-06-12T01:47:34.928589+00:00",
+  "sample_count": 1,
+  "confidence": "low",
+  "active_template": "Chunpak Engineering Consultancy, Receipt",
+  "fields": {
+    "required": {
+      "amount_chinese": {
+        "type": "string",
+        "seen_in": "1/1"
+      },
+      "amount_mop": {
+        "type": "string",
+        "seen_in": "1/1"
+      },
+      "bank_name": {
+        "type": "string",
+        "seen_in": "1/1"
+      },
+      "check_number": {
+        "type": "string",
+        "seen_in": "1/1"
+      },
+      "date": {
+        "type": "string",
+        "seen_in": "1/1"
+      },
+      "invoice_number": {
+        "type": "string",
+        "seen_in": "1/1"
+      },
+      "payment_for": {
+        "type": "string",
+        "seen_in": "1/1"
+      },
+      "received_from": {
+        "type": "string",
+        "seen_in": "1/1"
+      }
+    },
+    "optional": {}
+  },
+  "company_defaults": {
+    "invoice_number": {
+      "value": "INV-JCP- 24-026-1",
+      "confidence": "1/1"
+    }
+  },
+  "numbering": {
+    "field": "invoice_number",
+    "pattern": "INV-{job_ref}-{year}-{sequence:3d}-{sequence:1d}",
+    "confidence": "1/1",
+    "consistent": false,
+    "inferred_from_literal": true
+  },
+  "item_columns": {
+    "confirmed": [],
+    "sometimes": []
+  },
+  "currency": "MOP",
+  "sources": [
+    {
+      "name": "Chunpak Engineering Consultancy, Receipt",
+      "schema_file": "Chunpak Engineering Consultancy, Receipt_schema.json"
+    }
+  ]
+}

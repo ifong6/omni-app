@@ -1,0 +1,102 @@
+{
+  "type": "object",
+  "properties": {
+    "customer_name": {
+      "type": "string",
+      "default": "{{customer_name}}"
+    },
+    "customer_address": {
+      "type": "string",
+      "default": "{{customer_address}}"
+    },
+    "invoice_number": {
+      "type": "string",
+      "default": "INV-{job_ref}-{year}-{sequence:2d}-{revision:1d}",
+      "source": "pattern"
+    },
+    "invoice_date": {
+      "type": "string",
+      "default": "{{invoice_date}}"
+    },
+    "project_name": {
+      "type": "string",
+      "default": "{{project_name}}"
+    },
+    "items": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "default": "{{item_id}}"
+          },
+          "sequence": {
+            "type": "string",
+            "default": "{{sequence}}"
+          },
+          "description": {
+            "type": "string",
+            "default": "{{description}}"
+          },
+          "quantity": {
+            "type": "number",
+            "default": 0
+          },
+          "unit": {
+            "type": "string",
+            "default": "{{unit}}"
+          },
+          "unit_price": {
+            "type": "number",
+            "default": 0
+          },
+          "discount": {
+            "type": "string",
+            "default": "{{discount}}"
+          },
+          "amount": {
+            "type": "number",
+            "default": 0
+          }
+        }
+      },
+      "default": [
+        {
+          "id": "{{item_id}}",
+          "sequence": "{{sequence}}",
+          "description": "{{description}}",
+          "quantity": 0,
+          "unit": "{{unit}}",
+          "unit_price": 0,
+          "discount": "{{discount}}",
+          "amount": 0
+        }
+      ]
+    },
+    "customer_signature_date": {
+      "type": "string",
+      "default": "{{customer_signature_date}}"
+    },
+    "company_signature_date": {
+      "type": "string",
+      "default": "{{company_signature_date}}"
+    },
+    "interactive": {
+      "type": "boolean",
+      "default": false,
+      "x-ui-state": true
+    },
+    "signature_map": {
+      "type": "object",
+      "description": "Map of signature field keys to PNG data URLs",
+      "additionalProperties": {
+        "type": "string"
+      },
+      "default": {}
+    }
+  },
+  "x-external-components": [
+    "SignatureField"
+  ]
+}
