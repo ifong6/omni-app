@@ -688,44 +688,82 @@ extension ReportBlock.Row: Identifiable {
     var id: String { key ?? title }
 }
 
-// MARK: - Insight (POST /agent/report-insight)
+// MARK: - Coach (POST /agent/report-insight, POST /agent/coach-chat)
 
-/// The Insight Agent's strip under a report card (backend `finance_agent/insight/`): a verdict pill
-/// (`tone` comes from thresholds in omni-staged.yaml → insights, never from the LLM), 1–2 sentences on
-/// what the numbers mean, and up to 2 chips in the card-action shape (`spec` reruns the report,
-/// `mode: arm` fills the input box).
+/// The coach's block (backend `finance_agent/insight/`). `kind` "insight" is the strip under a report card:
+/// `read` (what the numbers mean for the business), 2–3 `options` (a path and its likely effect — never an
+/// order; some carry a card action that does it) and `ask` (one question back). `kind` "coach_reply" is the
+/// coach answering in coach mode: `read` is the answer, sometimes with a calculation table (`breakdown`).
+/// `tone` only steers what the coach leads with; it is not shown. A schema-1 block (verdict pill + `text`)
+/// still decodes: its `text` shows when there is no `read`.
 struct InsightBlock: Codable, Hashable, Sendable {
-    static let supportedSchema = 1
+    static let supportedSchema = 2
+
+    /// One path: a choice and what would likely follow. `action` (card-action shape) does exactly this path.
+    struct Option: Codable, Hashable, Sendable {
+        var text: String
+        var action: ReportBlock.Action?
+    }
+
+    /// How a figure is worked out, row by row (label · calc · amount); the last row is the result.
+    struct Breakdown: Codable, Hashable, Sendable {
+        struct Row: Codable, Hashable, Sendable {
+            var label: String
+            var calc: String?
+            var amount: String
+        }
+        var id: String?
+        var title: String
+        var rows: [Row] = []
+
+        enum CodingKeys: String, CodingKey { case id, title, rows }
+
+        init(from decoder: Decoder) throws {
+            let c = try decoder.container(keyedBy: CodingKeys.self)
+            id = c.lenientString(.id)
+            title = c.lenientString(.title) ?? ""
+            rows = c.lenientArray(Row.self, .rows)
+        }
+    }
 
     var schemaVersion: Int?
+    /// insight | coach_reply
+    var kind: String?
     var lens: String?
-    /// positive | neutral | caution | critical
     var tone: String?
-    /// The pill's words (良好 / 平穩 / 留意 / 要處理).
-    var label: String?
-    /// The strip's heading (分析 / Insight).
+    /// The heading (分析 / Coach).
     var title: String?
+    var read: String
+    var options: [Option] = []
+    var ask: String
+    var breakdown: Breakdown?
+    /// The whole block as plain text (conversation memory, History, older apps).
     var text: String
-    var actions: [ReportBlock.Action] = []
-    /// The card's spec: the base the chips' `spec` is laid over (`/agent/report-card`).
+    /// The card's spec: the base an option's `spec` is laid over, and the card coach mode talks about.
     var spec: JSONValue?
 
-    var isSupported: Bool { (schemaVersion ?? 1) <= Self.supportedSchema && !text.isEmpty }
+    var isCoachReply: Bool { kind == "coach_reply" }
+    /// The main sentences: `read`, or a schema-1 block's `text`.
+    var mainText: String { read.isEmpty ? text : read }
+    var isSupported: Bool { (schemaVersion ?? 1) <= Self.supportedSchema && !mainText.isEmpty }
 
     enum CodingKeys: String, CodingKey {
-        case lens, tone, label, title, text, actions, spec
+        case kind, lens, tone, title, read, options, ask, breakdown, text, spec
         case schemaVersion = "schema_version"
     }
 
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         schemaVersion = c.lenientInt(.schemaVersion)
+        kind = c.lenientString(.kind)
         lens = c.lenientString(.lens)
         tone = c.lenientString(.tone)
-        label = c.lenientString(.label)
         title = c.lenientString(.title)
+        read = c.lenientString(.read) ?? ""
+        options = c.lenientArray(Option.self, .options)
+        ask = c.lenientString(.ask) ?? ""
+        breakdown = c.lenient(Breakdown.self, .breakdown)
         text = c.lenientString(.text) ?? ""
-        actions = c.lenientArray(ReportBlock.Action.self, .actions)
         spec = try? c.decodeIfPresent(JSONValue.self, forKey: .spec)
     }
 }
@@ -753,6 +791,35 @@ struct ReportInsightResponse: Decodable, Sendable {
     init(from decoder: Decoder) throws {
         let c = try decoder.container(keyedBy: CodingKeys.self)
         status = c.lenientString(.status) ?? "fail"
+        insight = c.lenient(InsightBlock.self, .insight)
+    }
+}
+
+/// `POST /agent/coach-chat` — coach mode: the owner asks the coach about a card (`spec`).
+struct CoachChatRequest: Encodable, Sendable {
+    var sessionId: String
+    var message: String
+    var spec: JSONValue
+
+    enum CodingKeys: String, CodingKey {
+        case sessionId = "session_id"
+        case message, spec
+    }
+}
+
+/// `status`: success (+ `result` = the answer, `insight` = the coach_reply block) · handoff (a new request —
+/// the app sends the same message to Omni as usual) · fail.
+struct CoachChatResponse: Decodable, Sendable {
+    var status: String
+    var result: String?
+    var insight: InsightBlock?
+
+    enum CodingKeys: String, CodingKey { case status, result, insight }
+
+    init(from decoder: Decoder) throws {
+        let c = try decoder.container(keyedBy: CodingKeys.self)
+        status = c.lenientString(.status) ?? "fail"
+        result = c.lenientString(.result)
         insight = c.lenient(InsightBlock.self, .insight)
     }
 }

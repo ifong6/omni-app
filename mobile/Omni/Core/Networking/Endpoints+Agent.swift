@@ -37,6 +37,12 @@ extension Endpoints {
         Endpoint(service: .main, method: .post, path: "/agent/report-insight", body: .json(request), timeout: 90)
     }
 
+    /// `POST /agent/coach-chat` — coach mode: the owner asks the coach about a card. Can take 10–20 s
+    /// (a larger model, sometimes with a planning step that looks up client or vendor history).
+    static func coachChat(_ request: CoachChatRequest) -> Endpoint<CoachChatResponse> {
+        Endpoint(service: .main, method: .post, path: "/agent/coach-chat", body: .json(request), timeout: 90)
+    }
+
     /// `GET /agent/quick-actions` — chat chips (sorted by `sort_order`).
     static func quickActions() -> Endpoint<QuickActionsResponse> {
         Endpoint(service: .main, method: .get, path: "/agent/quick-actions")

@@ -30,6 +30,7 @@ struct ChatComposer: View {
         .animation(.snappy(duration: 0.25), value: chat.pendingIntent)
         .animation(.snappy(duration: 0.25), value: chat.financeContext)
         .animation(.snappy(duration: 0.25), value: chat.isWaitingForFeedback)
+        .animation(.snappy(duration: 0.25), value: chat.coach)
     }
 
     // MARK: Status chips
@@ -37,9 +38,18 @@ struct ChatComposer: View {
     @ViewBuilder
     private var statusChips: some View {
         let context = chat.financeContext?.nilIfEmpty
-        if chat.pendingIntent != nil || context != nil || chat.isWaitingForFeedback {
+        if chat.pendingIntent != nil || context != nil || chat.isWaitingForFeedback || chat.coach != nil {
             ScrollView(.horizontal, showsIndicators: false) {
                 HStack(spacing: Theme.Spacing.sm) {
+                    if let coach = chat.coach {
+                        // Coach mode: messages go to the coach about this card; ✕ goes back to Omni.
+                        ComposerPill(
+                            title: L("Coach · %@", coach.title),
+                            systemImage: "sparkles",
+                            tint: Theme.Colors.aiWorking,
+                            onClear: { chat.endCoach() }
+                        )
+                    }
                     if chat.isWaitingForFeedback {
                         ComposerPill(
                             title: "Waiting for your reply",
@@ -77,6 +87,7 @@ struct ChatComposer: View {
         if let intent = chat.pendingIntent,
            let hint = chat.quickActions.first(where: { $0.intent == intent })?.placeholder { return hint }
         if let hint = chat.composerPlaceholder { return hint }
+        if chat.coach != nil { return L("Ask about this card…") }
         if chat.isWaitingForFeedback { return L("Reply to Omni…") }
         return L("Ask Omni anything…")
     }

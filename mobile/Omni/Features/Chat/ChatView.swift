@@ -79,6 +79,10 @@ struct ChatView: View {
             #endif
             .onAppear { focusIfRequested() }
             .onChange(of: router.chatFocusRequest) { _, _ in focusIfRequested() }
+            // Entering coach mode (「繼續問」): put the cursor in the composer.
+            .onChange(of: chat.coach) { _, coach in
+                if coach != nil { DispatchQueue.main.async { composerFocused = true } }
+            }
             .onDisappear { speech.stop() }
     }
 

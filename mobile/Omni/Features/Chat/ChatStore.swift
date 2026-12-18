@@ -62,10 +62,19 @@ struct ChatMessage: Identifiable, Codable, Hashable, Sendable {
     }
 }
 
+/// The card coach mode is about: while it is set, sends go to the coach (`/agent/coach-chat`).
+struct CoachContext: Hashable, Sendable {
+    var spec: JSONValue
+    /// The card's title, for the composer pill.
+    var title: String
+}
+
 /// Chat state + send routing. Ported from frontend/src/features/chat/state/chatSlice.ts
 /// (`sendMessage`, lines ~450-564).
 ///
 /// Routing for `send(_:)`:
+/// 0. `coach != nil` (and no intent / pending question) → `POST /agent/coach-chat`; a `handoff` (a new
+///    request) leaves coach mode and the same message goes on through 1–3.
 /// 1. `pendingIntent != nil` → `POST /agent/finance` (then `pendingIntent` is cleared).
 /// 2. `isWaitingForFeedback` → resume via `resumeVia` (`/agent/finance/resume` or
 ///    `/agent/resume-flow`); if the resume throws, clear the waiting flags and retry
@@ -110,6 +119,10 @@ final class ChatStore {
     /// Replies whose Insight Agent strip is on its way (message ids). Not persisted: a strip that never
     /// arrived simply isn't shown after a relaunch.
     private(set) var insightLoading: Set<String> = []
+    /// Coach mode (the strip's 「繼續問」): the next messages go to the coach about this card, until the user
+    /// leaves it (pill ✕), picks an Omni action, or asks for something new (the coach hands it back).
+    /// Not persisted: after a relaunch the chat starts with Omni.
+    private(set) var coach: CoachContext?
 
     // MARK: Dependencies
 
@@ -163,6 +176,24 @@ final class ChatStore {
         }
 
         do {
+            if let coach, intent == nil, !waitingForFeedback {
+                let response = try await api.send(Endpoints.coachChat(
+                    CoachChatRequest(sessionId: session, message: trimmed, spec: coach.spec)))
+                guard sessionId == session else { return }
+                switch response.status {
+                case "success":
+                    let block = response.insight?.isSupported == true ? response.insight : nil
+                    messages.append(ChatMessage(role: .agent, content: response.result ?? block?.mainText ?? "",
+                                                insight: block))
+                    return
+                case "handoff":
+                    self.coach = nil      // a new request (a quotation, a payment…): Omni takes it from here
+                default:
+                    messages.append(ChatMessage(role: .error, content: L("The coach couldn't answer that. Try again.")))
+                    return
+                }
+            }
+
             let reply: NormalizedAgentReply
             if let intent {
                 reply = try await api.agent(
@@ -240,6 +271,7 @@ final class ChatStore {
     /// shows as the user's turn, and the report engine answers directly — no router, no steps.
     func runCard(base: JSONValue?, spec: JSONValue?, label: String) async {
         guard let base, !isLoading else { return }
+        coach = nil
         messages.append(ChatMessage(role: .user, content: label))
         isLoading = true
         loadingStartedAt = Date()
@@ -290,9 +322,27 @@ final class ChatStore {
         }
     }
 
-    /// A card button in `arm` mode (記錄收款 …): puts its words in the input box for the user to finish.
+    /// A card button in `arm` mode (記錄收款 …): puts its words in the input box for the user to finish —
+    /// an Omni action, so it leaves coach mode.
     func arm(_ prefill: String) {
+        coach = nil
         draft = prefill
+    }
+
+    /// Enters coach mode for a card (「繼續問」 on its insight or on a coach reply). `title` = the card's
+    /// title for the pill; nil looks it up from the card in the conversation.
+    func startCoach(spec: JSONValue?, title: String? = nil) {
+        guard let spec else { return }
+        let card = messages.last { $0.report != nil && ($0.report?.spec == spec || $0.insight?.spec == spec) }
+        coach = CoachContext(spec: spec, title: title ?? card?.report?.title ?? L("Insight"))
+        pendingIntent = nil
+        composerPlaceholder = nil
+        persist()
+    }
+
+    /// Leaves coach mode: the next message goes to Omni.
+    func endCoach() {
+        coach = nil
     }
 
     /// Starts a fresh conversation: new `session_id`, clears messages and flags.
@@ -302,6 +352,7 @@ final class ChatStore {
         sessionId = UUID().uuidString.lowercased()
         messages = []
         insightLoading = []
+        coach = nil
         pendingIntent = nil
         isWaitingForFeedback = false
         resumeVia = nil
@@ -317,6 +368,7 @@ final class ChatStore {
         guard id != sessionId else { return }
         let snapshot = try await api.send(Endpoints.chatSession(id: id))
         stopAndArchiveCurrent()
+        coach = nil
         apply(snapshot)
         draft = ""
         persist()
@@ -363,6 +415,7 @@ final class ChatStore {
     /// intent and the finance context. Nil arguments leave the current value
     /// unchanged, except `intent` which is always replaced.
     func prepare(prefill: String?, intent: String?, context: FinanceContext?, placeholder: String? = nil) {
+        if intent != nil { coach = nil }
         if let prefill { draft = prefill }
         pendingIntent = intent
         if intent == nil { composerPlaceholder = nil } else if let placeholder { composerPlaceholder = placeholder }
@@ -373,6 +426,7 @@ final class ChatStore {
     /// Selects a quick action: with an intent → arm it (placeholder as hint);
     /// without → send its label as a normal message.
     func selectQuickAction(_ action: QuickAction) async {
+        coach = nil
         if let intent = action.intent {
             pendingIntent = intent
             composerPlaceholder = action.placeholder
@@ -428,6 +482,7 @@ final class ChatStore {
 
     /// Store-owned variant of `selectQuickAction`.
     func submitQuickAction(_ action: QuickAction) {
+        coach = nil
         if let intent = action.intent {
             pendingIntent = intent
             composerPlaceholder = action.placeholder

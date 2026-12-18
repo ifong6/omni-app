@@ -28,10 +28,14 @@ struct ChatMessageRow: View {
             AgentRow {
                 // Every finished reply keeps its steps, collapsed ("N steps" — tap to review), report answers too.
                 if let steps = message.steps, !steps.isEmpty { StepsSummary(steps: steps) }
-                AgentBubble(text: message.content)
+                if message.report == nil, let reply = message.insight, reply.isCoachReply, reply.isSupported {
+                    InsightCard(insight: reply, base: reply.spec)        // the coach answering in coach mode
+                } else {
+                    AgentBubble(text: message.content)
+                }
                 if let report = message.report, report.isSupported {
                     ReportCard(report: report)
-                    if report.insightLens != nil { InsightStrip(message: message, base: report.spec) }
+                    if report.insightLens != nil { InsightStrip(message: message, report: report) }
                 }
                 if let doc = message.attachedDocument {
                     DocumentCard(document: doc) { onOpenDocument(doc) }
@@ -619,19 +623,17 @@ enum CardRun {
 
 // MARK: Insight strip
 
-/// The Insight Agent's strip under a report card (`POST /agent/report-insight`): a verdict pill, what the
-/// numbers mean in 1–2 sentences, and up to 2 chips. A quiet "分析中…" line while it's on its way; if
-/// nothing comes back (nothing worth saying, or it failed) nothing shows — the card already answers.
-/// Soft AI tint so it reads as advice, apart from the computed card above it; its chips are all soft,
-/// so the card keeps the one filled (primary) chip.
+/// The coach's strip under a report card (`POST /agent/report-insight`). A quiet "分析中…" line while it's on
+/// its way; if nothing comes back (nothing worth saying, or it failed) nothing shows — the card already
+/// answers the question.
 struct InsightStrip: View {
     let message: ChatMessage
-    let base: JSONValue?
+    let report: ReportBlock
     @Environment(ChatStore.self) private var chat
 
     var body: some View {
         if let insight = message.insight, insight.isSupported {
-            content(insight)
+            InsightCard(insight: insight, base: report.spec, cardTitle: report.title)
         } else if chat.insightLoading.contains(message.id) {
             HStack(spacing: 6) {
                 Image(systemName: "sparkles")
@@ -642,10 +644,22 @@ struct InsightStrip: View {
             .padding(.horizontal, 4)
         }
     }
+}
 
-    private func content(_ insight: InsightBlock) -> some View {
-        let tint = CardPalette.tone(insight.tone)
-        return VStack(alignment: .leading, spacing: 10) {
+/// The coach's block — the strip's insight or a coach-mode reply: what it means (or the answer), a
+/// calculation table, the paths (each a choice and its likely effect; a chip when the app can do it), the
+/// coach's question, and 「繼續問」 to talk it through in coach mode. Soft AI tint, apart from the computed
+/// card above it; its chips are all soft, so the card keeps the one filled (primary) chip.
+struct InsightCard: View {
+    let insight: InsightBlock
+    let base: JSONValue?
+    var cardTitle: String? = nil
+    @Environment(ChatStore.self) private var chat
+
+    private var cardSpec: JSONValue? { insight.spec ?? base }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 6) {
                 Image(systemName: "sparkles")
                     .font(.footnote.weight(.semibold))
@@ -653,22 +667,47 @@ struct InsightStrip: View {
                 Text(insight.title ?? L("Insight"))
                     .font(.footnote.weight(.semibold))
                     .foregroundStyle(Theme.Colors.textSecondary)
-                if let label = insight.label {
-                    Text(label)
-                        .font(.caption.weight(.semibold))
-                        .foregroundStyle(tint)
-                        .padding(.horizontal, 8)
-                        .padding(.vertical, 2)
-                        .background(tint.opacity(0.12), in: Capsule())
-                }
                 Spacer(minLength: 0)
             }
-            Text(insight.text)
+            Text(insight.mainText)
                 .font(.subheadline)
                 .foregroundStyle(Theme.Colors.textPrimary)
                 .fixedSize(horizontal: false, vertical: true)
-            if !insight.actions.isEmpty {
-                CardChips(actions: insight.actions, run: run, filledFirst: false)
+                .textSelection(.enabled)
+            if let table = insight.breakdown, !table.rows.isEmpty {
+                BreakdownTable(table: table)
+            }
+            if !insight.options.isEmpty {
+                VStack(alignment: .leading, spacing: 10) {
+                    ForEach(Array(insight.options.enumerated()), id: \.offset) { _, option in
+                        OptionRow(option: option, run: run)
+                    }
+                }
+            }
+            if !insight.ask.isEmpty {
+                HStack(alignment: .firstTextBaseline, spacing: 6) {
+                    Image(systemName: "questionmark.bubble")
+                        .font(.footnote)
+                        .foregroundStyle(Theme.Colors.aiWorking)
+                    Text(insight.ask)
+                        .font(.subheadline)
+                        .foregroundStyle(Theme.Colors.textSecondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            if cardSpec != nil, chat.coach?.spec != cardSpec {
+                Button {
+                    Haptics.tap()
+                    chat.startCoach(spec: cardSpec, title: cardTitle)
+                } label: {
+                    Label(L("Ask the coach"), systemImage: "bubble.left.and.text.bubble.right")
+                        .font(.footnote.weight(.semibold))
+                        .foregroundStyle(Theme.Colors.aiWorking)
+                        .padding(.horizontal, 14)
+                        .padding(.vertical, 9)
+                        .background(Theme.Colors.card, in: Capsule())
+                }
+                .buttonStyle(.plain)
             }
         }
         .padding(16)
@@ -681,10 +720,85 @@ struct InsightStrip: View {
         Haptics.tap()
         switch action {
         case .spec(let spec, let label):
-            Task { await chat.runCard(base: message.insight?.spec ?? base, spec: spec, label: label) }
+            Task { await chat.runCard(base: cardSpec, spec: spec, label: label) }
         case .arm(let prefill):
             chat.arm(prefill)
         }
+    }
+}
+
+/// One path: the sentence, and a soft chip under it when the app can do exactly this path.
+private struct OptionRow: View {
+    let option: InsightBlock.Option
+    let run: (CardRun) -> Void
+
+    var body: some View {
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Circle()
+                .fill(Theme.Colors.aiWorking)
+                .frame(width: 5, height: 5)
+                .alignmentGuide(.firstTextBaseline) { d in d[.bottom] + 4 }
+            VStack(alignment: .leading, spacing: 6) {
+                Text(option.text)
+                    .font(.subheadline)
+                    .foregroundStyle(Theme.Colors.textPrimary)
+                    .fixedSize(horizontal: false, vertical: true)
+                if let action = option.action, let step = CardRun.from(action) {
+                    Button { run(step) } label: {
+                        Text(action.label)
+                            .font(.footnote.weight(.semibold))
+                            .foregroundStyle(Theme.Colors.primary)
+                            .padding(.horizontal, 12)
+                            .padding(.vertical, 7)
+                            .background(Theme.Colors.primarySoft, in: Capsule())
+                    }
+                    .buttonStyle(.plain)
+                }
+            }
+        }
+    }
+}
+
+/// A calculation table (label · calc · amount): how a figure is worked out; the last row is the result.
+private struct BreakdownTable: View {
+    let table: InsightBlock.Breakdown
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            if !table.title.isEmpty {
+                Text(table.title)
+                    .font(.caption.weight(.semibold))
+                    .foregroundStyle(Theme.Colors.textSecondary)
+            }
+            VStack(spacing: 0) {
+                ForEach(Array(table.rows.enumerated()), id: \.offset) { i, row in
+                    let last = i == table.rows.count - 1
+                    HStack(alignment: .firstTextBaseline, spacing: 8) {
+                        VStack(alignment: .leading, spacing: 1) {
+                            Text(row.label)
+                                .font(.footnote.weight(last ? .semibold : .regular))
+                                .foregroundStyle(Theme.Colors.textPrimary)
+                            if let calc = row.calc, !calc.isEmpty {
+                                Text(calc)
+                                    .font(.caption2)
+                                    .foregroundStyle(Theme.Colors.textSecondary)
+                            }
+                        }
+                        Spacer(minLength: 8)
+                        Text(row.amount)
+                            .font(.footnote.weight(.semibold))
+                            .monospacedDigit()
+                            .foregroundStyle(Theme.Colors.textPrimary)
+                    }
+                    .padding(.vertical, 7)
+                    if !last { Divider() }
+                }
+            }
+            .padding(.horizontal, 12)
+            .padding(.vertical, 2)
+            .background(Theme.Colors.card, in: RoundedRectangle(cornerRadius: Theme.Radius.md, style: .continuous))
+        }
+        .accessibilityElement(children: .combine)
     }
 }
 

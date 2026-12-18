@@ -608,6 +608,6 @@ def coach_reply(spec: Dict[str, Any], lang: str, message: str, history: str, tod
     options = _options_out(reply.options, b.actions, int(cfg.get("max_actions", 3)))
     table = next((bd.payload() for bd in b.breakdowns if bd.id == reply.breakdown_id), None)
     block = {"schema_version": SCHEMA_VERSION, "kind": "coach_reply", "lens": b.lens, "tone": b.urgency,
-             "title": _title(lang), "read": "", "options": options, "ask": reply.ask.strip(),
+             "title": _title(lang), "read": reply.answer.strip(), "options": options, "ask": reply.ask.strip(),
              "breakdown": table, "text": as_text(reply.answer, options, reply.ask, table), "spec": b.card_spec}
     return {"answer": reply.answer.strip(), "block": block, "trace": t}
