@@ -219,10 +219,44 @@ def detect_numbering_stage():
             segments: list[DocNumberSegment] = PydanticField(default_factory=list, description="Decomposed segments of the document number")
             explanation: str = PydanticField(default="", description="2-3 sentence explanation of each segment's role and the overall pattern")
 
-        extract_prompt = f"""Extract the document number and company name from this document text.
+        # Build doc-type-aware field hint so the LLM looks for the RIGHT number
+        _doc_type_field_hints = {
+            "quotation": (
+                "Look for the **quotation's own document number** — fields labeled: "
+                "Quotation No., Quote No., Quo. No., 報價編號, 報價單號, or similar.\n"
+                "IMPORTANT: Ignore any reference fields for OTHER document types "
+                "(e.g. Invoice No., P.O. No.) — those are cross-references, not this document's number."
+            ),
+            "invoice": (
+                "Look for the **invoice's own document number** — fields labeled: "
+                "Invoice No., Inv. No., 發票號碼, 發票編號, or similar.\n"
+                "IMPORTANT: Ignore any reference fields for OTHER document types "
+                "(e.g. Quotation No., P.O. No.) — those are cross-references, not this document's number."
+            ),
+            "purchase": (
+                "Look for the **purchase order's own document number** — fields labeled: "
+                "P.O. No., Purchase Order No., Order No., 訂單號, 採購單號, or similar.\n"
+                "IMPORTANT: Ignore any reference fields for OTHER document types "
+                "(e.g. Invoice No., Quotation No.) — those are cross-references, not this document's number."
+            ),
+            "receipt": (
+                "Look for the **receipt's own document number** — fields labeled: "
+                "Receipt No., 收據編號, 收據號碼, or similar.\n"
+                "IMPORTANT: Receipts often contain reference fields to invoices (e.g. 發票號, Invoice No.) "
+                "or other documents. Those are cross-references, NOT the receipt's own number. "
+                "Only extract a number if it clearly belongs to the receipt itself.\n"
+                "If no receipt-specific number is found, set has_doc_number to false."
+            ),
+        }
+        field_hint = _doc_type_field_hints.get(
+            detected_doc_type,
+            "Look for fields labeled: Quotation No., Invoice No., P.O. No., Receipt No., Ref No., or similar.",
+        )
+
+        extract_prompt = f"""Extract the document number and company name from this {detected_doc_type} document.
 
 ## Document Number
-Look for fields labeled: Quotation No., Invoice No., P.O. No., Receipt No., Ref No., or similar.
+{field_hint}
 Return the label and value EXACTLY as written in the document.
 
 Then decompose the document number into a pattern by classifying each segment:
@@ -258,6 +292,8 @@ Find the issuing company (usually at the top, near the logo area).
 ## Explanation
 In the `explanation` field, write 2-3 sentences explaining your understanding of each \
 segment's role in the document number. End by asking the user if this breakdown is correct.
+If no document number was found for this {detected_doc_type}, explain that no {detected_doc_type}-specific \
+number was detected and set has_doc_number to false.
 
 Document text:
 {raw_markdown[:1500]}"""
@@ -283,6 +319,25 @@ Document text:
             }
             field_key = doc_type_to_field_key.get(detected_doc_type, "reference_number")
 
+            # Guard: discard cross-reference numbers that don't belong to this doc type.
+            # e.g. a receipt referencing an invoice number (發票號: INV-xxx) is NOT
+            # the receipt's own number — skip numbering detection entirely.
+            _cross_ref_prefixes = {
+                "receipt": ["INV", "QUO", "PO"],
+                "invoice": ["QUO", "PO", "REC"],
+                "quotation": ["INV", "PO", "REC"],
+                "purchase": ["INV", "QUO", "REC"],
+            }
+            _prefixes_to_reject = _cross_ref_prefixes.get(detected_doc_type, [])
+            _val_upper = extracted_info.doc_number_value.strip().upper()
+            if any(_val_upper.startswith(p) for p in _prefixes_to_reject):
+                logger.info(
+                    "Discarding cross-reference number '%s' (prefix matches another doc type, not %s)",
+                    extracted_info.doc_number_value, detected_doc_type,
+                )
+                extracted_info.has_doc_number = False
+
+        if extracted_info.has_doc_number and extracted_info.doc_number_value and extracted_info.segments:
             # Convert LLM segments to NumberSegment models
             segments = []
             for seg in extracted_info.segments:

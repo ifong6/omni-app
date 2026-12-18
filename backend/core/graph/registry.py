@@ -56,7 +56,6 @@ CONDITIONAL_EDGES = [
         "source": "intent_analyzer",
         "path": lambda state: intent_to_next_node_routing(state),
         "path_map": {
-            "knowledge_agent": "knowledge_agent",
             "agent_classifier": "agent_classifier",
             "response_generator": "response_generator",
         }
@@ -64,17 +63,20 @@ CONDITIONAL_EDGES = [
 ]
 
 def intent_to_next_node_routing(state) -> str:
-    """Routes from intent_analyzer based on detected intents."""
+    """Routes from intent_analyzer based on detected intents.
+
+    Precedence (action > knowledge > fallback):
+      1. Action intents (CALL_FINANCE_AGENT / CALL_HR_AGENT) → agent_classifier.
+         Always wins so a misclassified "create a new job" + KNOWLEDGE_QUERY pair
+         still reaches the finance/HR pipeline.
+      2. KNOWLEDGE_QUERY → response_generator (graceful fallback; the dedicated
+         knowledge_agent module is not implemented yet — keep the response
+         layer's LLM in charge until it lands).
+      3. Everything else (greetings, farewells, unclear) → response_generator.
+    """
     intents = state.intents
 
-    # Knowledge queries → knowledge agent (subgraph)
-    if "KNOWLEDGE_QUERY" in intents:
-        return "knowledge_agent"
-
-    # Task-specific intents → full pipeline via agent_classifier
-    if "CALL_HR_AGENT" in intents or "CALL_FINANCE_AGENT" in intents:
+    if "CALL_FINANCE_AGENT" in intents or "CALL_HR_AGENT" in intents:
         return "agent_classifier"
 
-    # Everything else (greetings, farewells, unclear)
-    # → response_generator handles dynamically via LLM
     return "response_generator"

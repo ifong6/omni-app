@@ -20,13 +20,14 @@ botocore==1.35.95
 snowflake-connector-python==3.12.3
 psycopg2-binary==2.9.10
 supabase>=2.0.0
+tinydb>=4.8.2
 
 # PDF Generation
 weasyprint==63.1
 python-pptx==1.0.2
 
 # PDF extraction (optional - for template extraction from PDFs)
-llama-cloud-services>=1.0.0  # replaces the old llama-cloud + llama-parse split
+llama-cloud-services>=0.6.0,<1.0.0  # replaces the old llama-cloud + llama-parse split
 
 # Environment & Configuration
 python-dotenv==1.0.1
@@ -47,7 +48,7 @@ protobuf>=3.19.5,<5.0.0
 langchain>=0.2.0,<0.3.0
 idna~=3.10
 httpcore~=1.0.7
-httpx~=0.28.1
+httpx>=0.27,<0.28  # kept <0.28 for openai<1.55 compatibility (proxies kwarg)
 cryptography~=44.0.3
 anyio~=4.8.0
 GitPython~=3.1.45
@@ -153,3 +154,4 @@ mypy_extensions~=1.1.0
 google-api-python-client~=2.184.0
 httpx-sse~=0.4.0
 # networkx~=3.2,1
+opencc-python-reimplemented==0.1.7  # dictation: Simplified -> Traditional (HK/TW) for transcripts

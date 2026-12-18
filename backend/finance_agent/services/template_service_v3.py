@@ -18,7 +18,8 @@ class V3TemplateService:
         self,
         user_id: str,
         doc_type: str,
-        data: Dict[str, Any]
+        data: Dict[str, Any],
+        client_name: Optional[str] = None,
     ) -> Optional[Dict[str, Any]]:
         """
         Fill template with data.
@@ -27,6 +28,8 @@ class V3TemplateService:
             user_id: User identifier (reserved for future multi-tenant support)
             doc_type: Document type (quotation, invoice, etc.)
             data: Extracted data dictionary with keys matching schema
+            client_name: Optional client name — a template whose file name
+                contains it is preferred over the active/first template
 
         Returns:
             {
@@ -39,7 +42,7 @@ class V3TemplateService:
         """
         try:
             # 1. Find active template (V3 file-based)
-            template_info = self._find_active_template(user_id, doc_type)
+            template_info = self._find_active_template(user_id, doc_type, client_name)
             if not template_info:
                 logger.info(f"No active template found for doc_type={doc_type}")
                 return None
@@ -63,19 +66,21 @@ class V3TemplateService:
             return None
 
     def _find_active_template(
-        self, user_id: str, doc_type: str
+        self, user_id: str, doc_type: str, client_name: Optional[str] = None
     ) -> Optional[Dict]:
         """
         Find active V3 template for doc_type.
 
         Strategy:
-        1. Look for templates marked with "x-active": true in schema
-        2. If none marked active, use first template found
-        3. Support multi-tenant: future enhancement for user-specific templates
+        1. Prefer a template whose file name contains client_name (if given)
+        2. Look for templates marked with "x-active": true in schema
+        3. If none marked active, use first template found
+        4. Support multi-tenant: future enhancement for user-specific templates
 
         Args:
             user_id: User identifier (reserved for future use)
             doc_type: Document type
+            client_name: Optional client name to match against template names
 
         Returns:
             {
@@ -124,6 +129,15 @@ class V3TemplateService:
         if not templates:
             logger.warning(f"No valid templates found in {doc_dir}")
             return None
+
+        # Client-specific template wins (file name contains the client name)
+        if client_name:
+            needle = client_name.strip().lower()
+            if needle:
+                for template in templates:
+                    if needle in template["name"].lower():
+                        logger.info(f"Found client-matched template: {template['name']}")
+                        return template
 
         # Prioritize templates marked as active
         active_templates = [t for t in templates if t["is_active"]]

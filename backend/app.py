@@ -82,5 +82,9 @@ if __name__ == "__main__":
     # Use port 5001 to avoid macOS AirPlay Receiver conflict on port 5000
     import os
     port = int(os.environ.get('PORT', 5001))
-    print(f"Starting Flask server on http://127.0.0.1:{port}")
-    app.run(debug=True, port=port, host='127.0.0.1', threaded=True)
+    # BIND_HOST=0.0.0.0 exposes the server on the LAN (e.g. for the iOS client).
+    host = os.environ.get('BIND_HOST', '127.0.0.1')
+    # The Werkzeug debugger allows remote code execution, so only enable it on loopback.
+    debug = host in ('127.0.0.1', 'localhost')
+    print(f"Starting Flask server on http://{host}:{port} (debug={debug})")
+    app.run(debug=debug, port=port, host=host, threaded=True)

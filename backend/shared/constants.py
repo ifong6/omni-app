@@ -78,8 +78,16 @@ USER_AGENT: str = "omnigence-template-engine/1.0"
 
 from pathlib import Path as _Path
 
+# Local SQLite files (LangGraph checkpoints, conversation memory) live in backend/, wherever the
+# server was started from — a relative "./x.sqlite" made stray copies when run from the repo root.
+BACKEND_DIR: _Path = _Path(__file__).resolve().parent.parent
 TEMPLATE_STORAGE_DIR: _Path = _Path(__file__).resolve().parent.parent.parent / "data_local_storage" / "template_storage"
 JOB_STORAGE_DIR: _Path = _Path(__file__).resolve().parent.parent.parent / "data_local_storage" / "job_storage"
+QUOTATION_STORAGE_DIR: _Path = _Path(__file__).resolve().parent.parent.parent / "data_local_storage" / "quotation_storage"
+INVOICE_STORAGE_DIR: _Path = _Path(__file__).resolve().parent.parent.parent / "data_local_storage" / "invoice_storage"
+RECEIPT_STORAGE_DIR: _Path = _Path(__file__).resolve().parent.parent.parent / "data_local_storage" / "receipt_storage"
+# Vendor bills (應付) and payments to vendors (已付) — work subcontracted for a client's job.
+PAYABLE_STORAGE_DIR: _Path = _Path(__file__).resolve().parent.parent.parent / "data_local_storage" / "payable_storage"
 BATCH_CACHE_DIR: _Path = JOB_STORAGE_DIR / ".batch_cache"
 BATCH_RECORDS_DIR: _Path = JOB_STORAGE_DIR / ".batch_records"
 LEARNED_PROFILE_FILENAME: str = "_learned.json"

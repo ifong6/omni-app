@@ -16,6 +16,8 @@ class AgentOrchestratorState(BaseModel):
     # =========================
     session_id: str  # thread_id
     flow_uuid: Optional[str] = None  # UUID for tracking this flow in database
+    # Active page context forwarded from the frontend (active_quo_no / active_job_no)
+    active_context: Optional[dict] = None
 
     # =========================
     # Validator + Clarification
@@ -27,6 +29,12 @@ class AgentOrchestratorState(BaseModel):
     active_agent: Optional[str] = None
     active_intent: Optional[str] = None
     active_patch: Optional[Any] = None
+
+    # Follow-up step the assistant offered last turn (e.g. "draft a quotation for
+    # JCP-26-03-1?"). Carried forward by the orchestrator checkpointer so a bare
+    # "yes" or orphan details next turn resolve to the offered action.
+    # Shape: {"intent": "CALL_FINANCE_AGENT", "task": "quotation", "reference": "JCP-26-03-1"}
+    pending_next_step: Optional[dict] = None
 
     # =========================
     # Flow control / messages

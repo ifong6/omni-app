@@ -18,9 +18,11 @@ from pydantic import BaseModel, Field
 from feature.job_no_pattern_detector.services.job_list_parser import parse_job_list
 from feature.job_no_pattern_detector.services.job_detector import detect_jobs
 from storage.job_store import job_store
+from storage.tinydb_job_store import job_db
 from models.job import Job
 from util_services.llm_wrapper import invoke_llm
 from shared.constants import JOB_STORAGE_DIR
+from util_services.prompt_registry import find_job_type
 
 logger = logging.getLogger(__name__)
 
@@ -275,16 +277,24 @@ def _build_validation_regex(segments: list, detected_prefix: str) -> str:
     return "^" + "".join(parts) + "$"
 
 
+def _job_type_for_prefix(prefix: str) -> str:
+    """Job type id for a job-number prefix (omni-staged.yaml -> job_types), or ""."""
+    jt = find_job_type(prefix)
+    return jt.id if jt else ""
+
+
 def _save_pattern_to_file(
     jobs: List[Job],
     detected_prefix: str,
     format_pattern: str,
     segments: list,
     filename: str,
+    job_type: str | None = None,
 ) -> Path:
     """Persist jobs + pattern metadata to job_storage/ as JSON.
 
     The output file is structured for CRUD validation:
+    - job_type: "design" | "inspection" — drives finance_agent registry lookup
     - validation_regex: regex to verify job_no format
     - segments: machine-readable pattern breakdown
     - last_sequence: highest parent_no for auto-increment baseline
@@ -299,7 +309,10 @@ def _save_pattern_to_file(
         if len(job_parts) >= 2:
             year_code = job_parts[1]
 
+    resolved_job_type = (job_type or "").strip().upper() or _job_type_for_prefix(detected_prefix)
+
     data = {
+        "job_type": resolved_job_type,
         "detected_prefix": detected_prefix,
         "format_pattern": format_pattern,
         "validation_regex": _build_validation_regex(segments, detected_prefix),
@@ -483,6 +496,27 @@ async def confirm_jobs(request: ConfirmRequest):
         # Save jobs to in-memory store
         job_store.save_batch(jobs)
 
+        # Also persist each job item into the TinyDB store so it surfaces on the dashboard.
+        detected_prefix_for_store = session.get("detected_prefix", "JOB")
+        resolved_job_type = (
+            (session.get("job_type") or "").strip()
+            or _job_type_for_prefix(detected_prefix_for_store)
+        ).upper()
+        for parent in jobs:
+            for item in parent.job_items:
+                try:
+                    job_db.create({
+                        "job_no": item.job_no,
+                        "job_type": resolved_job_type,
+                        "title": item.title or parent.title,
+                        "client": "",
+                        "status": parent.status or "NEW",
+                    })
+                except Exception as e:
+                    logger.warning(
+                        f"Failed to persist job_no={item.job_no} to TinyDB (non-fatal): {e}"
+                    )
+
         total_items = sum(job.total_items for job in jobs)
 
         logger.info(
@@ -504,6 +538,7 @@ async def confirm_jobs(request: ConfirmRequest):
                 format_pattern=format_pattern,
                 segments=session.get("segments", []),
                 filename=session.get("filename", "unknown"),
+                job_type=session.get("job_type"),
             )
             logger.info(f"Pattern + jobs persisted to: {saved_path}")
         except Exception as e:

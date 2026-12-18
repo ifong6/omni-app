@@ -17,7 +17,7 @@ def should_continue_turn(state: VoiceState) -> str:
 def route_after_intent(state: VoiceState) -> str:
     """Route template-create to redirect, other tasks to orchestrator, else local LLM."""
     if state.get("template_redirect"):
-        return "template_redirect"
+        return "template_redirect_node"
     if state.get("orchestrator_route"):
         return "call_orchestrator"
     return "load_memory"

@@ -2,11 +2,15 @@
 
 from finance_agent.state.FinanceAgentState import FinanceAgentState
 from finance_agent.domains.job_list.job_crud_tools import job_crud_tools
+from finance_agent.domains.job_list.job_query_tools import job_query_tools
 from finance_agent.services.invoke_react_agent import invoke_react_agent
+from util_services.prompt_registry import render_job_types_summary
 import json
+from util_services import progress, selection
 
 
 def job_crud_handler_node(state: FinanceAgentState):
+    progress.step(state.get("session_id"), "node:job_crud_handler")
     print("\n" + "=" * 100)
     print("[HANDLER_INVOKE][job_crud_handler_node]")
     print("=" * 100)
@@ -30,11 +34,20 @@ def job_crud_handler_node(state: FinanceAgentState):
 
     try:
         # ----- UPDATED: Context Injection Logic -----
-        # We combine the user's latest command with the memory we collected earlier
+        # Compose: (1) registry rules → (2) user command → (3) memory context.
+        # The registry summary is informational for the agent's planning trace;
+        # actual rule application happens inside create_job_number_tool.
+
+        # job:query is read-only: give it only the lookup tool (no numbering rules).
+        job_intents = [i for i in (state.get("intents") or []) if i.startswith("job:")]
+        query_only = bool(job_intents) and all(i == "job:query" for i in job_intents)
+        tools = job_query_tools if query_only else job_crud_tools + job_query_tools
+
+        # Job types + prefixes come from omni-staged.yaml -> job_types.
+        registry_block = "" if query_only else render_job_types_summary()
 
         rich_input = user_input
-        if extracted_info and isinstance(extracted_info, dict):
-            # Format the dictionary into a readable string for the LLM
+        if extracted_info and isinstance(extracted_info, dict) and not query_only:
             context_str = json.dumps(extracted_info, ensure_ascii=False)
             rich_input = (
                 f"{user_input}\n\n"
@@ -42,11 +55,25 @@ def job_crud_handler_node(state: FinanceAgentState):
                 f"{context_str}\n"
                 f"(Use the values above for Company Name and Job Title if missing from the sentence below)"
             )
+            if extracted_info.get("company_name") and extracted_info.get("job_items"):
+                # Already extracted from the user's words — re-extracting can drop or
+                # alter them (e.g. "幫 明星系公司" as the client, 外墙检测 -> 外牆檢測).
+                rich_input += (
+                    "\nIMPORTANT: company_name and job_items above are final. Use them EXACTLY, "
+                    "character for character, as client and job_title (never convert between "
+                    "Simplified and Traditional Chinese). Do NOT call extract_job_info_list_tool."
+                )
+
+        if registry_block:
+            # Today's date lets the agent turn "12月20日交" / "due next Friday" into a due_date.
+            from datetime import date as _date
+            registry_block += f"\nToday is {_date.today().isoformat()} (for due_date, YYYY-MM-DD)."
+            rich_input = f"{registry_block}\n\n{rich_input}"
 
         print(f"[HANDLER] Passing RICH input to React agent:\n{rich_input}")
 
         # Pass the RICH input to the agent
-        response = invoke_react_agent(tools=job_crud_tools, user_input=rich_input)
+        response = invoke_react_agent(tools=tools, user_input=rich_input, session_id=state.get("session_id"))
         # ----- END UPDATED -----
 
         print("\n" + "=" * 100)
@@ -108,9 +135,26 @@ def job_crud_handler_node(state: FinanceAgentState):
 
     # Return only serializable parts (exclude intermediate_steps with AgentAction objects)
     if response and isinstance(response, dict):
+        output = response.get("output")
+        listed = _listed_jobs(response.get("intermediate_steps") or [])
+        if listed is not None:
+            # Remember the numbered list so the user can pick "1", "1,3" or "all"
+            # after tapping an action chip (an empty list gets "New job" instead).
+            selection.save_listed(state.get("session_id"), "job:query", listed)
+        if listed:
+            # Give the reply the same numbering.
+            numbered = "\n".join(
+                f"{i}. {j.get('job_no')} 「{j.get('title')}」 — {j.get('client') or 'N/A'} — {j.get('status')}"
+                for i, j in enumerate(listed, 1)
+            )
+            output = f"{output}\n\nNumbered job list (keep these numbers):\n{numbered}"
+        elif listed is not None:
+            # Empty result: the reply gets a "New job" chip (omni-staged.yaml empty_actions).
+            output = (f"{output}\n\nNo jobs matched. In one short sentence, offer to "
+                      "create a new job with the New job button.")
         handler_result = {
             "input": response.get("input"),
-            "output": response.get("output")
+            "output": output
         }
     else:
         handler_result = {
@@ -122,3 +166,16 @@ def job_crud_handler_node(state: FinanceAgentState):
         "index": index + 1,
         "handler_result": handler_result
     }
+
+def _listed_jobs(intermediate_steps) -> list[dict] | None:
+    """Jobs from the last list_jobs_tool result in this run, in tool order.
+    None when the tool didn't run (nothing was listed)."""
+    for action, observation in reversed(intermediate_steps):
+        if getattr(action, "tool", "") != "list_jobs_tool":
+            continue
+        try:
+            data = json.loads(observation) if isinstance(observation, str) else observation
+            return list((data or {}).get("jobs") or [])
+        except (ValueError, TypeError):
+            return None
+    return None

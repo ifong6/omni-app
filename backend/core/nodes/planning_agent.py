@@ -1,6 +1,7 @@
 from pydantic import BaseModel, Field
 from ..state.agent_orchestrator_state import AgentOrchestratorState
-from util_services.llm_wrapper import invoke_llm
+from util_services.llm_wrapper import invoke_llm, workflow_model
+from util_services.prompt_registry import get_prompt
 
 class PlanningOutput(BaseModel):
     plan_steps: list[str] = Field(
@@ -14,22 +15,7 @@ class PlanningOutput(BaseModel):
         description="If the user asks for a task but clearly hasn't provided base info, list it here."
     )
 
-PLANNER_SYSTEM_PROMPT = """
-You are the **Task Planner** for a company's multi-agent system.
-Your job is to create a logical execution plan based on the user's request and the agents assigned to the task.
-
-**Context:**
-- User Input: {user_input}
-- Detected Intents: {intents}
-- Assigned Agents: {identified_agents}
-
-**Rules:**
-1. Break the task down into clear, sequential steps.
-2. If it's a simple greeting or inquiry, the plan is just "Respond to user."
-3. Identify if any obvious prerequisites are missing before execution even begins.
-
-Output your plan strictly adhering to the PlanningOutput schema.
-"""
+# Prompt text moved to backend/config/omni-staged.yaml -> prompts.core.planning_agent
 
 def planning_agent_node(state: AgentOrchestratorState):
     """
@@ -48,18 +34,12 @@ def planning_agent_node(state: AgentOrchestratorState):
                 "messages": [{"role": "assistant", "content": "Plan: Greet the user."}]
             }
 
-        prompt = PLANNER_SYSTEM_PROMPT.format(
-            user_input=state.user_input,
-            intents=", ".join(state.intents),
-            identified_agents=", ".join(state.identified_agents)
-        )
-        parsed_response = invoke_llm(prompt, PlanningOutput)
-        print(f"  [DEBUG] Generated Plan: {parsed_response.plan_steps}")
-
-        return {
-            "messages": [{"role": "assistant", "content": f"Execution Plan: {parsed_response.plan_steps}"}],
-            "missing_fields": parsed_response.missing_prerequisites
-        }
+        # No LLM call: the worker agents plan their own steps (the finance agent
+        # has its own intent analysis, field checks and clarifier). The old LLM
+        # plan was never executed, cost ~2 s per message, and its guessed
+        # "missing prerequisites" (e.g. "user identity") leaked into the final
+        # reply via missing_fields. Kept as a node so the graph shape is unchanged.
+        return {"missing_fields": []}
 
     except Exception as e:
         print(f"[error][node][planning_agent_node] {str(e)}")

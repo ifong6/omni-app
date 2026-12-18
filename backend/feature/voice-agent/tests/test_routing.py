@@ -39,7 +39,7 @@ def test_route_after_intent_template_redirect():
     """Template-create intent should redirect to template_redirect node."""
     state = {"template_redirect": True, "orchestrator_route": False}
 
-    assert route_after_intent(state) == "template_redirect"
+    assert route_after_intent(state) == "template_redirect_node"
 
 
 def test_route_after_intent_orchestrator():

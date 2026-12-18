@@ -55,5 +55,15 @@ timson_tests/
 # Local storage/cache
 storage/
 frontend/storage/
+# Track Python sources under backend/storage/ (job stores etc.) but keep runtime subdirs ignored
+!backend/storage/
+!backend/storage/*.py
+backend/storage/*/
 job_storage/.batch_cache/
 job_storage/.batch_records/
+
+# Voice-agent debug recordings (saved audio for STT debugging)
+backend/feature/voice-agent/debug_recordings/
+
+# Omni chat transcripts (POC storage)
+data_local_storage/chat_storage/

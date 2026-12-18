@@ -22,7 +22,7 @@ Pipeline flow::
       |          |          |               |
       |          |          | template      | orchestrator
       |          | local    v               v
-      |          |    template_redirect   call_orchestrator
+      |          |    template_redirect_node   call_orchestrator
       |          |        |                 |
       |          v        |                 v
       |        load_memory|           format_for_speech

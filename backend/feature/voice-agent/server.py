@@ -8,6 +8,8 @@ they do in the existing CLI workflow.
 from __future__ import annotations
 
 import json
+import logging
+import time
 from pathlib import Path
 from typing import Literal
 
@@ -33,6 +35,9 @@ def _load_env_files() -> None:
 
 
 _load_env_files()
+
+logging.basicConfig(level=logging.INFO)
+logger = logging.getLogger(__name__)
 
 from core.graph import clear_session, run_turn
 from voice.stt import WhisperSTT
@@ -128,6 +133,25 @@ async def voice_audio_turn(
         raise HTTPException(status_code=400, detail="audio file must not be empty")
 
     safe_filename = Path(file.filename or "utterance.webm").name
+    logger.info(
+        "audio-turn: received %d bytes (filename=%s, content_type=%s)",
+        len(audio_bytes),
+        safe_filename,
+        file.content_type,
+    )
+
+    # Diagnostic: persist the exact bytes the browser sent so we can play them
+    # back and confirm what (if anything) the mic captured. Never let a debug
+    # write failure break the turn.
+    try:
+        debug_dir = Path(__file__).resolve().parent / "debug_recordings"
+        debug_dir.mkdir(exist_ok=True)
+        suffix = Path(safe_filename).suffix or ".webm"
+        debug_path = debug_dir / f"utterance_{time.strftime('%Y%m%d_%H%M%S')}{suffix}"
+        debug_path.write_bytes(audio_bytes)
+        logger.info("audio-turn: saved recording to %s", debug_path)
+    except Exception:
+        logger.warning("audio-turn: failed to save debug recording", exc_info=True)
 
     try:
         whisper = WhisperSTT()
@@ -171,9 +195,11 @@ async def health() -> dict[str, str]:
 
 
 if __name__ == "__main__":
+    import os
+    # BIND_HOST=0.0.0.0 exposes the server on the LAN (e.g. for the iOS client).
     uvicorn.run(
         "server:app",
-        host="127.0.0.1",
+        host=os.environ.get("BIND_HOST", "127.0.0.1"),
         port=8010,
         reload=True,
     )

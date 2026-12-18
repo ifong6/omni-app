@@ -1,11 +1,13 @@
 from typing import Any, Dict
 import datetime
+import re
 from finance_agent.utils.tool_input_parser import parse_tool_input, ToolInputError
-from util_services.llm_wrapper import invoke_llm
+from util_services.llm_wrapper import invoke_llm, workflow_model
+from util_services.prompt_registry import get_prompt
 from finance_agent.prompts.quotation_prompt_template import (
-    EXTRACT_QUOTATION_PROMPT_TEMPLATE,
     QuotationInfoExtractOutput,
-    QuotationInfo
+    QuotationInfo,
+    ProjectItem,
 )
 
 
@@ -51,7 +53,8 @@ def _build_extraction_prompt(
     """
     current_date = datetime.datetime.now().strftime("%Y-%m-%d")
 
-    return EXTRACT_QUOTATION_PROMPT_TEMPLATE.format(
+    return get_prompt(
+        "finance.extract_quotation",
         user_input=user_input,
         client_info=client_info,
         quotation_no=quotation_no,
@@ -72,11 +75,72 @@ def _invoke_llm_extraction(prompt: str) -> QuotationInfo:
     Raises:
         Exception: If LLM invocation fails
     """
-    parsed_response = invoke_llm(prompt, QuotationInfoExtractOutput)
+    parsed_response = invoke_llm(prompt, QuotationInfoExtractOutput, llm_model=workflow_model())
 
     # parsed_response is a Pydantic QuotationInfoExtractOutput object
     # Access quotation_info via attribute
     return parsed_response.quotation_info
+
+
+def _number(value: Any) -> float:
+    try:
+        return float(str(value).replace(",", "").strip() or 0)
+    except ValueError:
+        return 0.0
+
+
+_LINE_END = "。．.；;，,、 \t"
+_MARKER = re.compile(r"^\s*第[一二三四五六七八九十\d]+點[，,：:、\s]*")   # spoken "第一點" — the app numbers points
+
+
+def _item_text(no: int, heading: str, sub_points: Any, numbered: Any = None) -> str:
+    """Item description from the extractor's structure, laid out like a
+    hand-made quotation: the heading plus one "<no>.k …" line per sub-point.
+    A single detail the user didn't number goes on the heading line
+    ("電力設施：…"). Lines carry no closing 。/；."""
+    heading = str(heading or "").strip().rstrip(_LINE_END + "：:")
+    points = [_MARKER.sub("", str(p)).strip().rstrip(_LINE_END) for p in (sub_points or [])]
+    points = [p for p in points if p and p not in heading]
+    if len(points) == 1 and not numbered:
+        return f"{heading}：{points[0]}"
+    return "\n".join([heading] + [f"{no}.{k} {p}" for k, p in enumerate(points, start=1)])
+
+
+def _from_structured_items(params: Dict[str, Any]) -> QuotationInfo | None:
+    """Build QuotationInfo from items the info extractor already structured
+    (description / quantity / unit / unit_price / discount, numbers typed by the
+    template schema) — no second LLM pass over the text. None when there are none."""
+    items = [i for i in (params.get("items") or []) if isinstance(i, dict) and (i.get("description") or "").strip()]
+    if not items:
+        return None
+    project_items = []
+    total = 0.0
+    for no, item in enumerate(items, start=1):
+        content = _item_text(no, str(item["description"]).strip(), item.get("sub_points"), item.get("numbered_points"))
+        quantity = _number(item.get("quantity")) or 1.0
+        unit_price = _number(item.get("unit_price"))
+        subtotal = quantity * unit_price - _number(item.get("discount"))
+        total += subtotal
+        project_items.append(ProjectItem(
+            no=no,
+            content=content,
+            quantity=f"{quantity:g}",
+            unit=str(item.get("unit") or "").strip(),
+            unit_price=f"{unit_price:.2f}",
+            subtotal=f"{subtotal:.2f}",
+        ))
+    client = params.get("client_info") or {}
+    return QuotationInfo(
+        client_name=str(client.get("name") or params.get("customer_name") or ""),
+        client_address=str(client.get("address") or ""),
+        client_phone=str(client.get("phone") or ""),
+        project_name=str(params.get("project_name") or ""),
+        no=params.get("quotation_no"),
+        date=datetime.datetime.now().strftime("%Y-%m-%d"),
+        project_items=project_items,
+        total_amount=f"{total:.2f}",
+        currency=str(params.get("currency") or "MOP"),
+    )
 
 
 # ============================================================================
@@ -100,6 +164,12 @@ def extract_quotation_info_tool(tool_input: Any) -> QuotationInfo | Dict[str, st
             required_keys=['user_input', 'client_info', 'quotation_no'],
             tool_name="extract_quotation_info_tool"
         )
+
+        # Items already structured by the info extractor (the quotation handler
+        # supplies them) are used as-is — re-reading free text loses them.
+        structured = _from_structured_items(params)
+        if structured is not None:
+            return structured
 
         # Validate all required fields are non-empty
         _validate_extraction_params(params)

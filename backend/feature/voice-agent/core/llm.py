@@ -62,6 +62,8 @@ def _get_google_chat_model() -> type["ChatGoogleGenerativeAI"]:
 def build_llm(streaming: bool = True) -> BaseLLM:
     """Create the base LLM instance based on config."""
     provider = _normalize_provider(LLM_PROVIDER)
+    if not MODEL_NAME:
+        raise ValueError("No model configured for the voice agent. Set MODEL_NAME (or WORKFLOW_LLM_MODEL) in your env config.")
 
     if provider == "openrouter":
         _require_any_env("openrouter", "OPENROUTER_API_KEY")

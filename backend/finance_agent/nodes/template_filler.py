@@ -10,6 +10,33 @@ from finance_agent.services.template_service_v3 import V3TemplateService
 logger = logging.getLogger(__name__)
 
 
+def _enrich_customer_from_job(extracted_info: Dict[str, Any]) -> None:
+    """Fill missing customer_name from the job record (its `client` field).
+
+    Only the client NAME lives on the job; address/phone are provided by the
+    user in conversation and arrive via extraction. User-provided values win;
+    lookup failures degrade gracefully.
+    """
+    project_name = extracted_info.get("project_name")
+    if not project_name or extracted_info.get("customer_name"):
+        return
+
+    try:
+        from storage.tinydb_job_store import job_db
+        job = job_db.find_by_title(str(project_name).strip())
+    except Exception as e:
+        logger.warning(f"  [AUTO-FILL] Job lookup failed for '{project_name}': {e}")
+        return
+
+    if not job:
+        logger.info(f"  [AUTO-FILL] No job found for project '{project_name}'")
+        return
+
+    if job.get("client"):
+        extracted_info["customer_name"] = job["client"]
+        logger.info("  [AUTO-FILL] customer_name from job's client field")
+
+
 def template_filler_node(state: FinanceAgentState, config) -> Dict[str, Any]:
     """
     Fill active template with extracted data after planning.
@@ -43,6 +70,10 @@ def template_filler_node(state: FinanceAgentState, config) -> Dict[str, Any]:
                 if value:
                     extracted_info[field_key] = value
                     logger.info(f"  [AUTO-FILL] {field_key} from learned profile (confidence={default_info.get('confidence', '?')})")
+
+    # Auto-fill customer details from the job's company record — the customer
+    # was already captured at job creation, so the user isn't asked again.
+    _enrich_customer_from_job(extracted_info)
 
     try:
         # Fill template

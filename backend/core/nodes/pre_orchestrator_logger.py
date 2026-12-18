@@ -3,7 +3,7 @@ from ..prompts.pre_orchestrator_logger_prompt import (
     PRE_ORCHESTRATOR_LOGGER_PROMPT,
     PreOrchestratorLoggerOutput
 )
-from util_services.llm_wrapper import invoke_llm
+from util_services.llm_wrapper import invoke_llm, workflow_model
 # TODO: implement FlowRepo and FlowCreate - these are external dependencies
 # from app.finance_agent.repository.flow_repo import FlowRepo
 # from app.finance_agent.models.flow import FlowCreate
@@ -39,7 +39,7 @@ def pre_orchestrator_logger_node(state: AgentOrchestratorState):
 
         print("  [DEBUG] Invoking LLM for summarization...")
         # Use LLM to generate summary
-        logger_output: PreOrchestratorLoggerOutput = invoke_llm(prompt, PreOrchestratorLoggerOutput)
+        logger_output: PreOrchestratorLoggerOutput = invoke_llm(prompt, PreOrchestratorLoggerOutput, llm_model=workflow_model())
 
         summary = logger_output.summary
         user_intents = state.intents

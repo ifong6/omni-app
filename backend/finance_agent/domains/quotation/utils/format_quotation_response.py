@@ -67,23 +67,25 @@ def _extract_created_items(intermediate_steps: List[Tuple]) -> List[Dict[str, An
     return []
 
 
-def _extract_quotation_data(intermediate_steps: List[Tuple]) -> Optional[Dict[str, Any]]:
+def _extract_render_result(intermediate_steps: List[Tuple]) -> Optional[Dict[str, Any]]:
     """
-    Extract UI-formatted quotation data from output_quotation_info_for_ui result.
+    Extract the fill_and_render_quotation_tool result (rendered template +
+    flat quotation data) from the intermediate steps.
 
     Args:
         intermediate_steps: List of (action, result) tuples
 
     Returns:
-        Quotation data dict if found, None otherwise
+        The tool's result dict if found and successful, None otherwise
     """
     for step in intermediate_steps:
         if isinstance(step, tuple) and len(step) == 2:
             action, result = step
             tool_name = action.tool if hasattr(action, 'tool') else str(action)
 
-            if 'output_quotation_info_for_ui' in str(tool_name) and isinstance(result, dict):
-                return result
+            if 'fill_and_render_quotation_tool' in str(tool_name) and isinstance(result, dict):
+                if result.get('success'):
+                    return result
 
     return None
 
@@ -123,9 +125,9 @@ def _print_tool_steps(
                         f"(qty: {item.get('quantity')}, unit: {item.get('unit')})"
                     )
 
-            # Print UI formatting confirmation
-            if 'output_quotation_info_for_ui' in str(tool_name):
-                print(f"      → Formatted for UI")
+            # Print template render confirmation
+            if 'fill_and_render_quotation_tool' in str(tool_name):
+                print("      → Template filled and rendered for UI")
 
 
 def _print_frontend_response(
@@ -203,12 +205,13 @@ def format_quotation_response(agent_response: Dict[str, Any]) -> Dict[str, Any]:
         dict: Formatted response for frontend with structure:
             {
                 "status": "success" | "partial",
-                "user_input": str,              # Original user request
-                "agent_output": str,            # Agent's final response text
-                "quotation_no": str | None,     # Generated quotation number
-                "quotation_data": dict | None,  # Full UI-ready quotation data
-                "created_items": list,          # Items created in database
-                "steps_executed": int           # Number of tool calls executed
+                "user_input": str,               # Original user request
+                "agent_output": str,             # Agent's final response text
+                "quotation_no": str | None,      # Generated quotation number
+                "quotation_data": dict | None,   # Full UI-ready quotation data
+                "rendered_document": dict | None,# Filled template (jsx_code, data, ...)
+                "created_items": list,           # Items created in database
+                "steps_executed": int            # Number of tool calls executed
             }
 
     Example:
@@ -217,7 +220,7 @@ def format_quotation_response(agent_response: Dict[str, Any]) -> Dict[str, Any]:
         >>> # Returns clean dict for frontend:
         >>> {
         ...     "status": "success",
-        ...     "quotation_no": "Q-JCP-25-01-q1",
+        ...     "quotation_no": "Q-JCP-25-01-1",
         ...     "created_items": [...],
         ...     ...
         ... }
@@ -227,7 +230,7 @@ def format_quotation_response(agent_response: Dict[str, Any]) -> Dict[str, Any]:
         2. Extract data from intermediate tool results:
            - Quotation number from create_quotation_no_tool
            - Created items from create_quotation_in_db
-           - UI data from output_quotation_info_for_ui
+           - Rendered template + UI data from fill_and_render_quotation_tool
         3. Print tool execution details
         4. Build and return frontend response
         5. Print frontend response summary
@@ -255,7 +258,11 @@ def format_quotation_response(agent_response: Dict[str, Any]) -> Dict[str, Any]:
     intermediate_steps = agent_response.get('intermediate_steps', [])
     quotation_no = _extract_quotation_number(intermediate_steps)
     created_items = _extract_created_items(intermediate_steps)
-    quotation_data = _extract_quotation_data(intermediate_steps)
+    render_result = _extract_render_result(intermediate_steps)
+    quotation_data = render_result.get("quotation_data") if render_result else None
+    rendered_document = (
+        render_result if render_result and render_result.get("jsx_code") else None
+    )
 
     # Print tool execution details
     _print_tool_steps(intermediate_steps, quotation_no, created_items)
@@ -267,6 +274,7 @@ def format_quotation_response(agent_response: Dict[str, Any]) -> Dict[str, Any]:
         "agent_output": final_output,
         "quotation_no": quotation_no,
         "quotation_data": quotation_data,
+        "rendered_document": rendered_document,
         "created_items": created_items,
         "steps_executed": len(intermediate_steps)
     }

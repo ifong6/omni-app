@@ -1,6 +1,6 @@
 from ..state.agent_orchestrator_state import AgentOrchestratorState
 from ..prompts.aggregation_prompt_template import AGGREGATION_PROMPT_TEMPLATE, AggregationOutput
-from util_services.llm_wrapper import invoke_llm
+from util_services.llm_wrapper import invoke_llm, workflow_model
 from ..services.response_normalizer import normalize_response
 from ..services.agent_response import ResponseStatus
 
@@ -68,7 +68,7 @@ def aggregation_agent_node(state: AgentOrchestratorState):
         # Multiple agents: use LLM to synthesize
         formatted = [f"**{n.agent_name}**:\n{n.message}" for n in normalized]
         prompt = AGGREGATION_PROMPT_TEMPLATE.format(responses="\n\n".join(formatted))
-        out = invoke_llm(prompt, AggregationOutput)
+        out = invoke_llm(prompt, AggregationOutput, llm_model=workflow_model())
 
         msg = out.get("synthesized_message") if isinstance(out, dict) else getattr(out, "synthesized_message", "")
         if not msg:

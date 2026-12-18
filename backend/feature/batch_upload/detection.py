@@ -15,7 +15,9 @@ from pathlib import Path
 from typing import Any, Dict, List, Optional
 
 from api.utils import cleanup_file
-from shared.constants import BATCH_CACHE_DIR, JOB_STORAGE_DIR
+from feature.job_registry import load_all_patterns
+from util_services.prompt_registry import job_types
+from shared.constants import BATCH_CACHE_DIR
 
 from .logging_context import get_batch_logger
 from .models import DocNumberSegment, ExtractedDocInfo
@@ -195,37 +197,29 @@ _DOC_TYPE_TO_FIELD_KEY = {
 }
 
 def _load_job_registry_context() -> str:
-    """Load known job type prefixes from job_storage/*_pattern.json files.
+    """Load known job type prefixes for the doc-classifier prompt.
 
-    Returns a prompt section describing known prefixes and their patterns,
-    or an empty string if no registry data exists.
+    Job type prefixes come from omni-staged.yaml -> job_types; discovered
+    pattern files add example job numbers. Returns a prompt section with examples + doc-classifier-
+    specific guidance on treating known prefixes as job_ref segments.
+    Empty string when no registry data exists.
     """
-    if not JOB_STORAGE_DIR.is_dir():
-        return ""
-
+    # Prefixes come from omni-staged.yaml -> job_types; discovered job lists
+    # (workspace setup) only add real examples.
+    examples_by_prefix: dict[str, list[str]] = {}
+    for p in load_all_patterns()[:20]:
+        bucket = examples_by_prefix.setdefault(p.detected_prefix.upper(), [])
+        for job in p.jobs[:3]:
+            for item in (job.get("job_items") or [])[:2]:
+                if item.get("job_no"):
+                    bucket.append(item["job_no"])
     entries = []
-    for pattern_file in sorted(JOB_STORAGE_DIR.glob("*_pattern.json"))[:20]:
-        try:
-            data = json.loads(pattern_file.read_text(encoding="utf-8"))
-        except (json.JSONDecodeError, OSError):
-            continue
-        prefix = data.get("detected_prefix", "")
-        fmt = data.get("format_pattern", "")
-        jobs = data.get("jobs", [])
-        if not isinstance(jobs, list):
-            continue
-        # Collect example job numbers
-        examples = []
-        for job in jobs[:3]:
-            for item in job.get("job_items", [])[:2]:
-                jno = item.get("job_no", "")
-                if jno:
-                    examples.append(jno)
-        if prefix:
-            entry = f'- "{prefix}": pattern="{fmt}"'
-            if examples:
-                entry += f', examples: {", ".join(examples[:3])}'
-            entries.append(entry)
+    for t in job_types().types:
+        entry = f'- "{t.prefix}": {t.label} jobs, pattern="{job_types().number_format}"'
+        examples = examples_by_prefix.get(t.prefix, [])
+        if examples:
+            entry += f', examples: {", ".join(examples[:3])}'
+        entries.append(entry)
 
     if not entries:
         return ""
@@ -250,10 +244,47 @@ def _load_job_registry_context() -> str:
     )
 
 
-_EXTRACT_PROMPT_TEMPLATE = """Extract the document number and company name from this document text.
+_DOC_TYPE_FIELD_HINTS = {
+    "quotation": (
+        "Look for the **quotation's own document number** — fields labeled: "
+        "Quotation No., Quote No., Quo. No., 報價編號, 報價單號, or similar.\n"
+        "IMPORTANT: Ignore any reference fields for OTHER document types "
+        "(e.g. Invoice No., P.O. No.) — those are cross-references, not this document's number."
+    ),
+    "invoice": (
+        "Look for the **invoice's own document number** — fields labeled: "
+        "Invoice No., Inv. No., 發票號碼, 發票編號, or similar.\n"
+        "IMPORTANT: Ignore any reference fields for OTHER document types "
+        "(e.g. Quotation No., P.O. No.) — those are cross-references, not this document's number."
+    ),
+    "purchase": (
+        "Look for the **purchase order's own document number** — fields labeled: "
+        "P.O. No., Purchase Order No., Order No., 訂單號, 採購單號, or similar.\n"
+        "IMPORTANT: Ignore any reference fields for OTHER document types "
+        "(e.g. Invoice No., Quotation No.) — those are cross-references, not this document's number."
+    ),
+    "receipt": (
+        "Look for the **receipt's own document number** — fields labeled: "
+        "Receipt No., 收據編號, 收據號碼, or similar.\n"
+        "IMPORTANT: Receipts often contain reference fields to invoices (e.g. 發票號, Invoice No.) "
+        "or other documents. Those are cross-references, NOT the receipt's own number. "
+        "Only extract a number if it clearly belongs to the receipt itself.\n"
+        "If no receipt-specific number is found, set has_doc_number to false."
+    ),
+}
+
+# Prefixes that indicate a cross-reference to another doc type (not this doc's own number)
+_CROSS_REF_PREFIXES = {
+    "receipt": ["INV", "QUO", "PO"],
+    "invoice": ["QUO", "PO", "REC"],
+    "quotation": ["INV", "PO", "REC"],
+    "purchase": ["INV", "QUO", "REC"],
+}
+
+_EXTRACT_PROMPT_TEMPLATE = """Extract the document number and company name from this {doc_type} document.
 
 ## Document Number
-Look for fields labeled: Quotation No., Invoice No., P.O. No., Receipt No., Ref No., or similar.
+{field_hint}
 Return the label and value EXACTLY as written in the document.
 
 Then decompose the document number into a pattern by classifying each segment:
@@ -297,6 +328,8 @@ Find the issuing company (usually at the top, near the logo area).
 ## Explanation
 In the `explanation` field, write 2-3 sentences explaining your understanding of each \
 segment's role in the document number. End by asking the user if this breakdown is correct.
+If no document number was found for this {doc_type}, explain that no {doc_type}-specific \
+number was detected and set has_doc_number to false.
 {file_count_hint}
 Document text:
 {markdown_text}"""
@@ -474,7 +507,13 @@ def detect_single_file(
             file_count_hint=file_count_hint,
         )
     else:
+        field_hint = _DOC_TYPE_FIELD_HINTS.get(
+            detected_doc_type,
+            "Look for fields labeled: Quotation No., Invoice No., P.O. No., Receipt No., Ref No., or similar.",
+        )
         extract_prompt = _EXTRACT_PROMPT_TEMPLATE.format(
+            doc_type=detected_doc_type,
+            field_hint=field_hint,
             markdown_text=raw_markdown[:1500],
             job_registry_context=job_registry_context,
             file_count_hint=file_count_hint,
@@ -487,6 +526,23 @@ def detect_single_file(
 
     # Build numbering rules from LLM-decomposed segments
     numbering_rules: Dict[str, NumberingRule] = {}
+
+    if (
+        extracted_info.has_doc_number
+        and extracted_info.doc_number_value
+        and extracted_info.segments
+    ):
+        # Guard: discard cross-reference numbers that don't belong to this doc type.
+        # e.g. a receipt referencing an invoice number (發票號: INV-xxx) is NOT
+        # the receipt's own number — skip numbering detection entirely.
+        _prefixes_to_reject = _CROSS_REF_PREFIXES.get(detected_doc_type, [])
+        _val_upper = extracted_info.doc_number_value.strip().upper()
+        if any(_val_upper.startswith(p) for p in _prefixes_to_reject):
+            logger.info(
+                "Discarding cross-reference number '%s' (prefix belongs to another doc type, not %s)",
+                extracted_info.doc_number_value, detected_doc_type,
+            )
+            extracted_info.has_doc_number = False
 
     if (
         extracted_info.has_doc_number

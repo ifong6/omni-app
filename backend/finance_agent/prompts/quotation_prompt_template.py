@@ -1,3 +1,5 @@
+# NOTE: the live prompt is backend/config/omni-staged.yaml -> prompts.finance.extract_quotation.
+# This copy is only kept because archive/quotation_info_ETL.py still imports it.
 from pydantic import BaseModel
 from typing import Optional
 

@@ -8,11 +8,15 @@ from finance_agent.state.FinanceAgentState import FinanceAgentState
 from finance_agent.graph.agent_registry import AGENT_NODES, STATIC_EDGES, CONDITIONAL_EDGES
 from core.utils.exceptions import InterruptException
 from core.api_contract.request_models import HumanFeedbackRequest
+from util_services.conversation_memory import format_history
+from util_services import entity_memory
+from util_services.timing import timed_node
+from shared.constants import BACKEND_DIR
 
 # ------------------------------------------------------------------------------
 # Checkpointer
 # ------------------------------------------------------------------------------
-conn = sqlite3.connect("./finance_agent_checkpoints.sqlite", check_same_thread=False)
+conn = sqlite3.connect(str(BACKEND_DIR / "finance_agent_checkpoints.sqlite"), check_same_thread=False)
 memory = SqliteSaver(conn)
 
 # ------------------------------------------------------------------------------
@@ -21,7 +25,7 @@ memory = SqliteSaver(conn)
 workflow_builder = StateGraph(FinanceAgentState)
 
 for agent_name, node in AGENT_NODES.items():
-    workflow_builder.add_node(agent_name, node)
+    workflow_builder.add_node(agent_name, timed_node("finance", agent_name, node))
 
 for source, path in STATIC_EDGES:
     workflow_builder.add_edge(source, path)
@@ -39,10 +43,59 @@ graph = workflow_builder.compile(checkpointer=memory)
 def finance_agent_flow(payload: dict) -> Dict[str, Any]:
     initial_state = {
         "user_input": payload["user_input"],
+        "session_id": payload.get("session_id", "default"),
         "agent_type": payload.get("agent_type", "finance_agent"),
+        # The frontend reuses one session_id (= thread_id) per chat, so the
+        # checkpointer carries state across runs. A clarification reply resumes
+        # mid-graph via resume_agent() (Command(resume=...)), NOT through this
+        # function — so every finance_agent_flow() call is a brand-new request
+        # and MUST start with clean classification/extraction state. Otherwise a
+        # new request inherits the previous task's intents + extracted_info and
+        # silently replays it (e.g. "create a new job" re-running the last
+        # quotation with the old client). Reset all per-request fields here.
+        "index": 0,
+        "handler_result": None,
+        "next_handlers": None,
+        "finance_flow_output": None,
+        "attached_document": None,
+        "report": None,
+        "active_context": payload.get("active_context"),
+        # Re-classify intent and re-extract every request. Passing the key
+        # explicitly (even as None) overwrites the stale checkpointed value;
+        # omitting it would let the previous run's value persist. intents=None
+        # makes intent_analyzer re-run the LLM instead of short-circuiting.
+        "intents": payload.get("intents"),
+        "unsupported_intents": None,
+        # Same conversation window the orchestrator reads (prior turns only).
+        "conversation_history": format_history(payload.get("session_id", "default")),
+        "finance_entities": entity_memory.get(payload.get("session_id", "default")),
+        "extracted_info": None,
+        "request_transcript": [f"User: {payload['user_input']}"],
+        "template_fields": None,
+        "missing_fields": None,
+        "optional_missing_fields": None,
+        "optional_asked": False,
+        "unit_asked": 0,
+        "human_clarification_flag": False,
+        "pending_next_step": None,
+        # Scope / job-choice confirmation flags start clean each request; they
+        # persist correctly across the interrupt/resume within a single request.
+        "awaiting_invoice_scope": False,
+        "invoice_scope_confirmed": False,
+        "awaiting_delete_confirm": False,
+        "delete_confirmed": None,
+        "awaiting_job_choice": False,
+        "job_choice_confirmed": False,
+        "job_candidates": None,
+        "copy_source_quo_no": None,
+        "copy_source_candidates": None,
+        "awaiting_copy_source": False,
+        "copy_contact_asked": False,
+        "copy_draft": None,
+        "awaiting_copy_confirm": False,
+        "copy_confirmed": None,
+        "clarification_override": None,
     }
-    if payload.get("intents"):
-        initial_state["intents"] = payload["intents"]
 
     session_id = payload.get("session_id", "default")
     user_id = payload.get("user_id")
@@ -86,10 +139,24 @@ def finance_agent_flow(payload: dict) -> Dict[str, Any]:
             },
         }
 
+    # No supported workflow: report it explicitly so the orchestrator replies
+    # with the fixed fallback instead of letting an LLM improvise.
+    if not result.get("intents"):
+        return {
+            "status": "unsupported",
+            "result": result.get("finance_flow_output", ""),
+            "unsupported_intents": result.get("unsupported_intents") or [],
+        }
+
     # Success - return with status
     return {
         "status": "success",
-        "result": result.get("finance_flow_output", "")
+        "result": result.get("finance_flow_output", ""),
+        "attached_document": result.get("attached_document"),
+        "report": result.get("report"),
+        # report:query answers quote computed numbers: the orchestrator must not re-phrase them.
+        "verbatim": bool({"report:query", "payable:record"} & set(result.get("intents") or [])),
+        "next_step": result.get("pending_next_step"),
     }
 
 def resume_agent(user_request: HumanFeedbackRequest):
@@ -98,11 +165,24 @@ def resume_agent(user_request: HumanFeedbackRequest):
             "thread_id": user_request.session_id,
         }
     }
+    print("[FINANCE_AGENT][resume_agent] Resuming with feedback:", user_request.message)
+
+    # Guard: only resume if this thread actually has a pending interrupt. Without
+    # one (completed flow, or a stale frontend "waiting" flag after a restart),
+    # invoking Command(resume=...) writes to no channel and LangGraph raises
+    # "Must write to at least one of ...". Signal the caller to route fresh instead.
+    try:
+        snapshot = graph.get_state(config)
+        has_interrupt = any(getattr(task, "interrupts", None) for task in snapshot.tasks)
+    except Exception:
+        has_interrupt = False
+    if not has_interrupt:
+        print("[FINANCE_AGENT][resume_agent] No pending interrupt to resume.")
+        return {"status": "no_interrupt", "result": ""}
+
     resume_state = {
         "human_feedback": [user_request.message],
     }
-
-    print("[FINANCE_AGENT][resume_agent] Resuming with feedback:", user_request.message)
 
     try:
         command = Command(resume=resume_state)
@@ -123,9 +203,17 @@ def resume_agent(user_request: HumanFeedbackRequest):
                 "result": value,
             }
 
-        # Success - return finance flow output
+        # Success - return finance flow output (+ rendered document, if any)
         print("[FINANCE_AGENT][resume_agent] Flow completed successfully")
-        return result.get("finance_flow_output")
+        return {
+            "status": "success",
+            "result": result.get("finance_flow_output", ""),
+            "attached_document": result.get("attached_document"),
+        "report": result.get("report"),
+        # report:query answers quote computed numbers: the orchestrator must not re-phrase them.
+        "verbatim": bool({"report:query", "payable:record"} & set(result.get("intents") or [])),
+            "next_step": result.get("pending_next_step"),
+        }
 
     except Exception as e:
         print(f"[ERROR][finance_agent resume]: {str(e)}")

@@ -1,5 +1,5 @@
 from ..state.agent_orchestrator_state import AgentOrchestratorState
-from ..services.language import get_response_language
+from util_services import language
 
 
 def knowledge_agent_node(state: AgentOrchestratorState) -> dict:
@@ -19,7 +19,7 @@ def knowledge_agent_node(state: AgentOrchestratorState) -> dict:
         from feature.knowledge_engine.state import KnowledgeState
 
         # Prepare input for knowledge subgraph
-        response_language = get_response_language(state.user_input)
+        response_language = language.reply_language(state.session_id, state.user_input)
         knowledge_input = KnowledgeState(
             user_query=state.user_input,
             session_id=state.session_id,

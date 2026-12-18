@@ -24,10 +24,7 @@ class DatabaseSchema:
 # Job Constants
 # ============================================================================
 
-class JobType(str, Enum):
-    """Valid job types in the system."""
-    INSPECTION = "INSPECTION"
-    DESIGN = "DESIGN"
+# Job types and their number prefixes live in config/omni-staged.yaml -> job_types.
 
 class JobStatus(str, Enum):
     """Valid job statuses - must match database enum values exactly."""
@@ -62,7 +59,9 @@ class QuotationDefaults:
 class QuotationPrefixes:
     """Prefixes for quotation numbers."""
     QUOTATION = "Q-"
-    SEQUENCE = "q"
+    # Sequence suffix is plain numeric (Q-JCP-26-02-1); the legacy "q" letter
+    # form (Q-JCP-26-02-q1) is still accepted by parsers.
+    SEQUENCE = ""
     REVISION = "R"
 
 

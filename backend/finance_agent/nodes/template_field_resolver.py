@@ -25,20 +25,67 @@ from finance_agent.services.template_schema_loader import (
 logger = logging.getLogger(__name__)
 
 
+def _drop_auto_captured(
+    user_bucket: dict,
+    doc_type: str | None,
+    company_defaults: dict | None = None,
+) -> dict:
+    """
+    Drop fields the template captures on its own so the clarifier never asks:
+
+      - ``*_signature_date``      — signed later, stays a placeholder at creation
+      - ``{doc_type}_date``       — set automatically at creation time
+      - ``{doc_type}_number``     — generated from the numbering pattern
+      - ``remarks``               — company boilerplate
+      - ``customer_name``         — derived from the job (client field)
+      - keys in company_defaults  — learned company identity (address/phone/email)
+
+    ``customer_address`` / ``customer_phone`` are NOT dropped — they are marked
+    ``optional`` so the clarifier asks for them once (skippable, non-blocking).
+
+    Only applied to template-driven buckets; the hardcoded fallback fields
+    (e.g. payment_date for receipts) are genuine user inputs and keep asking.
+    """
+    defaults = company_defaults or {}
+    auto_keys = {f"{doc_type}_date", f"{doc_type}_number"} if doc_type else set()
+    optional_keys = {"customer_address", "customer_phone"}
+
+    kept = {}
+    for key, prop_def in user_bucket.items():
+        if (
+            key.endswith("_signature_date")
+            or key in auto_keys
+            or key in ("remarks", "customer_name")
+            or key in defaults
+        ):
+            logger.debug("Dropping auto-captured field '%s' from user bucket", key)
+            continue
+        if key in optional_keys:
+            prop_def = {**prop_def, "optional": True}
+        kept[key] = prop_def
+    return kept
+
+
 def _fallback_field_dictionary(intents: list[str]) -> dict:
     """
     Build a field dictionary from hardcoded INTENT_REQUIRED_FIELDS
     for intents that don't have a template schema (e.g. job:create).
 
-    All fields are placed under the "user" bucket.
+    All fields are placed under the "user" bucket. ``customer_address`` /
+    ``customer_phone`` are marked optional (asked once, never block) — mirrors
+    the template-driven path in ``_drop_auto_captured``.
     """
+    optional_keys = {"customer_address", "customer_phone"}
     fields = get_required_fields_for_intents(intents)
     user_bucket = {}
     for field in fields:
-        user_bucket[field] = {
+        prop_def = {
             "type": "string",
             "description": FIELD_EXTRACTION_INSTRUCTIONS.get(field, ""),
         }
+        if field in optional_keys:
+            prop_def["optional"] = True
+        user_bucket[field] = prop_def
     return {"user": user_bucket}
 
 
@@ -78,6 +125,9 @@ def template_field_resolver_node(state: FinanceAgentState):
     if learned is not None:
         # Use learned profile — richer knowledge from multiple uploads
         field_dict = build_field_dictionary_from_learned(learned)
+        field_dict["user"] = _drop_auto_captured(
+            field_dict.get("user", {}), doc_type, learned.get("company_defaults")
+        )
         field_dict["doc_type"] = doc_type
         field_dict["learned_profile"] = learned
         user_count = len(field_dict.get("user", {}))
@@ -87,6 +137,8 @@ def template_field_resolver_node(state: FinanceAgentState):
         )
     elif schema is not None:
         field_dict = build_field_dictionary(schema)
+        if field_dict.get("user"):
+            field_dict["user"] = _drop_auto_captured(field_dict["user"], doc_type)
         if not field_dict.get("user"):
             logger.warning(
                 "Schema for doc_type '%s' has no 'user' source fields — downstream extraction may be empty",

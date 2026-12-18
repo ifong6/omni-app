@@ -1,84 +1,37 @@
-"""
-Tool for retrieving job numbers by project name.
+"""Tool for retrieving job numbers by project name (local TinyDB job store)."""
 
-This module provides a simple lookup function to get job number by project title.
-"""
+from storage.tinydb_job_store import job_db
 
-from typing import Optional
-from finance_agent.utils.constants import (
-    DatabaseSchema,
-    JobFields
-)
-from database.db_helper import find_one_by_field
-from database.supabase.db_connection import execute_query
 
-def get_job_no_by_project_name_tool(project_name: str) -> Optional[str]:
+def get_job_no_by_project_name_tool(project_name: str) -> str:
     """
-    Fetch the job_no of a given project name from design_job or inspection_job tables.
+    Fetch the job_no for a given project title from the local job store.
 
-    IMPORTANT: Jobs are now stored in separate tables:
-    - Finance.design_job for DESIGN jobs
-    - Finance.inspection_job for INSPECTION jobs
-
-    This tool searches for jobs by their title (project name) and returns the
-    most recent job number. Since a company only does one type of job, this
-    function tries design_job first, then inspection_job.
+    Jobs are stored in TinyDB (data_local_storage/job_storage/jobs.json). Matching
+    is fuzzy and case-insensitive, so "ccc大樓" finds "CCC大樓-外牆航拍檢測".
 
     Args:
-        project_name: The project title/name to search for (exact match)
-            Examples: "ABC建築工程", "結構安全檢測"
+        project_name: The project title/name to search for (fuzzy match)
+            Examples: "美高梅-頂燈支架計算", "結構安全檢測", "ccc大樓"
 
     Returns:
-        Optional[str]: The job number if found (e.g., "JCP-25-01-1"),
-                       None if no matching project found
-
-    Examples:
-        >>> # Find job number for existing project
-        >>> job_no = get_job_no_by_project_name_tool("結構安全檢測")
-        >>> # Returns: "JCP-25-01-1" or "JICP-25-01-1"
-
-        >>> # Project not found
-        >>> job_no = get_job_no_by_project_name_tool("Non-existent Project")
-        >>> # Returns: None
-
-    Workflow:
-        1. Try design_job table first
-        2. If not found, try inspection_job table
-        3. Return job_no if found, None otherwise
-
-    Notes:
-        - Uses exact match on project title (case-sensitive)
-        - Returns the most recent job if multiple jobs have the same title
-        - Returns None (not an error) if project doesn't exist
+        str: The job number if exactly one matches (e.g., "JCP-25-01-1"),
+             a "MULTIPLE:" line listing candidates if several match (ask the
+             user which one — do NOT retry this tool), or a "NOT_FOUND" message
+             if nothing matches.
     """
-
-    # Try design_job first
-    rows = execute_query(
-        f"""
-        SELECT {JobFields.JOB_NO}
-        FROM {DatabaseSchema.DESIGN_JOB_TABLE}
-        WHERE {JobFields.TITLE} = %s
-        ORDER BY {JobFields.ID} DESC
-        LIMIT 1
-        """,
-        params=(project_name,),
-        fetch_results=True
+    matches = job_db.find_all_by_title((project_name or "").strip())
+    if not matches:
+        return (
+            f"NOT_FOUND: no job matches project '{project_name}'. "
+            "Do not retry — ask the user for the correct project or client name."
+        )
+    if len(matches) == 1:
+        return matches[0].get("job_no") or ""
+    listed = "; ".join(
+        f"{m.get('job_no')} ({m.get('title')})" for m in matches
     )
-
-    if rows:
-        return rows[0][JobFields.JOB_NO]
-
-    # If not found in design_job, try inspection_job
-    rows = execute_query(
-        f"""
-        SELECT {JobFields.JOB_NO}
-        FROM {DatabaseSchema.INSPECTION_JOB_TABLE}
-        WHERE {JobFields.TITLE} = %s
-        ORDER BY {JobFields.ID} DESC
-        LIMIT 1
-        """,
-        params=(project_name,),
-        fetch_results=True
+    return (
+        f"MULTIPLE: {len(matches)} jobs match '{project_name}': {listed}. "
+        "Ask the user which one — do not retry this tool."
     )
-
-    return rows[0][JobFields.JOB_NO] if rows else None

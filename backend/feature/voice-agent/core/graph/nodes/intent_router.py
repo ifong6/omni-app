@@ -21,10 +21,16 @@ _TEMPLATE_ACTION = re.compile(
 )
 
 _FINANCE_KW = re.compile(
-    r"\b(quotation|invoice|receipt|job\s*order|bank\s*statement|ledger|"
-    r"revenue|expense\s*report|monthly\s*statement|settlement)\b",
+    r"\b(quotation|invoice|receipt|job\s*order|bank\s*statement|"
+    r"ledger|revenue|expense\s*report|monthly\s*statement|settlement)\b",
     re.IGNORECASE,
 )
+
+# "job" as a standalone token. Uses Latin-letter-only boundaries (not \b)
+# so it still matches when glued directly to a CJK character, e.g. the
+# mixed-language "...新的job" — Python treats CJK as word chars, so \b
+# would find no boundary there.
+_JOB_KW = re.compile(r"(?<![a-zA-Z])job(?![a-zA-Z])", re.IGNORECASE)
 _FINANCE_ACTION = re.compile(
     r"\b(create|generate|make|process|prepare|file|submit|reconcile|query)\b",
     re.IGNORECASE,
@@ -46,7 +52,7 @@ _TEMPLATE_KW_ZH = re.compile(r"模板|范本|範本")
 _TEMPLATE_ACTION_ZH = re.compile(r"创建|創建|生成|制作|製作|建立|做")
 
 _FINANCE_KW_ZH = re.compile(
-    r"报价单|報價單|发票|發票|收据|收據|工单|工單|"
+    r"报价单|報價單|发票|發票|收据|收據|工单|工單|工程|"
     r"银行对账单|銀行對賬單|账本|賬本|收入|支出报告|支出報告|"
     r"月结单|月結單|结算|結算"
 )
@@ -85,16 +91,26 @@ def _is_template_create_intent(text: str) -> bool:
 
 
 def _is_orchestrator_intent(text: str) -> bool:
-    """Return True when the transcript looks task-oriented (non-template)."""
-    if _FINANCE_KW.search(text) and _FINANCE_ACTION.search(text):
-        return True
-    if _HR_KW.search(text) and _HR_ACTION.search(text):
-        return True
-    if _FINANCE_KW_ZH.search(text) and _FINANCE_ACTION_ZH.search(text):
-        return True
-    if _HR_KW_ZH.search(text) and _HR_ACTION_ZH.search(text):
-        return True
-    return False
+    """Return True when the transcript looks task-oriented (non-template).
+
+    Keyword and action are matched language-agnostically so mixed-language
+    phrasing works too (e.g. the English loanword "job" paired with the
+    Chinese action "創建").
+    """
+    has_keyword = bool(
+        _FINANCE_KW.search(text)
+        or _JOB_KW.search(text)
+        or _FINANCE_KW_ZH.search(text)
+        or _HR_KW.search(text)
+        or _HR_KW_ZH.search(text)
+    )
+    has_action = bool(
+        _FINANCE_ACTION.search(text)
+        or _FINANCE_ACTION_ZH.search(text)
+        or _HR_ACTION.search(text)
+        or _HR_ACTION_ZH.search(text)
+    )
+    return has_keyword and has_action
 
 
 async def intent_router(state: VoiceState) -> dict:

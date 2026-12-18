@@ -1,11 +1,15 @@
 import os
+import re
+import json
 import asyncio
 import random
-from typing import Optional, TypeVar, Type, cast
+from typing import Any, List, Optional, TypeVar, Type, Union, cast
 from pydantic import BaseModel
 from langchain_openai import ChatOpenAI
-from langchain_core.exceptions import LangChainException
+from langchain_core.exceptions import LangChainException, OutputParserException
+from langchain_core.runnables import RunnableLambda
 from dotenv import load_dotenv
+from util_services import timing
 
 T = TypeVar("T", bound=BaseModel)
 
@@ -44,6 +48,17 @@ async def _async_exponential_backoff(attempt: int, base_delay: float = BASE_DELA
     await asyncio.sleep(delay + jitter)
 
 
+def workflow_model() -> Optional[str]:
+    """Model for the chat/agent workflow (core/ orchestrator + finance_agent).
+
+    Set WORKFLOW_LLM_MODEL to scope a model to the workflow only; other
+    features keep their own models / the OPENAI_MODEL default. Returns None
+    when unset, which falls back to get_llm's default.
+    """
+    load_dotenv()
+    return os.getenv("WORKFLOW_LLM_MODEL") or None
+
+
 def get_llm(llm_model: Optional[str] = None) -> ChatOpenAI:
     load_dotenv()
     api_key = os.getenv("OPENROUTER_API_KEY")
@@ -57,11 +72,56 @@ def get_llm(llm_model: Optional[str] = None) -> ChatOpenAI:
         base_url=os.getenv("OPENROUTER_BASE_URL", "https://openrouter.ai/api/v1"),
         timeout=60,         # 60s HTTP request timeout (prevents hour-long hangs on 502)
         max_retries=0,      # Disable SDK internal retries; invoke_llm_async handles retries
+        callbacks=[timing.CALLBACK],   # per-request timing (debug.timing)
     )
 
 
+# Structured output normally forces a tool call (tool_choice = the schema). Some models refuse any forced
+# tool_choice (Claude Sonnet 5.5: 'type "tool" and "any" are not supported'); for those the tool is offered
+# with tool_choice "auto" and the prompt asks for it. Learned per model on the first refusal.
+_AUTO_TOOL_MODELS: set = set()
+
+
+def _refuses_forced_tool(error: Exception) -> bool:
+    text = str(error)
+    return "tool_choice" in text and "not supported" in text
+
+
+def _tool_or_json(schema: Type[T]):
+    """Parse the first tool call; if the model answered in text instead, the JSON object in it."""
+    def parse(message: Any) -> T:
+        calls = getattr(message, "tool_calls", None) or []
+        if calls:
+            return schema(**calls[0]["args"])
+        content = message.content
+        text = content if isinstance(content, str) else "".join(
+            p.get("text", "") for p in content if isinstance(p, dict))
+        decoder = json.JSONDecoder()
+        for start in [m.start() for m in re.finditer(r"\{", text or "")]:   # first object that fits the schema
+            try:
+                obj, _ = decoder.raw_decode(text, start)
+                if isinstance(obj, dict) and set(obj) & set(schema.model_fields):   # not a nested piece
+                    return schema.model_validate(obj)
+            except Exception:
+                continue
+        raise OutputParserException("the model answered without calling the tool")   # retried by the loop
+    return RunnableLambda(parse)
+
+
+def _structured(llm: ChatOpenAI, response_model: Type[T]):
+    if llm.model_name in _AUTO_TOOL_MODELS:
+        return llm.bind_tools([response_model], tool_choice="auto") | _tool_or_json(response_model)
+    return llm.with_structured_output(response_model)
+
+
+def _for_auto_tool(prompt: Union[str, List[Any]], response_model: Type[T]) -> Union[str, List[Any]]:
+    if isinstance(prompt, str):
+        return prompt + f"\n\nReply only by calling the {response_model.__name__} tool."
+    return prompt
+
+
 async def invoke_llm_async(
-    prompt: str,
+    prompt: Union[str, List[Any]],   # text, or LangChain messages (e.g. text + image)
     response_model: Type[T],
     llm_model: Optional[str] = None,
     max_retries: int = MAX_RETRIES,
@@ -85,13 +145,16 @@ async def invoke_llm_async(
         Exception: For non-retryable errors (auth, validation)
     """
     llm = get_llm(llm_model)
-    structured_llm = llm.with_structured_output(response_model)
+    structured_llm = _structured(llm, response_model)
 
     last_error = None
-    for attempt in range(max_retries):
+    attempt = 0
+    while attempt < max_retries:
+        auto_tool = llm.model_name in _AUTO_TOOL_MODELS
         try:
             result = await asyncio.wait_for(
-                asyncio.to_thread(structured_llm.invoke, prompt),
+                asyncio.to_thread(structured_llm.invoke,
+                                  _for_auto_tool(prompt, response_model) if auto_tool else prompt),
                 timeout=timeout,
             )
             return cast(T, result)
@@ -104,11 +167,17 @@ async def invoke_llm_async(
                 await _async_exponential_backoff(attempt)
         except Exception as e:
             last_error = e
+            if not auto_tool and _refuses_forced_tool(e):
+                _AUTO_TOOL_MODELS.add(llm.model_name)      # switch this model to tool_choice "auto"; not a retry
+                structured_llm = _structured(llm, response_model)
+                print(f"  [LLM] {llm.model_name} refuses a forced tool call — using tool_choice auto")
+                continue
             if not _is_retryable_error(e):
                 raise  # Fail fast on auth, validation errors
             if attempt < max_retries - 1:
                 print(f"  [LLM RETRY] Attempt {attempt + 1}/{max_retries} failed: {str(e)[:100]}")
                 await _async_exponential_backoff(attempt)
+        attempt += 1
 
     raise LLMRetryException(
         f"LLM invocation failed after {max_retries} attempts",
@@ -141,7 +210,8 @@ def invoke_llm(prompt: str, response_model: Type[T], llm_model: Optional[str] = 
             return asyncio.run(invoke_llm_async(prompt, response_model, llm_model))
 
         with concurrent.futures.ThreadPoolExecutor(max_workers=1) as pool:
-            future = pool.submit(_run_in_new_loop)
+            # Keep the request's timing scope in the worker thread.
+            future = pool.submit(timing.carry(_run_in_new_loop))
             try:
                 return future.result(timeout=total_timeout)
             except concurrent.futures.TimeoutError:

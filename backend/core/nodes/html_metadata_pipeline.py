@@ -4,7 +4,7 @@ from typing import Any, Dict, Optional
 from pydantic import BaseModel
 
 from ..state.agent_orchestrator_state import AgentOrchestratorState
-from util_services.llm_wrapper import invoke_llm
+from util_services.llm_wrapper import invoke_llm, workflow_model
 
 
 class Agent1MetadataOutput(BaseModel):
@@ -87,7 +87,7 @@ HTML content:
 """
 
         prompt = f"{system_prompt}\n\n{user_prompt}"
-        parsed = invoke_llm(prompt, Agent1MetadataOutput)
+        parsed = invoke_llm(prompt, Agent1MetadataOutput, llm_model=workflow_model())
         metadata_dict = parsed.model_dump()
         print("  [DEBUG] Extracted metadata keys:", list(k for k, v in metadata_dict.items() if v is not None))
 
@@ -198,7 +198,7 @@ AGENT 1 metadata JSON:
 """
 
         prompt = f"{system_prompt}\n\n{user_prompt}"
-        parsed = invoke_llm(prompt, MetadataCritiqueOutput)
+        parsed = invoke_llm(prompt, MetadataCritiqueOutput, llm_model=workflow_model())
         critique_dict = parsed.model_dump()
         print("  [DEBUG] Critique keys:", list(critique_dict.keys()))
 

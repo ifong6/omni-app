@@ -39,7 +39,7 @@ def build_graph():
     graph.add_node("stt", stt)
     graph.add_node("detect_language", detect_language)
     graph.add_node("intent_router", intent_router)
-    graph.add_node("template_redirect", template_redirect)
+    graph.add_node("template_redirect_node", template_redirect)
     graph.add_node("call_orchestrator", call_orchestrator)
     graph.add_node("load_memory", load_memory)
     graph.add_node("think", think)
@@ -61,12 +61,12 @@ def build_graph():
         "intent_router",
         route_after_intent,
         {
-            "template_redirect": "template_redirect",
+            "template_redirect_node": "template_redirect_node",
             "call_orchestrator": "call_orchestrator",
             "load_memory": "load_memory",
         },
     )
-    graph.add_edge("template_redirect", "save_memory")
+    graph.add_edge("template_redirect_node", "save_memory")
     graph.add_edge("call_orchestrator", "format_for_speech")
     graph.add_edge("load_memory", "think")
     graph.add_conditional_edges(
