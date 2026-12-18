@@ -1,0 +1,92 @@
+{
+  "$description": "Omni design tokens — the single source of truth (oklch-uiux-design-tokens.md). Values are oklch [L, C, H]. build_tokens.py compiles them to sRGB for SwiftUI (Omni/DesignSystem/Tokens.generated.swift) and to CSS custom properties (tokens.css). Components use the semantic names only.",
+  "$rules": {
+    "brand": "The Omni logo blue #2B5BC8 = oklch(0.504 0.178 263.4) stays exact in light mode; no purple.",
+    "neutrals": "Tinted with the brand hue 264, chroma 0.005-0.015.",
+    "mobile": "Canvas -> card is a tonal step (dL ~0.045) AND a 1px border-card outline with a lighter shadow (user, 2026-12-16: borders make the app look finished, not prototype).",
+    "icons": "Icons are coloured by what they stand for, the same everywhere: blue = quotations, teal = jobs/work, orange = invoices & bills, green = money received, amber = attention, slate = overviews; red only for overdue. Glyph L 0.55 (dark 0.78) on a soft chip of the same hue; glyph/chip >= 3:1 (non-text UI).",
+    "status": "One lightness for every status hue (light 0.55, dark 0.72) so none overpowers another; 0.55 instead of the guide's 0.58 because green only reaches 4.5:1 on white at 0.55.",
+    "text": "Every text tier passes WCAG AA 4.5:1 on canvas, card and sunken surfaces (checked by build_tokens.py).",
+    "ai": "Omni's own working states (live tool steps, thinking dots) use a calmer teal (H 200, C 0.085) — distinct from the brand blue, which stays for what the user taps. Reply text backgrounds stay neutral (C < 0.01)."
+  },
+  "color": {
+    "surface-canvas":       {"light": [0.955, 0.006, 264],  "dark": [0.14, 0.010, 264], "note": "screen background, chat background"},
+    "surface-card":         {"light": [1.0, 0.0, 264],      "dark": [0.19, 0.012, 264], "note": "cards and list rows"},
+    "surface-elevated":     {"light": [1.0, 0.0, 264],      "dark": [0.23, 0.014, 264], "note": "sheets, menus, popovers (light: white + shadow)"},
+    "surface-sunken":       {"light": [0.955, 0.006, 264],  "dark": [0.24, 0.012, 264], "note": "inputs, chips and tags inside a card"},
+    "surface-bubble-user":  {"light": [0.915, 0.012, 264],  "dark": [0.25, 0.014, 264], "note": "chat: the user's messages (canvas - 0.04)"},
+    "surface-bubble-agent": {"light": [0.928, 0.009, 264],  "dark": [0.22, 0.012, 264], "note": "chat: typing dots / agent fills (canvas - 0.027)"},
+
+    "text-primary":   {"light": [0.20, 0.015, 264], "dark": [0.95, 0.005, 264]},
+    "text-secondary": {"light": [0.44, 0.015, 264], "dark": [0.80, 0.008, 264]},
+    "text-muted":     {"light": [0.52, 0.015, 264], "dark": [0.68, 0.010, 264], "note": "job / document numbers, captions, chevrons"},
+
+    "border-card": {"light": [0.895, 0.010, 264], "dark": [0.30, 0.014, 264], "note": "1px outline on every card / tile"},
+    "border-subtle": {"light": [0.90, 0.008, 264], "dark": [0.30, 0.012, 264]},
+    "border-focus":  {"light": [0.504, 0.178, 263.4], "dark": [0.68, 0.15, 263.4]},
+
+    "accent-primary":   {"light": [0.504, 0.178, 263.4], "dark": [0.68, 0.15, 263.4], "note": "brand blue: tappable things, primary buttons, selection"},
+    "accent-strong":    {"light": [0.404, 0.150, 263.4], "dark": [0.58, 0.15, 263.4], "note": "pressed state (accent L - 0.10), gradient end"},
+    "accent-highlight": {"light": [0.60, 0.160, 263.4],  "dark": [0.76, 0.12, 263.4], "note": "lighter brand step, gradient start"},
+    "accent-subtle":    {"light": [0.94, 0.035, 263.4],  "dark": [0.27, 0.05, 263.4], "note": "selected chips, soft button fills"},
+
+    "ai-accent": {"light": [0.51, 0.085, 200], "dark": [0.76, 0.08, 200], "note": "Omni working: current-step spinner, step icons, thinking dots"},
+    "ai-subtle": {"light": [0.94, 0.022, 200], "dark": [0.21, 0.025, 200], "note": "panel behind Omni's live steps / thinking dots"},
+
+    "status-warning-subtle": {"light": [0.965, 0.035, 80], "dark": [0.24, 0.035, 70], "note": "soft amber surface: the 需跟進 tile (the one act-now place)"},
+
+    "icon-blue":         {"light": [0.55, 0.15, 263.4], "dark": [0.78, 0.11, 263.4], "note": "quotations"},
+    "icon-blue-chip":    {"light": [0.95, 0.030, 263.4], "dark": [0.28, 0.050, 263.4]},
+    "icon-teal":         {"light": [0.55, 0.09, 195],   "dark": [0.78, 0.08, 195], "note": "jobs / work"},
+    "icon-teal-chip":    {"light": [0.95, 0.030, 195],  "dark": [0.28, 0.040, 195]},
+    "icon-orange":       {"light": [0.55, 0.15, 45],    "dark": [0.78, 0.11, 45], "note": "invoices & bills (ours and vendors')"},
+    "icon-orange-chip":  {"light": [0.95, 0.030, 45],   "dark": [0.28, 0.045, 45]},
+    "icon-green":        {"light": [0.55, 0.14, 150],   "dark": [0.78, 0.12, 150], "note": "money received"},
+    "icon-green-chip":   {"light": [0.95, 0.035, 150],  "dark": [0.28, 0.045, 150]},
+    "icon-amber":        {"light": [0.55, 0.12, 75],    "dark": [0.80, 0.12, 75], "note": "needs attention"},
+    "icon-amber-chip":   {"light": [0.955, 0.045, 85],  "dark": [0.28, 0.040, 75]},
+    "icon-red":          {"light": [0.55, 0.18, 25],    "dark": [0.78, 0.12, 25], "note": "overdue only"},
+    "icon-red-chip":     {"light": [0.95, 0.030, 25],   "dark": [0.28, 0.045, 25]},
+    "icon-slate":        {"light": [0.48, 0.03, 264],   "dark": [0.80, 0.02, 264], "note": "overviews / lists"},
+    "icon-slate-chip":   {"light": [0.94, 0.010, 264],  "dark": [0.28, 0.014, 264]},
+
+    "status-positive": {"light": [0.55, 0.16, 145],   "dark": [0.72, 0.15, 145]},
+    "status-warning":  {"light": [0.55, 0.15, 70],    "dark": [0.72, 0.14, 70]},
+    "status-danger":   {"light": [0.55, 0.19, 25],    "dark": [0.72, 0.18, 25]},
+    "status-info":     {"light": [0.55, 0.15, 263.4], "dark": [0.72, 0.14, 263.4]},
+    "status-neutral":  {"light": [0.52, 0.015, 264],  "dark": [0.68, 0.010, 264]},
+
+    "data-age-0": {"light": [0.7713, 0.0188, 261.33], "dark": [0.4304, 0.0213, 264.32], "note": "age ramp (validated: one warm hue, monotone L) — not due"},
+    "data-age-1": {"light": [0.776, 0.126, 60.9],  "dark": [0.388, 0.096, 37.4],  "note": "1-30 days late"},
+    "data-age-2": {"light": [0.688, 0.159, 50.6],  "dark": [0.524, 0.136, 38.4],  "note": "31-60"},
+    "data-age-3": {"light": [0.597, 0.170, 41.4],  "dark": [0.676, 0.141, 47.2],  "note": "61-90"},
+    "data-age-4": {"light": [0.448, 0.137, 34.6],  "dark": [0.827, 0.093, 60.4],  "note": "90+"},
+
+    "data-progress-invoiced": {"light": [0.80, 0.11, 150], "dark": [0.48, 0.10, 150], "note": "job totals bar: invoiced, not received yet (received = status-positive)"},
+    "data-progress-quoted":   {"light": [0.92, 0.008, 264], "dark": [0.30, 0.012, 264], "note": "job totals bar: quoted, not invoiced yet"}
+  },
+  "checks": {
+    "aa_text": [
+      ["text-primary", ["surface-canvas", "surface-card", "surface-sunken", "surface-bubble-user"]],
+      ["text-secondary", ["surface-canvas", "surface-card", "surface-sunken", "surface-bubble-user"]],
+      ["text-muted", ["surface-canvas", "surface-card", "surface-sunken"]],
+      ["accent-primary", ["surface-card", "accent-subtle"]],
+      ["status-positive", ["surface-card"]],
+      ["status-warning", ["surface-card"]],
+      ["status-danger", ["surface-card"]],
+      ["status-info", ["surface-card"]],
+      ["ai-accent", ["surface-canvas", "ai-subtle"]],
+      ["text-primary", ["ai-subtle", "status-warning-subtle"]],
+      ["text-secondary", ["status-warning-subtle"]],
+      ["status-warning", ["status-warning-subtle"]],
+      ["status-danger", ["status-warning-subtle"]],
+      ["text-secondary", ["ai-subtle"]]
+    ],
+    "white_text_on": ["accent-primary"],
+    "matched_lightness": ["status-positive", "status-warning", "status-danger", "status-info"],
+    "surface_step": [["surface-canvas", "surface-card", 0.04]],
+    "ui_3": [["icon-blue", "icon-blue-chip"], ["icon-teal", "icon-teal-chip"], ["icon-orange", "icon-orange-chip"],
+             ["icon-green", "icon-green-chip"], ["icon-amber", "icon-amber-chip"], ["icon-red", "icon-red-chip"],
+             ["icon-slate", "icon-slate-chip"]]
+  }
+}

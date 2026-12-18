@@ -1,0 +1,7 @@
+// Base build settings shared by Debug and Release.
+// Secrets.xcconfig is optional (`#include?`), so the project still builds
+// without it — AuthService then reports Supabase as not configured.
+SUPABASE_URL =
+SUPABASE_ANON_KEY =
+
+#include? "Secrets.xcconfig"

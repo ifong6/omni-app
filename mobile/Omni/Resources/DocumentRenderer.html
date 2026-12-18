@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <!-- Fixed layout width ≈ A4 (210mm = 794px) + gutters. WebKit scales the
+       page to fit the phone width; pinch-zoom stays enabled. -->
+  <meta name="viewport" content="width=840, user-scalable=yes, maximum-scale=5" />
+  <title>Document</title>
+  <!--
+    Omni iOS document renderer — port of frontend/src/components/JsxPreview.jsx
+    (sanitize → sucrase compile → render with props), non-interactive only.
+
+    Vendor scripts (React 18.3.1 UMD, ReactDOM 18.3.1 UMD, sucrase browser
+    bundle) are injected by JSXWebView as WKUserScripts before this page's
+    load event, so this file does not depend on the bundle's folder layout.
+
+    Native → JS:  OmniRenderer.render({ jsxCode: String, props: Object })
+    JS → native:  webkit.messageHandlers.renderer.postMessage(
+                    { type: "rendered" | "error" | "resize", message, height })
+  -->
+  <script>
+    (function () {
+      function post(msg) {
+        try { window.webkit.messageHandlers.renderer.postMessage(msg); }
+        catch (e) { /* not inside WKWebView (e.g. desktop browser debugging) */ }
+      }
+      window.__omniPost = post;
+      window.onerror = function (msg, url, line, col, error) {
+        // A browser layout notice, not a template failure (it is raised when a
+        // size observer's work changes layout) — never fail the preview for it.
+        if (/ResizeObserver loop/.test(String(msg))) return true;
+        post({ type: 'error', message: String(msg) + (error && error.stack ? '\n' + error.stack : ''), height: 0 });
+        return false;
+      };
+      window.addEventListener('unhandledrejection', function (e) {
+        post({ type: 'error', message: 'Unhandled rejection: ' + (e.reason && e.reason.message || e.reason), height: 0 });
+      });
+    })();
+  </script>
+  <script>
+    // Tailwind Play CDN (needs network). Loaded async so an offline device
+    // still renders (unstyled) instead of waiting on a blocking script. The
+    // Play CDN watches the DOM, so it styles content rendered after it loads.
+    (function () {
+      var s = document.createElement('script');
+      s.src = 'https://cdn.tailwindcss.com/3.4.17';
+      s.async = true;
+      s.onload = function () { window.__tailwindLoaded = true; setTimeout(function () { window.__omniReportHeight && window.__omniReportHeight('resize'); }, 150); };
+      s.onerror = function () { window.__tailwindLoaded = false; };
+      document.head.appendChild(s);
+    })();
+  </script>
+  <style>
+    html { -webkit-text-size-adjust: 100%; }
+    body { margin: 0; padding: 23px 0; background: #e8e8e8; }
+    /* Same CJK-safe font stack as the web preview (Latin first, CJK appended). */
+    #root, #root * {
+      font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
+                   "Helvetica Neue", Arial, "Noto Sans",
+                   "PingFang SC", "PingFang TC", "Microsoft JhengHei",
+                   "Microsoft YaHei", "Hiragino Sans GB", "Heiti TC",
+                   "Noto Sans TC", "Noto Sans SC", "Noto Sans CJK TC",
+                   sans-serif !important;
+    }
+    /* A4 paper */
+    #root {
+      width: 210mm;
+      min-height: 297mm;
+      margin: 0 auto;
+      background: white;
+      padding: 15mm;
+      box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+      box-sizing: border-box;
+      color: #111;
+    }
+    #root:empty { min-height: 0; box-shadow: none; background: transparent; }
+    input, textarea {
+      background: transparent;
+      border: none;
+      outline: none;
+      font: inherit;
+      color: inherit;
+      width: 100%;
+      padding: 0;
+      -webkit-appearance: none;
+    }
+    input, textarea, button, canvas { pointer-events: none; }
+    textarea { resize: none; }
+    /* PDF export mode: plain white sheet, no gutters/shadow. */
+    body.omni-export { padding: 0 !important; background: white !important; }
+    body.omni-export #root { box-shadow: none !important; margin: 0 !important; }
+  </style>
+</head>
+<body>
+  <div id="root"></div>
+
+  <script id="omni-core">
+    // ── Core (pure functions; also exercised by a Node sanity script) ────────
+    var OmniCore = (function () {
+      /** Port of JsxPreview.compileToJs sanitize step, plus import/export stripping. */
+      function sanitize(jsxCode) {
+        return String(jsxCode || '')
+          // `{{placeholder}}` in JSX text → string expression (skip quoted literals)
+          .replace(/(?<!')(?<!")\{\{(\w+)\}\}(?!')(?!")/g, '{"{{$1}}"}')
+          // ES module syntax is not valid inside `new Function`
+          .replace(/^\s*import\s+[^;]*?from\s+['"][^'"]+['"];?\s*$/gm, '')
+          .replace(/^\s*import\s+['"][^'"]+['"];?\s*$/gm, '')
+          .replace(/^export\s+default\s+function\s+Template\b/m, 'function Template')
+          .replace(/^export\s+const\s+Template\b/m, 'const Template')
+          .replace(/^export\s+default\s+Template\b.*$/m, '')
+          // Generic fallbacks for other component names
+          .replace(/^export\s+default\s+function\s*\(/m, 'function Template(')
+          .replace(/^export\s+default\s+function\s+(\w+)/m, 'function $1')
+          .replace(/^export\s+default\s+(\w+)\s*;?\s*$/m, 'var __omniDefault = $1;')
+          .replace(/^export\s+(const|let|var|function|class)\s+/gm, '$1 ');
+      }
+
+      function compile(jsxCode) {
+        if (typeof sucrase === 'undefined' || !sucrase.transform) {
+          throw new Error('Renderer not ready: sucrase is not loaded');
+        }
+        return sucrase.transform(sanitize(jsxCode), {
+          transforms: ['jsx'],
+          jsxRuntime: 'classic',
+          production: true,
+        }).code;
+      }
+
+      /** Candidate component names, most likely first. */
+      function componentNames(jsxCode) {
+        var names = ['Template'];
+        var src = String(jsxCode || '');
+        var m = src.match(/^export\s+default\s+(?:function\s+)?([A-Z]\w*)/m);
+        if (m) names.push(m[1]);
+        var re = /^(?:export\s+)?(?:const|let|var|function)\s+([A-Z]\w*)/gm, r;
+        while ((r = re.exec(src))) {
+          if (['SignatureField', 'LogoUploader'].indexOf(r[1]) === -1) names.push(r[1]);
+        }
+        return names.filter(function (n, i) { return names.indexOf(n) === i; });
+      }
+
+      /** Evaluate compiled code and return the template component function. */
+      function resolveComponent(compiled, jsxCode, scope) {
+        var names = componentNames(jsxCode);
+        var lookups = names.map(function (n) {
+          return 'if (typeof ' + n + ' === "function") return ' + n + ';';
+        }).join('\n');
+        var body = compiled + '\n;' +
+          'if (typeof __omniDefault === "function") return __omniDefault;\n' + lookups + '\nreturn undefined;';
+        var argNames = Object.keys(scope);
+        var fn = Function.apply(null, argNames.concat([body]));
+        var Component = fn.apply(null, argNames.map(function (k) { return scope[k]; }));
+        if (typeof Component !== 'function') {
+          throw new Error('No component found (looked for: ' + names.join(', ') + ')');
+        }
+        return Component;
+      }
+
+      /** Port of JsxPreview.buildPlaceholderProps. */
+      function placeholderProps(jsxCode) {
+        var props = { interactive: false };
+        var seen = {};
+        var re = /props\.(\w+)/g, m;
+        var src = String(jsxCode || '');
+        while ((m = re.exec(src))) {
+          var key = m[1];
+          if (seen[key] || key === 'interactive') continue;
+          seen[key] = true;
+          if (key === 'items') {
+            props.items = [{ description: '{{item_description}}', quantity: 1, unit: '{{unit}}', unit_price: 0, amount: 0 }];
+          } else if (key === 'signature_map') {
+            props.signature_map = {};
+          } else if (key === 'logo_map') {
+            props.logo_map = {};
+          } else {
+            props[key] = '{{' + key + '}}';
+          }
+        }
+        return props;
+      }
+
+      /** Placeholder props + data merge, same rules as JsxPreview.buildPreviewHtml. */
+      function buildProps(jsxCode, data) {
+        var props = placeholderProps(jsxCode);
+        if (data && typeof data === 'object' && !Array.isArray(data)) {
+          Object.keys(data).forEach(function (key) {
+            var val = data[key];
+            if (val === undefined || val === null) return;
+            if (key === 'interactive') return;
+            if (typeof val !== 'string') { props[key] = val; return; }
+            if (val.indexOf('{{') !== 0) props[key] = val;
+          });
+        }
+        props.interactive = false; // preview is always read-only
+        if (!props.signature_map || typeof props.signature_map !== 'object') props.signature_map = {};
+        if (!props.logo_map || typeof props.logo_map !== 'object') props.logo_map = {};
+        return props;
+      }
+
+      return {
+        sanitize: sanitize, compile: compile, componentNames: componentNames,
+        resolveComponent: resolveComponent, placeholderProps: placeholderProps, buildProps: buildProps,
+      };
+    })();
+    if (typeof module !== 'undefined') module.exports = OmniCore;
+  </script>
+
+  <script>
+    // ── Read-only helper components the generated templates reference ──────
+    function makeHelpers(React) {
+      var h = React.createElement;
+
+      // Non-interactive SignatureField (mirrors JsxPreview's read-only branch).
+      var SignatureField = function (p) {
+        var props = p.props || {};
+        var label = p.label || '';
+        var height = p.height || 96;
+        var saved = ((props.signature_map || {})[p.fieldKey]) || '';
+        var box = { border: '1px solid transparent', borderRadius: '6px', height: height + 'px', position: 'relative' };
+        if (saved) box.background = '#fff';
+        return h('div', { className: p.className || '', style: { marginBottom: '4px' } },
+          h('div', { style: box },
+            saved
+              ? h('img', { src: saved, alt: label || p.fieldKey, style: { width: '100%', height: '100%', objectFit: 'contain', display: 'block', padding: '4px', boxSizing: 'border-box' } })
+              : h('div', { style: { width: '100%', height: '100%', display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#c0c7d0', fontSize: '13px', gap: '6px' } },
+                  h('span', { style: { fontSize: '18px' } }, '✍'),
+                  h('span', null, label || 'Signature'))));
+      };
+
+      // Non-interactive LogoUploader.
+      var LogoUploader = function (p) {
+        var props = p.props || {};
+        var saved = ((props.logo_map || {})[p.fieldKey]) || '';
+        var cls = p.className || '';
+        if (saved) cls = cls.replace(/border-\S*/g, '').replace(/rounded\S*/g, '').trim();
+        return h('div', { className: cls, style: { position: 'relative' } },
+          saved
+            ? h('img', { src: saved, alt: p.fieldKey, style: { width: '100%', objectFit: 'contain', display: 'block' } })
+            : h('div', { style: { width: '100%', height: '100%', minHeight: 48, border: '2px dashed #d1d5db', borderRadius: 6, display: 'flex', alignItems: 'center', justifyContent: 'center', color: '#9ca3af', fontSize: 12 } }, 'Logo'));
+      };
+
+      return { SignatureField: SignatureField, LogoUploader: LogoUploader };
+    }
+
+    // ── Renderer ────────────────────────────────────────────────────────────
+    window.OmniRenderer = (function () {
+      var post = window.__omniPost;
+      var reactRoot = null;
+      var renderToken = 0;
+
+      function contentHeight() {
+        return Math.ceil(Math.max(document.documentElement.scrollHeight, document.body.scrollHeight));
+      }
+      // Templates size text boxes by counting line breaks (rows = lines), which
+      // clips text that wraps onto more lines. Grow every box to its content.
+      function fitTextareas() {
+        var boxes = document.querySelectorAll('#root textarea');
+        for (var i = 0; i < boxes.length; i++) {
+          var el = boxes[i];
+          el.style.overflow = 'hidden';
+          el.style.height = 'auto';
+          el.style.height = el.scrollHeight + 'px';
+        }
+      }
+      function reportHeight(type) { post({ type: type || 'resize', message: '', height: contentHeight() }); }
+      // Fit the text boxes, then report — after a render, a font / stylesheet
+      // load, or an export toggle. Never from the ResizeObserver (it would
+      // re-trigger itself).
+      function refit(type) { fitTextareas(); reportHeight(type); }
+      window.__omniReportHeight = refit;
+      if (document.fonts && document.fonts.ready) {
+        document.fonts.ready.then(function () { if (reactRoot) refit('resize'); });
+      }
+
+      function fail(err) {
+        var message = (err && err.message) ? err.message : String(err);
+        if (err && err.stack) message += '\n' + err.stack;
+        post({ type: 'error', message: message, height: 0 });
+      }
+
+      function render(payload) {
+        var token = ++renderToken;
+        try {
+          if (typeof React === 'undefined' || typeof ReactDOM === 'undefined') {
+            throw new Error('Renderer not ready: React is not loaded');
+          }
+          var jsxCode = payload && payload.jsxCode;
+          if (!jsxCode || !String(jsxCode).trim()) throw new Error('No template code to render');
+
+          var compiled = OmniCore.compile(jsxCode);
+          var helpers = makeHelpers(React);
+          var Component = OmniCore.resolveComponent(compiled, jsxCode, {
+            React: React, ReactDOM: ReactDOM,
+            SignatureField: helpers.SignatureField, LogoUploader: helpers.LogoUploader,
+          });
+          var initialProps = OmniCore.buildProps(jsxCode, payload.props);
+
+          var failed = false;
+          class Boundary extends React.Component {
+            constructor(p) { super(p); this.state = { error: null }; }
+            static getDerivedStateFromError(error) { return { error: error }; }
+            componentDidCatch(error) { failed = true; if (token === renderToken) fail(error); }
+            render() { return this.state.error ? null : this.props.children; }
+          }
+
+          // Stateful wrapper so templates that call setProps don't crash.
+          function App() {
+            var st = React.useState(initialProps);
+            return React.createElement(Component, { props: st[0], setProps: st[1] });
+          }
+
+          if (reactRoot) reactRoot.unmount();
+          reactRoot = ReactDOM.createRoot(document.getElementById('root'));
+          reactRoot.render(React.createElement(Boundary, null, React.createElement(App)));
+
+          requestAnimationFrame(function () {
+            setTimeout(function () {
+              if (failed || token !== renderToken) return;
+              if (!document.getElementById('root').firstChild) { fail(new Error('Template rendered nothing')); return; }
+              refit('rendered');
+            }, 120);
+          });
+        } catch (err) {
+          fail(err);
+        }
+      }
+
+      function setExportMode(on) {
+        document.body.classList.toggle('omni-export', !!on);
+        fitTextareas();
+        return contentHeight();
+      }
+
+      if (typeof ResizeObserver !== 'undefined') {
+        var lastH = 0;
+        new ResizeObserver(function () {
+          var hgt = contentHeight();
+          if (reactRoot && Math.abs(hgt - lastH) > 2) { lastH = hgt; reportHeight('resize'); }
+        }).observe(document.getElementById('root'));
+      }
+
+      return { render: render, setExportMode: setExportMode };
+    })();
+  </script>
+</body>
+</html>
