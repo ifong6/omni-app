@@ -1,6 +1,6 @@
 import { FileText, ExternalLink } from "lucide-react";
-import type { AttachedDocument } from "../../types";
-import { useActiveTemplateStore } from "../../../../state/activeTemplateStore";
+import type { AttachedDocument } from "../types";
+import { useActiveTemplateStore } from "../../../state/activeTemplateStore";
 
 interface DocumentCardProps {
   document: AttachedDocument;
@@ -8,22 +8,20 @@ interface DocumentCardProps {
 }
 
 export function DocumentCard({ document, timestamp }: DocumentCardProps) {
-  const { chatDocuments, addChatDocument, setActiveChatDoc } =
-    useActiveTemplateStore();
+  const { addChatDocument } = useActiveTemplateStore();
 
   const handleOpen = () => {
-    const exists = chatDocuments.some((d) => d.id === document.id);
-    if (exists) {
-      setActiveChatDoc(document.id);
-    } else {
-      addChatDocument({
-        id: document.id,
-        name: document.name,
-        jsxCode: document.jsxCode,
-        docType: document.docType,
-        timestamp,
-      });
-    }
+    // Always upsert with this card's payload: a re-rendered doc (e.g. after
+    // adding a line item) keeps the same id, so re-activating the cached copy
+    // would show stale data. addChatDocument replaces the existing entry by id.
+    addChatDocument({
+      id: document.id,
+      name: document.name,
+      jsxCode: document.jsxCode,
+      docType: document.docType,
+      data: document.data || null,
+      timestamp,
+    });
   };
 
   const timeAgo = getRelativeTime(timestamp);

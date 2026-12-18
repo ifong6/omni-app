@@ -173,7 +173,7 @@ function saveProgress(items) {
 
   localStorage.setItem('workspace-setup-progress', JSON.stringify(data));
 
-  // Dispatch event to notify other components (like Sidebar)
+  // Dispatch event to notify other components
   window.dispatchEvent(new Event('workspaceProgressUpdated'));
 }
 

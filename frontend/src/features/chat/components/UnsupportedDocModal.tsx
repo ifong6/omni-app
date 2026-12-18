@@ -1,5 +1,5 @@
 import { AlertTriangle, RotateCcw, X } from "lucide-react";
-import { useReconcileChatStore } from "../../state/reconcileChatSlice";
+import { useChatStore } from "../state/chatSlice";
 
 const SUPPORTED_TYPES = ["Invoice", "Quotation", "Purchase Order", "Receipt"];
 
@@ -10,7 +10,7 @@ const SUPPORTED_TYPES = ["Invoice", "Quotation", "Purchase Order", "Receipt"];
  */
 export function UnsupportedDocModal() {
   const { unsupportedDocModal, retryTemplateUpload, cancelUnsupportedDocUpload } =
-    useReconcileChatStore();
+    useChatStore();
 
   if (!unsupportedDocModal.open) return null;
 

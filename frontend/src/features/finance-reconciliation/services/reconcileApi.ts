@@ -12,6 +12,8 @@ import type {
   AuditAction,
   BulkActionResult,
 } from "../types/reconciliationDashboard";
+import type { BankStatementExtraction } from "../types/statementExtraction";
+import type { ReconciliationResult } from "../types/reconciliationResult";
 
 const BASE = `${apiConfig.backend.baseURL}/agent/reconciliation`;
 
@@ -37,6 +39,32 @@ function qs(params: Record<string, string | number | boolean | undefined>): stri
 }
 
 // ─── Read endpoints ──────────────────────────────────────
+
+export async function parseStatement(file: File): Promise<BankStatementExtraction> {
+  const formData = new FormData();
+  formData.append("file", file);
+
+  // Not using the shared `request()` helper — it hardcodes a JSON Content-Type,
+  // which would break the multipart boundary the browser needs to set itself.
+  const res = await fetch(`${BASE}/parse-statement`, {
+    method: "POST",
+    body: formData,
+  });
+  if (!res.ok) {
+    const body = await res.text().catch(() => "");
+    throw new Error(`${res.status} ${res.statusText}: ${body}`);
+  }
+  return res.json() as Promise<BankStatementExtraction>;
+}
+
+export function reconcileStatement(
+  extraction: BankStatementExtraction
+): Promise<ReconciliationResult> {
+  return request(`${BASE}/reconcile`, {
+    method: "POST",
+    body: JSON.stringify(extraction),
+  });
+}
 
 export function fetchSummary(runId: string): Promise<DashboardSummary> {
   return request(`${BASE}/summary${qs({ run_id: runId })}`);

@@ -11,7 +11,6 @@ import {
   MOCK_FILES,
   MOCK_FOLDERS,
   mockSearchFiles,
-  mockBrowseFolder,
 } from "../mocks/cloud-storage";
 
 const LS_KEY = "omni_default_cloud_provider";

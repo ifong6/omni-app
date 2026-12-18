@@ -1,8 +1,8 @@
 import { useRef } from "react";
 import { Bot, Paperclip, X, Check } from "lucide-react";
-import type { ChatMessage, AttachedFile } from "../../types/reconcile-chat";
-import { useReconcileChatStore } from "../../state/reconcileChatSlice";
-import { useAuth } from "../../../../auth/AuthContext";
+import type { ChatMessage, AttachedFile } from "../types/chat";
+import { useChatStore } from "../state/chatSlice";
+import { useAuth } from "../../../auth/AuthContext";
 
 interface ConfirmationBubbleProps {
   message: ChatMessage;
@@ -10,7 +10,7 @@ interface ConfirmationBubbleProps {
 
 export function ConfirmationBubble({ message }: ConfirmationBubbleProps) {
   const { confirmAction, cancelAction, attachFilesToConfirmation, removeFileFromConfirmation } =
-    useReconcileChatStore();
+    useChatStore();
   const { user } = useAuth();
   const fileInputRef = useRef<HTMLInputElement>(null);
   const isPending = message.confirmationStatus === "pending";

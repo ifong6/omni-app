@@ -15,6 +15,8 @@ export interface AttachedDocument {
   name: string;
   jsxCode: string;
   docType: string;
+  /** Filled values injected into the template as props (schemaDefaults). */
+  data?: Record<string, unknown> | null;
 }
 
 export type ChatMessageRole =
@@ -78,9 +80,13 @@ export interface ChatMessage {
   numberingData?: NumberingBubbleData;
   /** Pipeline progress bubble payload (when role === "pipeline_progress") */
   pipelineState?: PipelineBubbleState;
+  /** Agent progress steps streamed while this reply was produced (in order) */
+  steps?: AgentStep[];
+  /** Action chips under this reply (pick one, then type 1 / 1,3 / all). Shape = QuickActionItem. */
+  suggestedActions?: SuggestedAction[];
 }
 
-export interface ReconcileAgentRequest {
+export interface ChatAgentRequest {
   message: string;
   session_id: string;
   files: {
@@ -89,7 +95,24 @@ export interface ReconcileAgentRequest {
   };
 }
 
-export interface ReconcileAgentResponse {
+export interface ChatAgentResponse {
   reply: string;
   status: "success" | "error";
+}
+
+/** One live progress step (backend `omni-staged.yaml` → `step_types`). */
+export interface AgentStep {
+  label: string;
+  /** "eye" (reading) | "dot" (thought) | "tool" (tool call); unknown → dot */
+  icon: string;
+}
+
+/** Backend `suggested_actions` item (same shape as a quick action). */
+export interface SuggestedAction {
+  id: number;
+  label: string;
+  icon_key: string;
+  intent: string | null;
+  placeholder: string | null;
+  sort_order: number;
 }

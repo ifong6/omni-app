@@ -99,9 +99,21 @@ function buildPreviewHtml(jsxCode, interactive = false, fitToHeight = false, sch
   <script src="https://unpkg.com/react-dom@18/umd/react-dom.production.min.js"><\/script>
   <script src="https://cdn.jsdelivr.net/npm/signature_pad@4.1.7/dist/signature_pad.umd.min.js"><\/script>
   <style>
-    body { margin: 0; padding: 24px 0; background: #e8e8e8;
-           font-family: "PingFang SC", "Microsoft YaHei", "Noto Sans CJK SC",
-                        system-ui, -apple-system, sans-serif; }
+    body { margin: 0; padding: 24px 0; background: #e8e8e8; }
+    /* Templates use Tailwind's \`font-sans\`, whose default stack has NO CJK font.
+       On screen Chrome falls back per-glyph to a CJK font, but the print/PDF
+       pipeline does not — so Chinese prints blank. Force a stack that keeps the
+       Latin fonts first (unchanged look) and APPENDS real CJK fonts, so every
+       glyph has an explicit font in both screen and print. !important + #root
+       beats Tailwind's runtime-injected \`.font-sans\`. */
+    #root, #root * {
+      font-family: ui-sans-serif, system-ui, -apple-system, "Segoe UI", Roboto,
+                   "Helvetica Neue", Arial, "Noto Sans",
+                   "PingFang SC", "PingFang TC", "Microsoft JhengHei",
+                   "Microsoft YaHei", "Hiragino Sans GB", "Heiti TC",
+                   "Noto Sans TC", "Noto Sans SC", "Noto Sans CJK TC",
+                   sans-serif !important;
+    }
     /* A4 paper — enforced globally so every template renders at the same size/scale */
     #root {
       width: 210mm;
@@ -153,15 +165,30 @@ function buildPreviewHtml(jsxCode, interactive = false, fitToHeight = false, sch
       box-shadow: 0 2px 8px rgba(59,130,246,0.3);
     }
     @media print {
-      body { padding: 0; background: white; }
+      /* Neutralize the fitToHeight inline transform (screen-only) so print
+         renders at true A4 size instead of the shrunk/clipped on-screen scale. */
+      body {
+        padding: 0 !important;
+        margin: 0 !important;
+        background: white !important;
+        transform: none !important;
+        transform-origin: top left !important;
+        width: auto !important;
+        overflow: visible !important;
+        -webkit-print-color-adjust: exact;
+        print-color-adjust: exact;
+      }
+      /* Print the sheet at its true A4 design size (210mm wide, 15mm inner
+         margins) so the layout matches the on-screen page and fits one page.
+         Reflowing to a narrower column (width:auto) is what pushed it to 2 pages. */
       #root {
-        width: auto;
+        width: 210mm;
         min-height: 0;
-        margin: 0;
-        padding: 0;
+        margin: 0 auto;
+        padding: 15mm;
         box-shadow: none;
       }
-      @page { margin: 12mm; }
+      @page { size: A4; margin: 0; }
       input, textarea { border: none !important; background: none !important; }
       [data-layout-id].__layout-active { outline: none !important; }
       .__layout-badge { display: none !important; }
@@ -277,9 +304,32 @@ function buildPreviewHtml(jsxCode, interactive = false, fitToHeight = false, sch
       if (__layoutCleanup) { __layoutCleanup(); __layoutCleanup = null; }
     }
 
+    // ── Shrink-to-fit one page ───────────────────────────────────────
+    // #root is a fixed 210mm-wide sheet, so scrollHeight is the true content
+    // height. If it exceeds one A4 page, shrink it just enough for print/PDF to
+    // stay a single page. Uses CSS \`zoom\` (not \`transform: scale\`, which only
+    // scales visually and leaves the layout box — and page count — unchanged).
+    function __fitOnePage() {
+      var root = document.getElementById('root');
+      if (!root) return;
+      root.style.zoom = '';
+      // Target height slightly under one A4 page so sub-pixel rounding can't
+      // tip a full-height sheet onto a 2nd page.
+      var target = 297 * (96 / 25.4) - 8; // ~2mm safety
+      if (root.scrollHeight > target) {
+        root.style.zoom = String(target / root.scrollHeight);
+      }
+    }
+    function __resetFit() {
+      var root = document.getElementById('root');
+      if (root) root.style.zoom = '';
+    }
+    window.addEventListener('beforeprint', __fitOnePage);
+    window.addEventListener('afterprint', __resetFit);
+
     // ── Message listener ─────────────────────────────────────────────
     window.addEventListener('message', function(e) {
-      if (e.data === 'print') { window.print(); return; }
+      if (e.data === 'print') { __fitOnePage(); window.print(); setTimeout(__resetFit, 500); return; }
       if (e.data === 'enable-layout') { __enableLayout(); return; }
       if (e.data === 'disable-layout') { __disableLayout(); return; }
       if (e.data && e.data.type === 'set-adjustments') {
@@ -401,8 +451,8 @@ function buildPreviewHtml(jsxCode, interactive = false, fitToHeight = false, sch
       // Non-interactive: show saved signature or placeholder
       if (!props.interactive) {
         var boxStyle = savedValue
-          ? { border: "1px solid #d1d5db", borderRadius: "6px", height: height + "px", position: "relative", background: "#fff" }
-          : { border: "1px dashed #cbd5e1", borderRadius: "6px", height: height + "px", position: "relative" };
+          ? { border: "1px solid transparent", borderRadius: "6px", height: height + "px", position: "relative", background: "#fff" }
+          : { border: "1px solid transparent", borderRadius: "6px", height: height + "px", position: "relative" };
         return React.createElement('div', { className: className, style: { marginBottom: "4px" } },
           React.createElement('div', { style: boxStyle },
             savedValue
@@ -412,7 +462,7 @@ function buildPreviewHtml(jsxCode, interactive = false, fitToHeight = false, sch
                   React.createElement('span', null, label || "Signature")
                 )
           ),
-          label ? React.createElement('div', { style: { textAlign: "center", fontSize: "12px", marginTop: "4px", color: "#6b7280" } }, label) : null
+          null
         );
       }
 
@@ -506,8 +556,10 @@ function buildPreviewHtml(jsxCode, interactive = false, fitToHeight = false, sch
         window.parent.postMessage({ type: 'iframe-ready' }, '*');
       }, 100);
     });
-    ${fitToHeight ? `
-    // Zoom-to-fit: scale body so the A4 page fits the viewport (by width or height)
+    ${fitToHeight && !interactive ? `
+    // Zoom-to-fit: scale body so the A4 page fits the viewport (by width or height).
+    // Skipped in interactive/edit mode: a body transform breaks signature_pad's
+    // pointer-to-canvas coordinate mapping (strokes get compressed/offset).
     requestAnimationFrame(function() {
       setTimeout(function() {
         var el = document.getElementById('root');
@@ -693,7 +745,7 @@ const JsxPreview = forwardRef(function JsxPreview({
       className="w-full border-0 bg-white"
       style={fitToHeight ? { height: '100%', display: 'block' } : { minHeight: '800px', display: 'block' }}
       title="Template Preview"
-      sandbox="allow-scripts"
+      sandbox="allow-scripts allow-modals"
     />
   )
 })

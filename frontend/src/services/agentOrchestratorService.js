@@ -22,6 +22,104 @@ const formatSessionId = (uuid) => {
 let currentSessionId = generateSessionId()
 
 /**
+ * Normalize an agent success payload.
+ *
+ * Backend can return either:
+ *   - a plain string
+ *   - a JSON-encoded string of shape { message, data }
+ *   - an object of shape { message, data }
+ *
+ * Returns { message: string, data: any } so callers can just render `.message`.
+ */
+const extractSuccessPayload = (rawResult) => {
+  let parsed = rawResult
+  if (typeof parsed === 'string') {
+    try {
+      parsed = JSON.parse(parsed)
+    } catch (e) {
+      // Not JSON — treat the raw string as the message.
+      return { message: rawResult || 'No response', data: rawResult }
+    }
+  }
+
+  if (parsed && typeof parsed === 'object') {
+    const message = typeof parsed.message === 'string'
+      ? parsed.message
+      : (parsed.message ? JSON.stringify(parsed.message) : 'No response')
+    return { message, data: parsed }
+  }
+
+  return { message: String(parsed ?? 'No response'), data: parsed }
+}
+
+/**
+ * POST to an agent route and return the parsed JSON body.
+ *
+ * With `onStep`, uses the route's Server-Sent-Events variant (`<path>/stream`):
+ * each `{type: "step", label}` event is passed to onStep as it arrives (the first
+ * one lands within milliseconds), and the final `{type: "result", ...}` event is
+ * returned in exactly the shape the plain JSON route would have returned.
+ * Falls back to the plain route if the stream route is unavailable.
+ */
+const postAgent = async (endpoint, body, onStep) => {
+  const init = {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(body),
+    signal: AbortSignal.timeout(BACKEND_CONFIG.timeout),
+  }
+
+  if (onStep) {
+    const response = await fetch(`${endpoint}/stream`, {
+      ...init,
+      headers: { ...init.headers, Accept: 'text/event-stream' },
+    })
+    if (response.ok && response.body) {
+      const reader = response.body.getReader()
+      const decoder = new TextDecoder()
+      let buffer = ''
+      let result = null
+      for (;;) {
+        const { value, done } = await reader.read()
+        if (done) break
+        buffer += decoder.decode(value, { stream: true })
+        let sep
+        while ((sep = buffer.indexOf('\n\n')) !== -1) {
+          const chunk = buffer.slice(0, sep)
+          buffer = buffer.slice(sep + 2)
+          const line = chunk.split('\n').find((l) => l.startsWith('data:'))
+          if (!line) continue // keep-alive comment
+          const event = JSON.parse(line.slice(5))
+          if (event.type === 'step') {
+            onStep({ label: event.label, event: event.event, icon: event.icon || 'dot' })
+          } else if (event.type === 'result') {
+            const { type: _type, ...rest } = event
+            result = rest
+          }
+        }
+      }
+      if (!result) throw new Error('Stream ended without a result')
+      return result
+    }
+    if (response.status !== 404) {
+      const errorText = await response.text()
+      throw new Error(`Agent request failed: ${response.status} ${response.statusText}\n${errorText}`)
+    }
+    // 404: backend without streaming routes — fall through to the plain route.
+  }
+
+  const response = await fetch(endpoint, {
+    ...init,
+    headers: { ...init.headers, Accept: 'application/json' },
+  })
+  if (!response.ok) {
+    const errorText = await response.text()
+    throw new Error(`Agent request failed: ${response.status} ${response.statusText}\n${errorText}`)
+  }
+  return response.json()
+}
+
+/**
  * 重置 session（开始新对话）
  */
 export const resetSession = () => {
@@ -40,9 +138,11 @@ export const getSessionId = () => {
 /**
  * 调用 Agent Orchestrator（主工作流）
  * @param {string} message - 用户消息
+ * @param {object|null} [context] - 当前页面上下文 (active_job_no / active_quo_no)
+ * @param {((step: { label: string, event?: string, icon?: string }) => void) | null} [onStep] - streamed progress callback (uses the /stream route)
  * @returns {Promise} Agent Orchestrator 的响应
  */
-export const callAgentOrchestrator = async (message) => {
+export const callAgentOrchestrator = async (message, context = null, onStep = null) => {
   try {
     const endpoint = `${BACKEND_CONFIG.baseURL}${BACKEND_CONFIG.endpoints.callAgentOrchestrator}`
     
@@ -50,57 +150,27 @@ export const callAgentOrchestrator = async (message) => {
     console.log('📝 Session ID:', formatSessionId(currentSessionId))
     console.log('💬 Message:', message)
 
-    const response = await fetch(endpoint, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Accept': 'application/json'
-      },
-      body: JSON.stringify({
-        message: message,
-        session_id: currentSessionId
-      }),
-      signal: AbortSignal.timeout(BACKEND_CONFIG.timeout)
-    })
-
-    if (!response.ok) {
-      const errorText = await response.text()
-      throw new Error(`❌ Agent Orchestrator API 请求失败: ${response.status} ${response.statusText}\n详情: ${errorText}`)
-    }
-    
-    const data = await response.json()
+    const data = await postAgent(endpoint, {
+      message: message,
+      session_id: currentSessionId,
+      context: context || undefined
+    }, onStep)
     
     console.log('📦 Agent Orchestrator 响应:', data)
     
     // 处理不同的响应状态
     if (data.status === 'success') {
-      // result may be a JSON string from finance_agent (needs parsing)
-      let parsedResult = data.result
-
-      // If result is a JSON string, parse it to get the structured data
-      if (typeof parsedResult === 'string') {
-        try {
-          parsedResult = JSON.parse(parsedResult)
-        } catch (e) {
-          // If parsing fails, keep it as string
-          console.warn('Could not parse result as JSON:', e)
-        }
-      }
-
-      // Extract message from parsed result (if it has message field)
-      let successMessage = parsedResult?.message || parsedResult || 'No response'
-      if (typeof successMessage === 'object') {
-        successMessage = JSON.stringify(successMessage)
-      }
+      const { message: successMessage, data: parsedResult } = extractSuccessPayload(data.result)
 
       return {
         success: true,
         message: successMessage,
-        data: parsedResult,  // Use parsed result, not raw string
+        data: parsedResult,
         needsHumanFeedback: false,
         quotationData: null, // Orchestrator handles extraction internally now
         ui_action: data.ui_action || null,
         attached_document: data.attached_document || null,
+        suggested_actions: data.suggested_actions || [],
       }
 
     } else if (data.status === 'interrupt') {
@@ -157,9 +227,10 @@ export const callAgentOrchestrator = async (message) => {
  * 直接调用 Finance Agent（跳过 Orchestrator）
  * @param {string} message - 用户消息
  * @param {string} intent - 意图标识 (e.g. 'job:create', 'quotation:create')
+ * @param {((step: { label: string, event?: string, icon?: string }) => void) | null} [onStep] - streamed progress callback (uses the /stream route)
  * @returns {Promise} Finance Agent 的响应
  */
-export const callFinanceDirect = async (message, intent) => {
+export const callFinanceDirect = async (message, intent, onStep = null) => {
   try {
     const endpoint = `${BACKEND_CONFIG.baseURL}/agent/finance`
 
@@ -168,43 +239,26 @@ export const callFinanceDirect = async (message, intent) => {
     console.log('💬 Message:', message)
     console.log('🎯 Intent:', intent)
 
-    const response = await fetch(endpoint, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Accept': 'application/json'
-      },
-      body: JSON.stringify({
-        message,
-        intent,
-        session_id: currentSessionId
-      }),
-      signal: AbortSignal.timeout(BACKEND_CONFIG.timeout)
-    })
-
-    if (!response.ok) {
-      const errorText = await response.text()
-      throw new Error(`❌ Finance Agent API 请求失败: ${response.status} ${response.statusText}\n详情: ${errorText}`)
-    }
-
-    const data = await response.json()
+    const data = await postAgent(endpoint, {
+      message,
+      intent,
+      session_id: currentSessionId
+    }, onStep)
 
     console.log('📦 Finance Agent 响应:', data)
 
     // 处理不同的响应状态
     if (data.status === 'success') {
-      let successMessage = data.result || 'No response'
-      if (typeof successMessage === 'object') {
-        successMessage = JSON.stringify(successMessage)
-      }
+      const { message: successMessage, data: parsedResult } = extractSuccessPayload(data.result)
 
       return {
         success: true,
         message: successMessage,
-        data: data.result,
+        data: parsedResult,
         needsHumanFeedback: false,
         quotationData: null,
         attached_document: data.attached_document || null,
+        suggested_actions: data.suggested_actions || [],
       }
 
     } else if (data.status === 'interrupt') {
@@ -254,53 +308,53 @@ export const callFinanceDirect = async (message, intent) => {
 /**
  * 发送人工反馈以恢复中断的流程
  * @param {string} feedback - 用户反馈内容
+ * @param {'orchestrator'|'finance'} [via] - which graph to resume
+ * @param {((step: { label: string, event?: string, icon?: string }) => void) | null} [onStep] - streamed progress callback (uses the /stream route)
  * @returns {Promise} 反馈响应
  */
-export const sendHumanFeedback = async (feedback) => {
+export const sendHumanFeedback = async (feedback, via = 'orchestrator', onStep = null) => {
   try {
-    // ⚠️ 注意：通常 Resume 使用与 Call 相同的 endpoint（带 session_id），
-    // 或者如果后端有专门的 /resume-flow 路由，请确保 config 中已定义。
-    // 这里默认回退到 callAgentOrchestrator 路径，因为 LangGraph 通常通过再次调用来恢复。
-    const endpointPath = BACKEND_CONFIG.endpoints.resumeAgentOrchestrator || BACKEND_CONFIG.endpoints.callAgentOrchestrator
+    // The interrupt lives in different graphs depending on how the flow started:
+    // - 'finance'      → finance-direct (pendingIntent) interrupt → /agent/finance/resume
+    // - 'orchestrator' → plain-chat interrupt → /agent/resume-flow
+    // Both routes accept { message, session_id } and return the same shape.
+    const endpointPath = via === 'finance'
+      ? BACKEND_CONFIG.endpoints.resumeFinanceDirect
+      : (BACKEND_CONFIG.endpoints.resumeAgentOrchestrator || BACKEND_CONFIG.endpoints.callAgentOrchestrator)
     const endpoint = `${BACKEND_CONFIG.baseURL}${endpointPath}`
 
-    console.log('🤝 发送人工反馈至:', endpoint)
+    console.log(`🤝 发送人工反馈至 (${via}):`, endpoint)
     console.log('📝 Session ID:', formatSessionId(currentSessionId))
 
-    const response = await fetch(endpoint, {
-      method: 'POST',
-      headers: {
-        'Content-Type': 'application/json',
-        'Accept': 'application/json'
-      },
-      body: JSON.stringify({
-        message: feedback,
-        session_id: currentSessionId
-      }),
-      signal: AbortSignal.timeout(BACKEND_CONFIG.timeout)
-    })
-
-    if (!response.ok) {
-      const errorText = await response.text()
-      throw new Error(`人工反馈请求失败: ${response.status} ${response.statusText}\n详情: ${errorText}`)
-    }
-
-    const data = await response.json()
+    const data = await postAgent(endpoint, {
+      message: feedback,
+      session_id: currentSessionId
+    }, onStep)
     console.log('📦 反馈响应:', data)
 
-    // Resume 后的响应逻辑通常与 callAgentOrchestrator 相同
+    // Normalize message extraction across success / interrupt / fail.
+    // Backend shapes:
+    //   success:   { status: 'success',   result: <string | obj> }
+    //   interrupt: { status: 'interrupt', result: <clarifier message string>, session_id }
+    //   fail:      { status: 'fail',      result: <error string> }
     let message = data.result
-    if (typeof message === 'object') {
-       // 如果结果是对象（例如包含 status: success），提取消息
-       message = message.message || message.messages || JSON.stringify(message)
+    if (typeof message === 'object' && message !== null) {
+       message = message.messages || message.message || JSON.stringify(message)
+    }
+
+    if (data.status === 'fail') {
+      throw new Error(message || '反馈处理失败')
     }
 
     return {
       success: data.status === 'success',
-      message: message || '反馈已接收',
+      // For interrupts, the backend already returns the clarifier text in `result`.
+      message: message || (data.status === 'interrupt' ? '需要您的确认' : '反馈已接收'),
       data: data.result,
-      // 如果 resume 后还需要继续反馈，后端会再次返回 interrupt
-      needsHumanFeedback: data.status === 'interrupt'
+      // If resume produced another interrupt, keep the chat in waiting mode.
+      needsHumanFeedback: data.status === 'interrupt',
+      attached_document: data.attached_document || null,
+        suggested_actions: data.suggested_actions || [],
     }
 
   } catch (error) {

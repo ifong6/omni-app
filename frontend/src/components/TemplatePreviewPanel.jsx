@@ -1,4 +1,4 @@
-import { useCallback, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import { HiX, HiPencil, HiPrinter, HiEye } from 'react-icons/hi'
 import { useActiveTemplateStore } from '../state/activeTemplateStore'
 import JsxPreview from './JsxPreview'
@@ -21,6 +21,7 @@ export default function TemplatePreviewPanel() {
     setActiveSource,
     setActiveChatDoc,
     removeChatDocument,
+    updateChatDocumentData,
   } = useActiveTemplateStore()
 
   // Determine which JSX to render based on active source
@@ -38,8 +39,15 @@ export default function TemplatePreviewPanel() {
   const [isEditing, setIsEditing] = useState(false)
   const [isAdjusting, setIsAdjusting] = useState(false)
   const [isDragging, setIsDragging] = useState(false)
+  // In-session signature/logo/edits for the library template (chat docs persist
+  // to the store instead). Reset when the active library template changes.
+  const [librarySignedData, setLibrarySignedData] = useState(null)
   const previewRef = useRef(null)
   const dragging = useRef(false)
+
+  useEffect(() => {
+    setLibrarySignedData(null)
+  }, [template?.id])
 
   const adjustCount = Object.keys(layoutAdjustments).length
 
@@ -75,8 +83,24 @@ export default function TemplatePreviewPanel() {
     previewRef.current?.print()
   }
 
-  const handleToggleEdit = () => {
+  // Pull the current props (incl. drawn signature_map / logo_map / edited fields)
+  // out of the live edit iframe and persist them, so leaving edit mode — which
+  // reloads the iframe — doesn't discard them. Must run BEFORE flipping edit off.
+  const captureSignedProps = useCallback(async () => {
+    const props = await previewRef.current?.getProps?.()
+    if (!props) return
+    const patch = { ...props }
+    delete patch.interactive
+    if (activeSource === 'chat' && activeChatDocId) {
+      updateChatDocumentData(activeChatDocId, patch)
+    } else {
+      setLibrarySignedData((prev) => ({ ...(prev || {}), ...patch }))
+    }
+  }, [activeSource, activeChatDocId, updateChatDocumentData])
+
+  const handleToggleEdit = async () => {
     if (isAdjusting) setIsAdjusting(false)
+    if (isEditing) await captureSignedProps()
     setIsEditing(!isEditing)
   }
 
@@ -97,7 +121,10 @@ export default function TemplatePreviewPanel() {
         console.error('Failed to save layout adjustments:', err)
       }
     }
-    if (isEditing) setIsEditing(false)
+    if (isEditing) {
+      await captureSignedProps()
+      setIsEditing(false)
+    }
     setIsAdjusting(!isAdjusting)
   }
 
@@ -253,6 +280,7 @@ export default function TemplatePreviewPanel() {
           <JsxPreview
             ref={previewRef}
             jsxCode={activeJsxCode}
+            schemaDefaults={activeSource === 'chat' ? activeChatDoc?.data || null : librarySignedData}
             interactive={isEditing}
             fitToHeight
             layoutMode={activeSource === 'library' && isAdjusting}
@@ -269,7 +297,7 @@ export default function TemplatePreviewPanel() {
                   className="w-full border-0"
                   style={{ minHeight: '800px', height: 'auto', display: 'block' }}
                   title="Template Preview"
-                  sandbox="allow-same-origin allow-scripts"
+                  sandbox="allow-same-origin allow-scripts allow-modals"
                 />
               </div>
             </div>

@@ -32,7 +32,6 @@ const CANONICAL_OPTIONS = [
 ];
 
 export function ColumnMappingPanel({
-  headers,
   suggestedMappings,
   role,
   onConfirm,

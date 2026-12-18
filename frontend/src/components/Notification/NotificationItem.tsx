@@ -1,5 +1,5 @@
 import {
-  Briefcase, FileText, ArrowLeftRight, Eye, OctagonX, Check, X,
+  Briefcase, FileText, ArrowLeftRight, Eye, OctagonX, Check,
 } from 'lucide-react'
 import type { Notification, NotificationType, NotificationCategory } from '../../store/useNotificationStore'
 

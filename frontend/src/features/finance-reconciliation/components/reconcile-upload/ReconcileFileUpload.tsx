@@ -2,11 +2,7 @@ import { useEffect, useRef, useState } from "react";
 import {
   ChevronRight,
   ChevronDown,
-  MoreVertical,
   FileText,
-  AlignLeft,
-  List,
-  Info,
   Plus,
   X
 } from "lucide-react";

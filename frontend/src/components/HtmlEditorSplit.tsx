@@ -1,10 +1,10 @@
 import {
-  ReactNode,
   useCallback,
   useEffect,
   useMemo,
   useRef,
   useState,
+  type ReactNode,
 } from 'react'
 
 type HtmlEditorSplitProps = {

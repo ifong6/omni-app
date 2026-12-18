@@ -23,7 +23,30 @@ const ChatBox = ({
   const [sessionId] = useState(getSessionId())  // Agent Orchestrator session ID
 
   // ----- NEW CODE: Interrupt State Tracking (Step 1) -----
-  const [isWaitingForFeedback, setIsWaitingForFeedback] = useState(false)  // Track if waiting for user feedback to resume
+  // Persist `isWaitingForFeedback` to localStorage so a page reload mid-flow
+  // still routes the user's next reply to /agent/resume-flow instead of
+  // /agent/agent-orchestrator (the latter would treat it as a fresh call,
+  // exposing intent-classifier misroutes for declarative clarifier replies).
+  const feedbackFlagKey = `omni:chat:waitingForFeedback:${sessionId}`
+
+  const [isWaitingForFeedback, _setIsWaitingForFeedback] = useState(() => {
+    try {
+      return localStorage.getItem(feedbackFlagKey) === 'true'
+    } catch {
+      return false
+    }
+  })
+
+  const setIsWaitingForFeedback = (value) => {
+    _setIsWaitingForFeedback(value)
+    try {
+      if (value) localStorage.setItem(feedbackFlagKey, 'true')
+      else localStorage.removeItem(feedbackFlagKey)
+    } catch {
+      // ignore: storage quota / privacy mode
+    }
+  }
+
   const [interruptContext, setInterruptContext] = useState(null)           // Store interrupt metadata (optional)
   // ----- END NEW CODE -----
 
@@ -80,6 +103,21 @@ const ChatBox = ({
       }
     }
     checkHealth()
+  }, [])
+
+  // If we restored isWaitingForFeedback from localStorage after a page reload,
+  // surface a system message so the user knows their next reply will resume
+  // the interrupted flow (rather than start a fresh request).
+  useEffect(() => {
+    if (isWaitingForFeedback && messages.length === 0) {
+      setMessages([{
+        id: Date.now(),
+        role: 'assistant',
+        content: 'Resuming where we left off — please reply to my last question to continue.',
+        timestamp: new Date().toLocaleTimeString('en-US', { hour: '2-digit', minute: '2-digit' }),
+      }])
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [])
 
   // Auto-send initial message from Home page

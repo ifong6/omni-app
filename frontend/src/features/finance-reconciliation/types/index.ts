@@ -32,18 +32,6 @@ export type {
   ReconcileUploadedFile,
 } from "./reconcile-upload";
 export type {
-  ChatMessage,
-  ChatMessageRole,
-  AttachedFile,
-  AttachedDocument,
-  UiAction,
-  PipelineStepState,
-  PipelineBubbleState,
-  NumberingBubbleData,
-  ReconcileAgentRequest,
-  ReconcileAgentResponse,
-} from "./reconcile-chat";
-export type {
   ExceptionStatus,
   IssueType,
   AuditAction,

@@ -1,5 +1,5 @@
 import { useState, useCallback, useRef, useEffect } from 'react'
-import { useNavigate, useLocation } from 'react-router-dom'
+import { useLocation } from 'react-router-dom'
 import { saveFile, loadAllFiles, deleteFile, clearAllFiles as clearStorage, saveConversionResult, getConversionResult } from '../../utils/fileStorage'
 import { useAuth } from '../../auth/AuthContext'
 import { FLASK_API_BASE_URL } from '../../utils/flaskApiBase'
@@ -95,19 +95,7 @@ async function getResponseErrorMessage(response: Response, fallbackMessage: stri
   return fallbackMessage
 }
 
-function getNetworkErrorMessage(error: unknown): string {
-  if (error instanceof Error) {
-    const lower = error.message.toLowerCase()
-    if (lower.includes('failed to fetch') || lower.includes('networkerror') || lower.includes('connection reset')) {
-      return `Cannot reach template API at ${FLASK_API_BASE_URL}. Ensure backend is running and check backend logs for crashes.`
-    }
-    return error.message
-  }
-  return 'Request failed'
-}
-
 export default function Uploader(props: UploaderProps) {
-  const navigate = useNavigate()
   const location = useLocation()
   const { user } = useAuth()
   const locationState = location.state as
@@ -154,10 +142,10 @@ export default function Uploader(props: UploaderProps) {
   const [converting, setConverting] = useState<string | null>(null)
   const [conversionResult, setConversionResult] = useState<ConversionResult | null>(null)
   const [isLoading, setIsLoading] = useState(true)
-  const [creatingTemplateFor, setCreatingTemplateFor] = useState<string | null>(null)
+  const [creatingTemplateFor] = useState<string | null>(null)
   const [templateSourceId, setTemplateSourceId] = useState<string | null>(null)
   const [selectedFileIds, setSelectedFileIds] = useState<Set<string>>(new Set())
-  const [serviceLine, setServiceLine] = useState<'design' | 'inspection'>('design')
+  const [serviceLine] = useState<'design' | 'inspection'>('design')
   const dragCounter = useRef(0)
   const dropdownRefs = useRef<Map<string, HTMLDivElement>>(new Map())
 
@@ -294,49 +282,6 @@ export default function Uploader(props: UploaderProps) {
     const sourceIndex = Math.max(0, selectedFiles.findIndex(f => f.id === templateSourceId))
     formData.append('template_source_index', String(sourceIndex))
     props.onPipelineStart(formData)
-  }
-
-  const handleCreateTemplate = async (fileId: string) => {
-    const file = files.find((f) => f.id === fileId)
-    if (!file) return
-
-    const formData = new FormData()
-    formData.append('file', file.file)
-    if (user?.id) formData.append('user_id', user.id)
-    formData.append('service_line', serviceLine)
-    formData.append('template_name', file.file.name)
-    formData.append('doc_type', docType)
-
-    // Delegate to parent (Library) for pipeline overlay
-    if (props.onPipelineStart) {
-      props.onPipelineStart(formData)
-      return
-    }
-
-    // Fallback: run inline (legacy)
-    setCreatingTemplateFor(fileId)
-    try {
-      const response = await fetch(
-        `${FLASK_API_BASE_URL}/api/extract/template-v3`,
-        { method: 'POST', body: formData },
-      )
-      if (!response.ok) {
-        const errorMessage = await getResponseErrorMessage(
-          response,
-          `Template creation failed (${response.status})`,
-        )
-        throw new Error(errorMessage)
-      }
-      await response.json()
-      if (props.onTemplateCreated) props.onTemplateCreated()
-      if (props.onClose) props.onClose()
-      else navigate('/library')
-    } catch (error) {
-      console.error('Template creation error:', error)
-      alert(`Error: ${error instanceof Error ? error.message : 'Template creation failed'}`)
-    } finally {
-      setCreatingTemplateFor(null)
-    }
   }
 
   const handleUseTemplate = async (fileId: string) => {

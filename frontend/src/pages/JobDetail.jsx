@@ -1,7 +1,9 @@
-import { useState, useEffect, useMemo } from 'react'
+import { useState, useEffect, useMemo, useCallback, Fragment } from 'react'
 import { useParams, useSearchParams, Link, useNavigate } from 'react-router-dom'
 import { HiCheck, HiChevronRight, HiArrowLeft } from 'react-icons/hi'
 import { apiConfig } from '../config'
+import { useActiveTemplateStore } from '../state/activeTemplateStore'
+import { useFinanceContextStore } from '../state/financeContextStore'
 
 // ---------- Status badge (mirrors Dashboard) ----------
 const statusConfig = {
@@ -12,8 +14,10 @@ const statusConfig = {
   pending: { label: 'Pending', bg: 'bg-amber-500/10', text: 'text-amber-600', dot: 'bg-amber-500' },
   draft: { label: 'Draft', bg: 'bg-gray-100', text: 'text-gray-500', dot: 'bg-gray-400' },
   DRAFTED: { label: 'Drafted', bg: 'bg-gray-100', text: 'text-gray-500', dot: 'bg-gray-400' },
+  CREATED: { label: 'Created', bg: 'bg-gray-100', text: 'text-gray-500', dot: 'bg-gray-400' },
   SENT: { label: 'Sent', bg: 'bg-blue-500/10', text: 'text-blue-600', dot: 'bg-blue-500' },
-  ACCEPTED: { label: 'Accepted', bg: 'bg-green-500/10', text: 'text-green-600', dot: 'bg-green-500' },
+  ISSUED: { label: 'Sent', bg: 'bg-blue-500/10', text: 'text-blue-600', dot: 'bg-blue-500' },
+  ACCEPTED: { label: 'Signed', bg: 'bg-green-500/10', text: 'text-green-600', dot: 'bg-green-500' },
   Paid: { label: 'Paid', bg: 'bg-green-500/10', text: 'text-green-600', dot: 'bg-green-500' },
   Unpaid: { label: 'Unpaid', bg: 'bg-red-500/10', text: 'text-red-600', dot: 'bg-red-500' },
   Overdue: { label: 'Overdue', bg: 'bg-red-500/10', text: 'text-red-600', dot: 'bg-red-500' },
@@ -33,13 +37,30 @@ const StatusBadge = ({ status }) => {
 // ---------- Progress stepper (large version) ----------
 const progressSteps = ['Quoted', 'Invoiced', 'Paid', 'Settled']
 
+// Step-to-tab mapping (mirrors the Dashboard table stepper)
+const stepTabMap = ['quotations', 'invoices', 'payments', 'overview']
+
 const stepColors = {
   gray:  { circle: 'bg-gray-200', text: 'text-gray-400', line: 'bg-gray-200' },
   amber: { circle: 'bg-amber-400', text: 'text-amber-600', line: 'bg-amber-300' },
   green: { circle: 'bg-green-500', text: 'text-green-600', line: 'bg-green-400' },
 }
 
-const LargeProgressStepper = ({ job }) => {
+// Quotation lifecycle -> stepper color (mirrors Dashboard.jsx's QUOTED_STATE):
+// created/sent = amber (waiting on the client), signed = green.
+const QUOTED_STATE = { CREATED: 'amber', ISSUED: 'amber', ACCEPTED: 'green' }
+
+// Jobs are always created with status 'NEW' and it's never updated afterward
+// (mirrors Dashboard.jsx's mapJobStatus) — derive Pending vs In Progress from
+// the newest quotation's lifecycle instead of the static field.
+const deriveJobStatus = (job) => {
+  const raw = (job.status || '').toUpperCase()
+  const explicit = { ACTIVE: 'in_progress', COMPLETED: 'completed', ON_HOLD: 'on_hold' }
+  if (explicit[raw]) return explicit[raw]
+  return job.quotations?.[0]?.status ? 'in_progress' : 'pending'
+}
+
+const LargeProgressStepper = ({ job, onStepClick }) => {
   const quotations = job.quotations || []
   const invoices = job.invoices || []
   const totalInvoiced = invoices.reduce((s, inv) => s + (parseFloat(inv.total_amount) || 0), 0)
@@ -47,8 +68,9 @@ const LargeProgressStepper = ({ job }) => {
     s + (inv.payments || []).reduce((ps, p) => ps + (parseFloat(p.amount) || 0), 0), 0)
 
   const states = [
-    // Quoted: green if any quotations exist
-    quotations.length > 0 ? 'green' : 'gray',
+    // Quoted: gray until created, amber while awaiting signature, green once signed
+    // (quotations are returned newest-first, so [0] is the current one)
+    quotations.length ? (QUOTED_STATE[quotations[0].status] || 'gray') : 'gray',
     // Invoiced: green if any invoices exist
     invoices.length > 0 ? 'green' : 'gray',
     // Paid: gray if nothing invoiced, amber if partial, green if fully paid
@@ -58,21 +80,27 @@ const LargeProgressStepper = ({ job }) => {
   ]
 
   return (
-    <div className="flex items-center gap-0">
+    <div className="flex items-start">
       {progressSteps.map((label, i) => {
         const state = states[i]
         const colors = stepColors[state]
         const prevState = i > 0 ? states[i - 1] : 'gray'
+        const isClickable = state !== 'gray' && onStepClick
         return (
-          <div key={label} className="flex items-center">
+          <div key={label} className="flex items-start">
             {i > 0 && (
-              <div className={`w-12 h-[2px] ${
-                state !== 'gray' && prevState !== 'gray' ? colors.line : 'bg-gray-200'
-              }`} />
+              <div className="flex items-center h-8">
+                <div className={`w-4 h-[2px] ${
+                  state !== 'gray' && prevState !== 'gray' ? colors.line : 'bg-gray-200'
+                }`} />
+              </div>
             )}
-            <div className="flex flex-col items-center">
+            <div className="flex flex-col items-center w-14">
               <div
-                className={`w-8 h-8 rounded-full flex items-center justify-center ${colors.circle}`}
+                onClick={isClickable ? () => onStepClick(stepTabMap[i]) : undefined}
+                className={`w-8 h-8 rounded-full flex items-center justify-center transition-all ${colors.circle} ${
+                  isClickable ? 'cursor-pointer hover:ring-2 hover:ring-green-200 hover:scale-110' : ''
+                }`}
               >
                 {state !== 'gray' && <HiCheck className="text-white text-sm" />}
               </div>
@@ -100,7 +128,7 @@ const TABS = [
   { key: 'overview', label: 'Overview' },
   { key: 'quotations', label: 'Quotations' },
   { key: 'invoices', label: 'Invoices' },
-  { key: 'payments', label: 'Payments' },
+  { key: 'payments', label: 'Receipts' },
 ]
 
 const TabBar = ({ active, onChange }) => (
@@ -172,7 +200,7 @@ const OverviewTab = ({ job }) => {
           <dl className="space-y-2 text-sm">
             <div className="flex justify-between">
               <dt className="text-gray-500">Status</dt>
-              <dd><StatusBadge status={job.status} /></dd>
+              <dd><StatusBadge status={deriveJobStatus(job)} /></dd>
             </div>
             <div className="flex justify-between">
               <dt className="text-gray-500">Start Date</dt>
@@ -211,12 +239,10 @@ const OverviewTab = ({ job }) => {
               <dt className="text-gray-500">Email</dt>
               <dd className="text-gray-900">{company.email || '-'}</dd>
             </div>
-            {company.address && (
-              <div className="pt-2 border-t border-gray-50">
-                <dt className="text-gray-500 mb-1">Address</dt>
-                <dd className="text-gray-700 text-xs">{company.address}</dd>
-              </div>
-            )}
+            <div className="pt-2 border-t border-gray-50">
+              <dt className="text-gray-500 mb-1">Address</dt>
+              <dd className="text-gray-700 text-xs">{company.address || '-'}</dd>
+            </div>
           </dl>
         </div>
       </div>
@@ -225,7 +251,113 @@ const OverviewTab = ({ job }) => {
 }
 
 // ---------- Tab content: Quotations ----------
-const QuotationsTab = ({ quotations }) => {
+// Line items shown when a quotation row is expanded (mirrors the template table)
+const QuotationLineItems = ({ items, currency }) => {
+  return (
+    <div className="px-4 py-3 space-y-2">
+      <span className="text-[11px] font-medium text-gray-500 uppercase tracking-wider">Line Items</span>
+      {!items?.length ? (
+        <p className="py-3 text-xs text-gray-400">No line items</p>
+      ) : (
+        <table className="w-full border border-gray-100 rounded-lg overflow-hidden">
+          <thead>
+            <tr className="bg-gray-50/70 text-[10px] uppercase tracking-wider text-gray-500">
+              <th className="text-left py-2 px-3 font-medium">序號 No.</th>
+              <th className="text-left py-2 px-3 font-medium">內容 Content</th>
+              <th className="text-center py-2 px-3 font-medium">數量 Qty</th>
+              <th className="text-left py-2 px-3 font-medium">單位 Unit</th>
+              <th className="text-right py-2 px-3 font-medium">單價 Unit Price</th>
+              <th className="text-center py-2 px-3 font-medium">折扣 Disc.</th>
+              <th className="text-right py-2 px-3 font-medium">小計 Subtotal</th>
+            </tr>
+          </thead>
+          <tbody className="divide-y divide-gray-50">
+            {items.map((it) => (
+              <tr key={it.no} className="text-xs text-gray-700">
+                <td className="py-2 px-3 text-gray-500">{it.no}</td>
+                <td className="py-2 px-3">{it.content}</td>
+                <td className="py-2 px-3 text-center">{it.quantity}</td>
+                <td className="py-2 px-3">{it.unit}</td>
+                <td className="py-2 px-3 text-right">{formatCurrency(it.unit_price, currency)}</td>
+                <td className="py-2 px-3 text-center">{it.discount ?? 0}</td>
+                <td className="py-2 px-3 text-right font-medium text-gray-900">{formatCurrency(it.subtotal, currency)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      )}
+    </div>
+  )
+}
+
+const QuotationsTab = ({ quotations, onStatusChanged }) => {
+  const addChatDocument = useActiveTemplateStore((s) => s.addChatDocument)
+  const setFinanceContext = useFinanceContextStore((s) => s.setContext)
+  const [loadingQuoNo, setLoadingQuoNo] = useState(null)
+  const [renderError, setRenderError] = useState(null)
+  const [expandedQuoNo, setExpandedQuoNo] = useState(null)
+  const [statusBusyQuoNo, setStatusBusyQuoNo] = useState(null)
+
+  const toggleExpand = (quo) => {
+    setExpandedQuoNo((cur) => (cur === quo.quo_no ? null : quo.quo_no))
+    // Make this the active quotation so the chat agent targets it
+    setFinanceContext({ activeQuoNo: quo.quo_no })
+  }
+
+  const handleStatusChange = async (quo, status) => {
+    if (statusBusyQuoNo) return
+    setStatusBusyQuoNo(quo.quo_no)
+    try {
+      const url = `${apiConfig.backend.baseURL}/agent/dashboard/quotations/${encodeURIComponent(quo.quo_no)}/status`
+      const res = await fetch(url, {
+        method: 'PATCH',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ status }),
+      })
+      if (!res.ok) {
+        const body = await res.json().catch(() => ({}))
+        window.alert(body.detail || `Failed to update status (HTTP ${res.status}).`)
+        return
+      }
+      onStatusChanged?.()
+    } catch (err) {
+      window.alert(`Failed to update status: ${err.message || err}`)
+    } finally {
+      setStatusBusyQuoNo(null)
+    }
+  }
+
+  const handleRender = async (quo) => {
+    if (loadingQuoNo) return
+    // Make this the active quotation so the chat agent targets it
+    setFinanceContext({ activeQuoNo: quo.quo_no })
+    setLoadingQuoNo(quo.quo_no)
+    setRenderError(null)
+    try {
+      const url = `${apiConfig.backend.baseURL}/agent/dashboard/quotations/${encodeURIComponent(quo.quo_no)}/render`
+      const res = await fetch(url)
+      if (!res.ok) throw new Error(`Failed to render quotation (${res.status})`)
+      const { document: doc } = await res.json()
+      if (!doc?.jsx_code) {
+        setRenderError('No quotation template found in the library for this client.')
+        return
+      }
+      // Opens the global right-side preview panel (store sets isPanelOpen)
+      addChatDocument({
+        id: quo.quo_no,
+        name: `${quo.quo_no} Quotation`,
+        jsxCode: doc.jsx_code,
+        docType: doc.doc_type || 'quotation',
+        data: doc.data || null,
+        timestamp: Date.now(),
+      })
+    } catch (err) {
+      setRenderError(err.message)
+    } finally {
+      setLoadingQuoNo(null)
+    }
+  }
+
   if (!quotations?.length) {
     return (
       <div className="text-center py-16">
@@ -236,29 +368,81 @@ const QuotationsTab = ({ quotations }) => {
 
   return (
     <div className="overflow-x-auto">
+      {renderError && (
+        <p className="px-4 pb-2 text-xs text-red-500">{renderError}</p>
+      )}
       <table className="w-full">
         <thead>
           <tr className="border-b border-gray-100">
+            <th className="w-8 py-2.5 px-2"></th>
             <th className="text-left py-2.5 px-4 text-[11px] font-medium text-gray-500 uppercase tracking-wider">Quo No.</th>
             <th className="text-left py-2.5 px-4 text-[11px] font-medium text-gray-500 uppercase tracking-wider">Date Issued</th>
             <th className="text-left py-2.5 px-4 text-[11px] font-medium text-gray-500 uppercase tracking-wider">Status</th>
             <th className="text-left py-2.5 px-4 text-[11px] font-medium text-gray-500 uppercase tracking-wider">Currency</th>
             <th className="text-right py-2.5 px-4 text-[11px] font-medium text-gray-500 uppercase tracking-wider">Total Amount</th>
             <th className="text-center py-2.5 px-4 text-[11px] font-medium text-gray-500 uppercase tracking-wider">Revision</th>
+            <th className="py-2.5 px-4"></th>
           </tr>
         </thead>
         <tbody className="divide-y divide-gray-50">
           {quotations.map((q) => (
-            <tr key={q.id} className="hover:bg-gray-50/50 transition-colors">
-              <td className="py-2.5 px-4 text-xs font-medium text-gray-900">{q.quo_no}</td>
-              <td className="py-2.5 px-4 text-xs text-gray-600">{formatDate(q.date_issued)}</td>
-              <td className="py-2.5 px-4"><StatusBadge status={q.status} /></td>
-              <td className="py-2.5 px-4 text-xs text-gray-600">{q.currency}</td>
-              <td className="py-2.5 px-4 text-xs text-gray-900 text-right font-medium">
-                {formatCurrency(q.total_amount, q.currency)}
-              </td>
-              <td className="py-2.5 px-4 text-xs text-gray-500 text-center">{q.revision_no ?? 0}</td>
-            </tr>
+            <Fragment key={q.id}>
+              <tr
+                onClick={() => toggleExpand(q)}
+                className="hover:bg-gray-50/50 transition-colors cursor-pointer"
+                title="Click to show line items"
+              >
+                <td className="w-8 py-2.5 px-2 text-center">
+                  <HiChevronRight
+                    className={`text-sm text-[#A98BD0] transition-transform ${expandedQuoNo === q.quo_no ? 'rotate-90' : ''}`}
+                  />
+                </td>
+                <td className="py-2.5 px-4 text-xs font-medium text-gray-900">{q.quo_no}</td>
+                <td className="py-2.5 px-4 text-xs text-gray-600">{formatDate(q.date_issued)}</td>
+                <td className="py-2.5 px-4"><StatusBadge status={q.status} /></td>
+                <td className="py-2.5 px-4 text-xs text-gray-600">{q.currency}</td>
+                <td className="py-2.5 px-4 text-xs text-gray-900 text-right font-medium">
+                  {formatCurrency(q.total_amount, q.currency)}
+                </td>
+                <td className="py-2.5 px-4 text-xs text-gray-500 text-center">{q.revision_no ?? 0}</td>
+                <td className="py-2.5 px-4 text-right">
+                  <div className="flex items-center justify-end gap-2">
+                    {q.status === 'CREATED' && (
+                      <button
+                        onClick={(e) => { e.stopPropagation(); handleStatusChange(q, 'ISSUED') }}
+                        disabled={statusBusyQuoNo === q.quo_no}
+                        className="whitespace-nowrap text-xs font-medium text-amber-700 hover:bg-amber-100 disabled:opacity-50 bg-amber-50 border border-amber-200 px-3 py-1.5 rounded-lg transition-colors"
+                      >
+                        {statusBusyQuoNo === q.quo_no ? 'Updating…' : 'Mark as Sent'}
+                      </button>
+                    )}
+                    {(q.status === 'CREATED' || q.status === 'ISSUED') && (
+                      <button
+                        onClick={(e) => { e.stopPropagation(); handleStatusChange(q, 'ACCEPTED') }}
+                        disabled={statusBusyQuoNo === q.quo_no}
+                        className="whitespace-nowrap text-xs font-medium text-green-700 hover:bg-green-100 disabled:opacity-50 bg-green-50 border border-green-200 px-3 py-1.5 rounded-lg transition-colors"
+                      >
+                        {statusBusyQuoNo === q.quo_no ? 'Updating…' : 'Mark as Signed'}
+                      </button>
+                    )}
+                    <button
+                      onClick={(e) => { e.stopPropagation(); handleRender(q) }}
+                      disabled={loadingQuoNo === q.quo_no}
+                      className="whitespace-nowrap text-xs font-medium text-[#7B52AE] hover:bg-[#EDE9F7] disabled:opacity-50 bg-[#F5F4F9] border border-[#C4B5FD] px-3 py-1.5 rounded-lg transition-colors"
+                    >
+                      {loadingQuoNo === q.quo_no ? 'Opening…' : 'Open PDF Preview'}
+                    </button>
+                  </div>
+                </td>
+              </tr>
+              {expandedQuoNo === q.quo_no && (
+                <tr className="bg-gray-50/30">
+                  <td colSpan={8}>
+                    <QuotationLineItems items={q.items} currency={q.currency} />
+                  </td>
+                </tr>
+              )}
+            </Fragment>
           ))}
         </tbody>
       </table>
@@ -447,25 +631,36 @@ const JobDetail = () => {
   const [loading, setLoading] = useState(true)
   const [error, setError] = useState(null)
 
-  useEffect(() => {
-    const fetchJob = async () => {
-      setLoading(true)
-      setError(null)
-      try {
-        const url = `${apiConfig.backend.baseURL}${apiConfig.backend.endpoints.dashboardJobDetail}/${jobId}`
-        const res = await fetch(url)
-        if (!res.ok) throw new Error(`Failed to load job (${res.status})`)
-        const data = await res.json()
-        setJob(data.job)
-      } catch (err) {
-        setError(err.message)
-      } finally {
-        setLoading(false)
-      }
-    }
+  const setFinanceContext = useFinanceContextStore((s) => s.setContext)
+  const clearFinanceContext = useFinanceContextStore((s) => s.clearContext)
 
+  const fetchJob = useCallback(async () => {
+    setLoading(true)
+    setError(null)
+    try {
+      const url = `${apiConfig.backend.baseURL}${apiConfig.backend.endpoints.dashboardJobDetail}/${jobId}`
+      const res = await fetch(url)
+      if (!res.ok) throw new Error(`Failed to load job (${res.status})`)
+      const data = await res.json()
+      setJob(data.job)
+      // Expose the active job + its latest quotation to the chat agent, so
+      // "add this address/phone" targets the right quotation without the user
+      // typing a number (quotations are returned newest-first).
+      setFinanceContext({
+        activeJobNo: data.job?.job_no || null,
+        activeQuoNo: data.job?.quotations?.[0]?.quo_no || null,
+      })
+    } catch (err) {
+      setError(err.message)
+    } finally {
+      setLoading(false)
+    }
+  }, [jobId, setFinanceContext])
+
+  useEffect(() => {
     fetchJob()
-  }, [jobId])
+    return () => clearFinanceContext()
+  }, [fetchJob, clearFinanceContext])
 
   const handleTabChange = (tab) => {
     setSearchParams({ tab })
@@ -520,13 +715,13 @@ const JobDetail = () => {
             <div>
               <div className="flex items-center gap-3 mb-1">
                 <h1 className="text-xl font-semibold text-gray-900">{job.title || job.job_no}</h1>
-                <StatusBadge status={job.status} />
+                <StatusBadge status={deriveJobStatus(job)} />
               </div>
               {job.company?.name && (
                 <p className="text-sm text-gray-500">{job.company.name}</p>
               )}
             </div>
-            <LargeProgressStepper job={job} />
+            <LargeProgressStepper job={job} onStepClick={handleTabChange} />
           </div>
         </div>
 
@@ -536,7 +731,7 @@ const JobDetail = () => {
 
           <div className="p-5">
             {activeTab === 'overview' && <OverviewTab job={job} />}
-            {activeTab === 'quotations' && <QuotationsTab quotations={job.quotations} />}
+            {activeTab === 'quotations' && <QuotationsTab quotations={job.quotations} onStatusChanged={fetchJob} />}
             {activeTab === 'invoices' && <InvoicesTab invoices={job.invoices} />}
             {activeTab === 'payments' && <PaymentsTab invoices={job.invoices} />}
           </div>

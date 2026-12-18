@@ -38,7 +38,7 @@ export function ResizeHandle({ onResize, panelRef }: ResizeHandleProps) {
   return (
     <div
       onMouseDown={handleMouseDown}
-      className="flex cursor-row-resize items-center justify-center border-b border-gray-200 py-1 hover:bg-gray-50"
+      className="flex cursor-row-resize items-center justify-center py-1"
     >
     </div>
   );

@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { persist, createJSONStorage } from "zustand/middleware";
 import type {
+  AgentStep,
   ChatMessage,
   AttachedFile,
   UiAction,
@@ -8,11 +9,12 @@ import type {
   PipelineStepState,
   NumberingBubbleData,
 } from "../types";
-import { callAgentOrchestrator, callFinanceDirect } from "../../../services/agentOrchestratorService";
+import { callAgentOrchestrator, callFinanceDirect, sendHumanFeedback, resetSession } from "../../../services/agentOrchestratorService";
 import { callVoiceAgentAudioTurn } from "../../../services/voiceAgentService";
 import { FLASK_API_BASE_URL } from "../../../utils/flaskApiBase";
 import { STEP_PHASE_MAP, resolvePhase } from "../../../hooks/useTemplateJob";
 import { useActiveTemplateStore } from "../../../state/activeTemplateStore";
+import { getActiveFinanceContext } from "../../../state/financeContextStore";
 
 export interface TemplatePipelineState {
   status:
@@ -53,23 +55,37 @@ export interface UnsupportedDocModalState {
   sourceMessageId: string | null;
 }
 
-interface ReconcileChatState {
+interface ChatState {
   messages: ChatMessage[];
   isExpanded: boolean;
   panelHeight: number;
   panelWidth: number;
   loading: boolean;
+  /** Progress step labels streamed by the backend for the in-flight request (last = current). */
+  liveSteps: AgentStep[];
   pendingIntent: string | null;
+  /** Composer hint for the armed intent (e.g. "Which one? Type 1, 1,3, 1-3 or all"). */
+  pendingPlaceholder: string | null;
+  /** True after an interrupted (clarifier) response — next sendMessage routes to a resume endpoint. */
+  isWaitingForFeedback: boolean;
+  /** Which graph to resume when waiting: 'finance' (pendingIntent path) or 'orchestrator' (plain chat). */
+  resumeVia: 'finance' | 'orchestrator' | null;
   pendingUiAction: UiAction | null;
   templatePipeline: TemplatePipelineState;
   unsupportedDocModal: UnsupportedDocModalState;
 
   sendMessage: (text: string) => Promise<void>;
   sendVoiceAudio: (audioBlob: Blob) => Promise<void>;
+  /** "+ New": clears the conversation and starts a fresh backend session. */
+  startNewConversation: () => void;
   toggleExpand: () => void;
+  setExpanded: (value: boolean) => void;
   setPanelHeight: (h: number) => void;
   setPanelWidth: (w: number) => void;
   setPendingIntent: (intent: string | null) => void;
+  /** Arm an action chip from under a reply: next send goes to /agent/finance with `intent`. */
+  armAction: (intent: string, placeholder?: string | null) => void;
+  setIsWaitingForFeedback: (value: boolean) => void;
   clearPendingUiAction: () => void;
   confirmAction: (messageId: string, userId?: string) => void;
   cancelAction: (messageId: string) => void;
@@ -125,7 +141,7 @@ const isNavigateAction = (uiAction?: UiAction | null) =>
 const isTemplateUploadAction = (uiAction?: UiAction | null) =>
   Boolean(uiAction && uiAction.type === "template_upload");
 
-export const useReconcileChatStore = create<ReconcileChatState>()(
+export const useChatStore = create<ChatState>()(
   persist(
     (set, get) => ({
     messages: [],
@@ -133,12 +149,18 @@ export const useReconcileChatStore = create<ReconcileChatState>()(
     panelHeight: DEFAULT_PANEL_HEIGHT,
     panelWidth: DEFAULT_PANEL_WIDTH,
     loading: false,
+    liveSteps: [],
     pendingIntent: null,
+    pendingPlaceholder: null,
+    isWaitingForFeedback: false,
+    resumeVia: null,
     pendingUiAction: null,
     templatePipeline: INITIAL_TEMPLATE_PIPELINE,
     unsupportedDocModal: INITIAL_UNSUPPORTED_DOC_MODAL,
 
-    setPendingIntent: (intent) => set({ pendingIntent: intent }),
+    setPendingIntent: (intent) => set({ pendingIntent: intent, pendingPlaceholder: null }),
+    armAction: (intent, placeholder = null) => set({ pendingIntent: intent, pendingPlaceholder: placeholder }),
+    setIsWaitingForFeedback: (value) => set({ isWaitingForFeedback: value }),
     clearPendingUiAction: () => set({ pendingUiAction: null }),
     resetTemplatePipeline: () => set({ templatePipeline: INITIAL_TEMPLATE_PIPELINE }),
 
@@ -446,21 +468,52 @@ export const useReconcileChatStore = create<ReconcileChatState>()(
       set({
         messages: [...get().messages, userMsg],
         loading: true,
+        liveSteps: [],
         isExpanded: true,
       });
+      // Streamed progress: each backend step label is appended as it arrives.
+      const onStep = ({ label, icon }: { label: string; icon?: string }) => {
+        const steps = get().liveSteps;
+        if (steps[steps.length - 1]?.label !== label)
+          set({ liveSteps: [...steps, { label, icon: icon || "dot" }] });
+      };
 
       const intent = get().pendingIntent;
+      let waitingForFeedback = get().isWaitingForFeedback;
+      const resumeVia = get().resumeVia;
 
       try {
-        const response = intent
-          ? await callFinanceDirect(text, intent)
-          : await callAgentOrchestrator(text);
+        // Routing:
+        // - pendingIntent → direct finance call (can interrupt in the finance graph).
+        // - isWaitingForFeedback → resume the interrupted graph (finance or orchestrator).
+        // - otherwise → fresh orchestrator call.
+        let response;
+        if (intent) {
+          response = await callFinanceDirect(text, intent, onStep);
+        } else if (waitingForFeedback) {
+          try {
+            response = await sendHumanFeedback(text, resumeVia || 'orchestrator', onStep);
+          } catch (resumeErr) {
+            // Stale interrupt state — e.g. the backend restarted or the flow
+            // expired, so there's nothing to resume. Recover transparently by
+            // clearing the waiting flags and sending as a fresh request instead
+            // of surfacing "No interrupted flow found" to the user.
+            console.warn('[chat] resume failed, retrying as a fresh request', resumeErr);
+            waitingForFeedback = false;
+            set({ isWaitingForFeedback: false, resumeVia: null, liveSteps: [] });
+            response = await callAgentOrchestrator(text, getActiveFinanceContext(), onStep);
+          }
+        } else {
+          response = await callAgentOrchestrator(text, getActiveFinanceContext(), onStep);
+        }
 
         const agentMsg: ChatMessage = {
           id: `msg-${++_msgCounter}`,
           role: "agent",
           content: typeof response.message === 'string' ? response.message : JSON.stringify(response.message),
           timestamp: Date.now(),
+          steps: get().liveSteps.length ? [...get().liveSteps] : undefined,
+          suggestedActions: response.suggested_actions?.length ? response.suggested_actions : undefined,
         };
 
         // Attach generated document to chat; open happens on explicit user click.
@@ -471,6 +524,7 @@ export const useReconcileChatStore = create<ReconcileChatState>()(
             name: doc.name,
             jsxCode: doc.jsx_code,
             docType: doc.doc_type,
+            data: doc.data || null,
           };
         }
 
@@ -493,9 +547,23 @@ export const useReconcileChatStore = create<ReconcileChatState>()(
           });
         }
 
+        // Track interrupt state so the next reply resumes the correct graph.
+        // The finance-direct (pendingIntent) path CAN interrupt in the finance graph,
+        // so it must set the waiting flag too — with resumeVia='finance'.
+        const stillWaiting = response.needsHumanFeedback === true;
+        let nextResumeVia: 'finance' | 'orchestrator' | null = null;
+        if (stillWaiting) {
+          if (intent) nextResumeVia = 'finance';
+          else if (waitingForFeedback) nextResumeVia = resumeVia; // multi-round: keep target
+          else nextResumeVia = 'orchestrator';
+        }
+
         set({
           messages: updatedMessages,
           loading: false,
+          liveSteps: [],
+          isWaitingForFeedback: stillWaiting,
+          resumeVia: nextResumeVia,
         });
       } catch (error: any) {
         const errorMsg: ChatMessage = {
@@ -507,10 +575,11 @@ export const useReconcileChatStore = create<ReconcileChatState>()(
         set({
           messages: [...get().messages, errorMsg],
           loading: false,
+          liveSteps: [],
         });
       } finally {
         if (intent) {
-          set({ pendingIntent: null });
+          set({ pendingIntent: null, pendingPlaceholder: null });
         }
       }
     },
@@ -553,7 +622,7 @@ export const useReconcileChatStore = create<ReconcileChatState>()(
         // Handle voice confirm/cancel on the most recent pending confirmation
         if (response.voice_confirm || response.voice_cancel) {
           const pendingIdx = nextMessages.findLastIndex(
-            (m) => m.role === "confirmation" && m.confirmationStatus === "pending"
+            (m: ChatMessage) => m.role === "confirmation" && m.confirmationStatus === "pending"
           );
           if (pendingIdx !== -1) {
             const pending = nextMessages[pendingIdx];
@@ -621,7 +690,24 @@ export const useReconcileChatStore = create<ReconcileChatState>()(
       }
     },
 
+    startNewConversation: () => {
+      resetSession();
+      set({
+        messages: [],
+        loading: false,
+        pendingIntent: null,
+        pendingPlaceholder: null,
+        isWaitingForFeedback: false,
+        resumeVia: null,
+        pendingUiAction: null,
+        templatePipeline: INITIAL_TEMPLATE_PIPELINE,
+        unsupportedDocModal: INITIAL_UNSUPPORTED_DOC_MODAL,
+      });
+    },
+
     toggleExpand: () => set({ isExpanded: !get().isExpanded }),
+
+    setExpanded: (value) => set({ isExpanded: value }),
 
     setPanelHeight: (h) => {
       const maxH = Math.round(window.innerHeight * MAX_PANEL_HEIGHT_RATIO);
@@ -634,8 +720,12 @@ export const useReconcileChatStore = create<ReconcileChatState>()(
     },
   }),
     {
-      name: "reconcile-chat-layout",
+      name: "chat-layout",
       storage: createJSONStorage(() => sessionStorage),
+      // NOTE: isWaitingForFeedback/resumeVia are deliberately NOT persisted.
+      // They track a live backend interrupt tied to the in-memory session_id
+      // (which is regenerated on reload), so persisting them would route the
+      // next message to a resume endpoint for a flow that no longer exists.
       partialize: (state) => ({
         isExpanded: state.isExpanded,
         panelHeight: state.panelHeight,
@@ -650,8 +740,8 @@ export const useReconcileChatStore = create<ReconcileChatState>()(
 const PIPELINE_POLL_INTERVAL = 3000;
 const PIPELINE_MAX_POLLS = 300; // ~15 minutes
 
-type GetFn = () => ReconcileChatState;
-type SetFn = (partial: Partial<ReconcileChatState>) => void;
+type GetFn = () => ChatState;
+type SetFn = (partial: Partial<ChatState>) => void;
 
 /** 4 high-level steps shown in the Claude-style checklist bubble. */
 const PIPELINE_STEPS: ReadonlyArray<{ key: string; label: string }> = [

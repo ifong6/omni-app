@@ -26,7 +26,7 @@ const PATH_LABELS: Record<string, string> = {
   "/settings": "Settings",
   "/profile": "Profile",
   "/finance": "Finance",
-  "/finance/reconcile": "Reconciliation",
+  "/finance/reconcile/upload": "Reconciliation",
   "/finance/reconciliationDashboard": "Reconciliation Dashboard",
   "/finance/storage": "Cloud Storage",
 };

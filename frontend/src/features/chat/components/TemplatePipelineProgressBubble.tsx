@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Bot, Check, Loader2, Circle, AlertCircle } from "lucide-react";
-import type { ChatMessage, PipelineStepState } from "../../types";
+import type { ChatMessage, PipelineStepState } from "../types";
 
 interface TemplatePipelineProgressBubbleProps {
   message: ChatMessage;

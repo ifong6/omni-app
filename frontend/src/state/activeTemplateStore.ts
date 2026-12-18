@@ -21,6 +21,8 @@ export interface ChatDocument {
   name: string;
   jsxCode: string;
   docType: string;
+  /** Filled values injected into the template as props (schemaDefaults). */
+  data?: Record<string, unknown> | null;
   timestamp: number;
 }
 
@@ -55,6 +57,7 @@ interface ActiveTemplateState {
   setLayoutAdjustment: (id: string, dx: number, dy: number) => void;
   resetLayoutAdjustments: () => void;
   addChatDocument: (doc: ChatDocument) => void;
+  updateChatDocumentData: (id: string, patch: Record<string, unknown>) => void;
   removeChatDocument: (id: string) => void;
   setActiveChatDoc: (id: string) => void;
   setActiveSource: (source: 'library' | 'chat') => void;
@@ -112,6 +115,14 @@ export const useActiveTemplateStore = create<ActiveTemplateState>((set, get) => 
       activeChatDocId: doc.id,
       activeSource: 'chat',
       isPanelOpen: true,
+    });
+  },
+
+  updateChatDocumentData: (id, patch) => {
+    set({
+      chatDocuments: get().chatDocuments.map((d) =>
+        d.id === id ? { ...d, data: { ...(d.data || {}), ...patch } } : d
+      ),
     });
   },
 

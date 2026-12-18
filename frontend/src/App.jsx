@@ -2,6 +2,7 @@ import { Routes, Route } from 'react-router-dom'
 import { Suspense, lazy } from 'react'
 import MainLayout from './layouts/MainLayout'
 import Home from './pages/Home'
+import ChatPage from './pages/ChatPage'
 import Dashboard from './pages/Dashboard'
 import JobDetail from './pages/JobDetail'
 import Library from './pages/Library'
@@ -12,14 +13,14 @@ import Login from './pages/Login'
 import Signup from './pages/Signup'
 import Profile from './pages/Profile'
 import TemplatePreview from './pages/TemplatePreview'
-import Workflow from './pages/Workflow'
 import WorkflowSetup from './pages/WorkflowSetup'
-import ChatPage from './pages/ChatPage'
 import RequireAuth from './auth/RequireAuth'
 
 // Finance Reconciliation feature pages (lazy loaded)
 const FinanceWorkspace = lazy(() => import('./features/finance-reconciliation/pages/FinanceWorkspace'))
 const ReconcilePage = lazy(() => import('./features/finance-reconciliation/pages/ReconcilePage'))
+const ReconcileWorkspacePage = lazy(() => import('./features/finance-reconciliation/pages/ReconcileWorkspacePage'))
+const ReconcileFlowLayout = lazy(() => import('./features/finance-reconciliation/pages/ReconcileFlowLayout'))
 const CloudStoragePage = lazy(() => import('./features/finance-reconciliation/pages/CloudStoragePage'))
 const OAuthCallbackPage = lazy(() => import('./features/finance-reconciliation/pages/OAuthCallbackPage'))
 const ReconciliationDashboardPage = lazy(() => import('./features/finance-reconciliation/pages/ReconciliationDashboardPage'))
@@ -83,15 +84,14 @@ function App() {
         }
       >
         <Route path="/" element={<Home />} />
+        <Route path="/chat" element={<ChatPage />} />
         <Route path="/dashboard" element={<Dashboard />} />
         <Route path="/dashboard/jobs/:jobId" element={<JobDetail />} />
-        <Route path="/workflow" element={<Workflow />} />
         <Route path="/workflow-setup" element={<WorkflowSetup />} />
         <Route path="/library" element={<Library />} />
         <Route path="/preview" element={<TemplatePreview />} />
         <Route path="/settings" element={<Settings />} />
         <Route path="/profile" element={<Profile />} />
-        <Route path="/chat" element={<ChatPage />} />
 
         {/* Quick navigation placeholder routes */}
         <Route path="/calendar" element={<CalendarPage />} />
@@ -108,13 +108,29 @@ function App() {
           }
         />
         <Route
-          path="/finance/reconcile"
           element={
             <Suspense fallback={<div className="min-h-screen bg-[#F5F5F7] flex items-center justify-center"><div className="text-center"><div className="inline-block animate-spin rounded-full h-12 w-12 border-b-2 border-purple-600 mb-4"></div><p className="text-gray-600">Loading...</p></div></div>}>
-              <ReconcilePage />
+              <ReconcileFlowLayout />
             </Suspense>
           }
-        />
+        >
+          <Route
+            path="/finance/reconcile/upload"
+            element={
+              <Suspense fallback={<div className="min-h-screen bg-[#F5F5F7] flex items-center justify-center"><div className="text-center"><div className="inline-block animate-spin rounded-full h-12 w-12 border-b-2 border-purple-600 mb-4"></div><p className="text-gray-600">Loading...</p></div></div>}>
+                <ReconcilePage />
+              </Suspense>
+            }
+          />
+          <Route
+            path="/finance/reconcile/workspace"
+            element={
+              <Suspense fallback={<div className="min-h-screen bg-[#F5F5F7] flex items-center justify-center"><div className="text-center"><div className="inline-block animate-spin rounded-full h-12 w-12 border-b-2 border-purple-600 mb-4"></div><p className="text-gray-600">Loading...</p></div></div>}>
+                <ReconcileWorkspacePage />
+              </Suspense>
+            }
+          />
+        </Route>
         <Route
           path="/finance/oauth/callback"
           element={

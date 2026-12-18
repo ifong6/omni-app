@@ -72,15 +72,6 @@ export function ChatFileAttach({
     [files, onFilesChange, maxFiles, maxSizeMB]
   );
 
-  const removeFile = useCallback(
-    (id: string) => {
-      const target = files.find((f) => f.id === id);
-      if (target?.preview) URL.revokeObjectURL(target.preview);
-      onFilesChange(files.filter((f) => f.id !== id));
-    },
-    [files, onFilesChange]
-  );
-
   const handleClick = () => {
     if (!disabled) inputRef.current?.click();
   };

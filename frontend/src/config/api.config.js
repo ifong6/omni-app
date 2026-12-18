@@ -25,7 +25,8 @@ export const apiConfig = {
       callAgentOrchestrator: '/agent/agent-orchestrator', // 主工作流
       callReconciliation: '/agent/reconciliation',        // 对账引擎
       // ----- NEW CODE: Resume Flow Endpoint -----
-      resumeAgentOrchestrator: '/agent/agent-orchestrator', // 恢复中断的流程（复用同一路由）
+      resumeAgentOrchestrator: '/agent/resume-flow', // 恢复中断的流程（专用路由，便于日志区分 fresh vs resume）
+      resumeFinanceDirect: '/agent/finance/resume', // 恢复 finance-direct（pendingIntent）流程的中断
       quickActions: '/agent/quick-actions',
       // ----- END NEW CODE -----
       quotations: '/quotations',
@@ -35,6 +36,7 @@ export const apiConfig = {
       dashboardJobs: '/agent/dashboard/jobs',
       dashboardJobDetail: '/agent/dashboard/jobs',
       dashboardQuotations: '/agent/dashboard/quotations',
+      dashboardSummary: '/agent/dashboard/summary',
     }
   },
 

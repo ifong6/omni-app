@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { Bot, FileText, AlertTriangle, Check } from "lucide-react";
-import type { ChatMessage } from "../../types";
-import { useReconcileChatStore } from "../../state/reconcileChatSlice";
+import type { ChatMessage } from "../types";
+import { useChatStore } from "../state/chatSlice";
 
 interface NumberingConfirmationBubbleProps {
   message: ChatMessage;
@@ -15,7 +15,7 @@ interface DetectedNumberingShape {
 }
 
 export function NumberingConfirmationBubble({ message }: NumberingConfirmationBubbleProps) {
-  const { confirmNumbering, cancelNumbering } = useReconcileChatStore();
+  const { confirmNumbering, cancelNumbering } = useChatStore();
   const numberingData = message.numberingData;
 
   const [editedName, setEditedName] = useState(numberingData?.suggestedName || "");
